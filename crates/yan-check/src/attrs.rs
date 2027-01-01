@@ -2,7 +2,9 @@
 //! #2782 item 2). The set and its rules are `yan_core::attrs`; this reports each problem there,
 //! at the attribute.
 
-use yan_core::ast::{ItemKind, Module};
+use yan_core::arbitrary::DRAWS;
+use yan_core::ast::{ConstVal, Item, ItemKind, Module, Param};
+use yan_core::type_text;
 use yan_diag::{Diagnostic, Span};
 
 use super::{error, qualified};
@@ -11,7 +13,10 @@ use super::{error, qualified};
 pub(crate) fn check(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnostic>) {
     let module = m.path.join(".");
     for it in &m.items {
-        let problems = yan_core::attrs::problems(it);
+        let mut problems = yan_core::attrs::problems(it);
+        if problems.is_empty() {
+            problems.extend(undrawn(m, it));
+        }
         if problems.is_empty() {
             continue;
         }
@@ -34,6 +39,35 @@ pub(crate) fn check(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnosti
             ));
         }
     }
+}
+
+/// `@draws(p = f)` on the test `it` of `m` where `p` is no value parameter of it, or `f` no
+/// function of `m` that takes nothing, cannot fail and returns `p`'s type.
+fn undrawn(m: &Module, it: &Item) -> Option<yan_core::attrs::Problem> {
+    let ItemKind::Fn(test) = &it.kind else {
+        return None;
+    };
+    let k = it.attrs.iter().position(|a| a.name == DRAWS)?;
+    it.attrs[k].args.iter().flatten().find_map(|a| {
+        let (Some(p), ConstVal::Path { path, .. }) = (&a.name, &a.value) else {
+            return None;
+        };
+        let want = test.params.iter().find_map(|q| match q {
+            Param::Value { name, ty, .. } if name == p => Some(ty),
+            _ => None,
+        });
+        let draws = want.is_some_and(|want| {
+            m.items.iter().any(|it| {
+                matches!(&it.kind, ItemKind::Fn(f) if f.path.join(".") == path.join(".")
+                    && f.params.is_empty()
+                    && f.tparams.is_empty()
+                    && f.fail.is_none()
+                    && type_text(&f.ret) == type_text(want))
+            })
+        });
+        let args = vec![("p", p.to_string()), ("f", path.join("."))];
+        (!draws).then_some((k, "E146.draws", args))
+    })
 }
 
 /// The span of each of the `n` attributes an item starting at `start` writes in `src`, `@` and
@@ -146,6 +180,50 @@ pub trait Mine {
         assert!(e[0].2.contains("`@bogus`"), "{e:?}");
         assert!(e[1].2.contains("twice"), "{e:?}");
         assert!(e[2].2.contains("`Mine`"), "{e:?}");
+    }
+
+    /// RFC 0131: `@draws` names a value parameter of its test and a function that gives it.
+    #[test]
+    fn a_draw_that_gives_no_argument_of_its_test_is_e146() {
+        let fns = "module t
+
+fn k() -> i64 {
+    ret 3
+}
+
+fn s() -> Str {
+    ret \"a\"
+}
+
+fn one(let x: i64) -> i64 {
+    ret x
+}
+
+";
+        let test = |draws: &str| {
+            let src = format!(
+                "{fns}@draws({draws})
+fn test_a(let n: i64) -> Unit {{
+    let _b: bool = eq_i64(let n, let 3)
+    assert _b
+    ret ()
+}}
+"
+            );
+            at(&src, "E146").len()
+        };
+        assert_eq!(test("n = k"), 0);
+        for bad in [
+            "m = k",
+            "n = s",
+            "n = one",
+            "n = nope",
+            "n = k, n = k",
+            "k",
+            "",
+        ] {
+            assert_eq!(test(bad), 1, "{bad}");
+        }
     }
 
     #[test]

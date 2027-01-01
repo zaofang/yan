@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1638", "R1639", "R1496"]
+note = "under `yan test --ub` the generators a test in Yan names draw and shrink as they do in a plain run"
+command = ["test", "--no-cache", "--ub"]
+exit = 1
+milestone = "M2a"

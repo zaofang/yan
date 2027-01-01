@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1639", "R1638"]
+note = "a panic of a parameter's default, such as the contract of `gen.ints` with an empty range, fails its test and shows the arguments drawn before it; the other tests run"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

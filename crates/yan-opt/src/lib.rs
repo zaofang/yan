@@ -63,6 +63,27 @@ pub fn has_drop_bodies(m: &Module) -> bool {
     !yan_check::own::RunsDrop::new(m).is_empty()
 }
 
+/// The module the interpreter runs for `module`: its instances made and its drops elaborated.
+/// It runs monomorphized where erased types would change a result: impls of generic types,
+/// a generic sum at a float or a sized integer (#2925, #2939), a cluster group opened at a
+/// type parameter, whose element type identity is the instance (R1450), an `assert` of a
+/// comparison at a type parameter, whose message shows each side as its instance type says
+/// (R1492), and a dict indexed at a type parameter, whose missing key is shown the same way.
+pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
+    let refined = check_refined(module)?;
+    let module = refined.as_ref().unwrap_or(module);
+    if has_instance_impls(module)
+        || has_typed_generic_sums(module)
+        || has_generic_groups(module)
+        || has_generic_asserts(module)
+        || has_generic_key_index(module)
+    {
+        monomorphize(name, module).and_then(|m| elaborate_drops(&m))
+    } else {
+        elaborate_drops(module)
+    }
+}
+
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {

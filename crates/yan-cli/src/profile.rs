@@ -18,7 +18,7 @@ use yan_diag::Span;
 use yan_interp::prof::{ItemCount, Profile};
 
 use crate::debug::rev_file;
-use crate::{checked, interp_module, print_diags, run_exit, tool_failure, touches_raw_memory};
+use crate::{checked, print_diags, run_exit, tool_failure, touches_raw_memory};
 
 /// What `yan profile` was asked for.
 pub struct Opts<'a> {
@@ -136,7 +136,7 @@ fn profile(
              on the abstract-byte machine",
         ));
     }
-    let m = match interp_module(&name, module) {
+    let m = match yan_opt::interp_module(&name, module) {
         Ok(m) => m,
         Err(yan_opt::Error::Diag(d)) => {
             print_diags(&[*d]);

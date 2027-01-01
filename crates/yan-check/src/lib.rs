@@ -1945,7 +1945,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.field_ty(&t, &path)
     }
 
-    /// The type at `path` below `ty`, through records and the variants of sums.
+    /// The type at `path` below `ty`, through records and the variants of sums, each field's at
+    /// the type arguments its record or sum has there.
     fn field_ty(&self, ty: &Type, path: &[Name]) -> Option<Type> {
         let mut t = ty.clone();
         let mut path = path.iter().peekable();
@@ -1953,11 +1954,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             let Type::Named(n) = &t else { return None };
             let key = n.path.join(".");
             if let Some(r) = self.g.records.get(&key) {
-                t = r.fields.iter().find(|fd| fd.name == *f)?.ty.clone();
+                let fd = r.fields.iter().find(|fd| fd.name == *f)?;
+                t = subst::apply(&fd.ty, &r.tparams, &n.args);
             } else if self.g.sums.contains_key(&key) {
                 let g = path.next()?;
+                let ps = (self.g.sum_defs.get(&key)).map_or(&[][..], |d| &d.tparams);
                 let fs = self.g.variant_fields.get(&(key, f.clone()))?;
-                t = fs.iter().find(|fd| fd.name == *g)?.ty.clone();
+                let fd = fs.iter().find(|fd| fd.name == *g)?;
+                t = subst::apply(&fd.ty, ps, &n.args);
             } else {
                 return None;
             }
@@ -3445,8 +3449,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             let Type::Named(n) = &t else { return None };
             let r = *self.g.records.get(&n.path.join("."))?;
             match r.fields.iter().find(|fd| fd.name == *f) {
-                Some(fd) if r.tparams.is_empty() => t = fd.ty.clone(),
-                Some(_) => return None,
+                Some(fd) => t = subst::apply(&fd.ty, &r.tparams, &n.args),
                 None => {
                     self.err(
                         "E203",

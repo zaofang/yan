@@ -1,8 +1,8 @@
 # 0131: Property test generators and the std.test property API
 
-- Status: draft
+- Status: accepted (2027-01-01, under standing acceptance #2437)
 - Research: this file (Prior art); issues #2196, #2249, #2265, #2275, #2279
-- Rows: filled in when accepted
+- Rows: R1637 to R1640, with their conformance cases in the same PR (case with row, #1025)
 
 ## Summary
 
@@ -47,8 +47,8 @@ in `std.test`, in scope in tests without an import.
 
 Recommendation: as written; it is what #2269 and #2285 implement.
 
-- Decision:
-- Row:
+- Decision: as recommended (2027-01-01). Both backends of `yan test` have run it since #2285.
+- Row: R1637
 
 ### D2: `Gen[T]` and the `gen` module
 
@@ -73,8 +73,12 @@ records and sums. More functions are additions under later rows.
 
 Recommendation: the table above.
 
-- Decision:
-- Row:
+- Decision: the table, with one change (2027-01-01). `filter` draws again when `p` fails, at most 100 times in a
+  case, and only then discards it. Hypothesis retries a filter three times for the same reason: a filter that half
+  the values pass would otherwise spend half the budget, and a test gives up after ten discards for each case. 100 is
+  what a `where` clause has (R1628), so the two agree. The generators are Yan code (`std/gen.yn`) over one primitive,
+  so every engine draws the same values from the same choices.
+- Row: R1638
 
 ### D3: A default is the parameter's generator
 
@@ -89,8 +93,12 @@ explicit arguments.
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision: as recommended (2027-01-01). A default is evaluated for each case, so a helper function that returns a
+  `Gen` works as one written in place. Two options for Yan Core were weighed: a default on a parameter, a new form in
+  the grammar that every pass would have to carry for tests alone, or a function that the test names in an attribute.
+  Chosen: the function, as `@cases` and `@replay` are attributes, and the reference in it makes the test's hash cover
+  the generator.
+- Row: R1639
 
 ### D4: Refinements generate by exact sampling
 
@@ -101,14 +109,18 @@ disjunct, then an index into its members, so no case is rejected and shrinking m
 nearest zero. A predicate outside this shape, or with more variables (`len` included), has no generator
 and the test reports so; 18.4's "without rejection" holds for every refinement that generates.
 
-This waits on the elaborator: `type N = newtype[T] where ...` is E017 today.
-
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision: the ranges exactly, the rest by drawing again (2027-01-01). Options: 1. the full normal form with residue
+  sets, as recommended; 2. ranges from the comparisons with constants, and a draw that misses another condition is
+  made again, at most 100 times (R1628); 3. drawing again alone, which gives up on `value == 123456789`. Chosen: 2.
+  Comparisons are what makes a type narrow, and a condition like `value % 2 == 1` keeps enough of a range that a draw
+  again costs nothing. It also serves every predicate, where 1 gives some types no generator. What 2 does not find
+  is a residue as rare as `value % 1000003 == 7`, and the test then says that it gave up.
+- Row: R1640
 
 ## Spec changes
 
-18.4 R301 gains the signatures of D1, the table of D2 (or a pointer to `std.test.gen` in the std
-reference), the rule of D3 with its diagnostic, and the procedure of D4.
+18.4: R301 points to R1637 and gains the bullets of R1638 (the table of D2), R1639 and R1640. 3.5: `@draws` joins
+the attributes of Yan Core (R1354). 10.1: a call may write its type arguments (R1641, #4462), which `gen.any[T]()`
+needs.

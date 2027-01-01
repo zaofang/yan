@@ -49,6 +49,43 @@ impl Lower<'_, '_, '_> {
         self.call_sig(name, sig, recv, args, at)
     }
 
+    /// `name[k](args)`: a call of the generic function `name` at the type arguments `k` (15.3,
+    /// 10.1), or `None` where `name` is none.
+    pub(super) fn call_at(
+        &mut self,
+        name: &str,
+        k: &j::Expr,
+        args: &[j::Arg],
+        at: Span,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        let ks: Vec<&j::Expr> = match &k.kind {
+            j::ExprKind::Tuple(ks) => ks.iter().collect(),
+            _ => vec![k],
+        };
+        let takes = self.g.fns[name].tparams.len();
+        if ks.len() != takes {
+            let msg = yan_diag::message(
+                "E202.type_arguments",
+                &[
+                    ("name", name),
+                    ("takes", &takes.to_string()),
+                    ("given", &ks.len().to_string()),
+                ],
+            );
+            self.err("E202", k.span, msg);
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        }
+        let mut ts = Vec::new();
+        for k in ks {
+            let Some(t) = self.type_expr(k) else {
+                return unsupported(yan_diag::message("E017.value_type_arguments", &[]));
+            };
+            ts.push(self.g.ty(&t, self.cx, k.span)?);
+        }
+        self.type_args = Some((ts, at));
+        self.user_call(name, None, args, at)
+    }
+
     /// E542: a literal `strftime` or `strptime` pattern may only use the directives its civil
     /// type has fields for (14.2).
     pub(super) fn pattern_check(&mut self, ty: &str, fmt: Option<&j::Arg>) {
@@ -449,6 +486,26 @@ impl Lower<'_, '_, '_> {
             out.push(Arg::Cap(binding, at));
         }
         let want = self.want_ret.take().filter(|(_, sp)| *sp == at);
+        // `f[int](x)`: the parameters of the signature at the arguments written.
+        let written: Vec<(String, Ty)> = match self.type_args.take().filter(|(_, sp)| *sp == at) {
+            Some((ts, _)) => (sig.tparams.iter().zip(ts))
+                .map(|((n, _), t)| (n.clone(), t))
+                .collect(),
+            None => Vec::new(),
+        };
+        let at_written: Sig;
+        let sig = if written.is_empty() {
+            sig
+        } else {
+            let mut s = sig.clone();
+            for p in &mut s.params {
+                p.ty = p.ty.subst(&written);
+            }
+            s.ret = s.ret.subst(&written);
+            s.fail = s.fail.map(|f| f.subst(&written));
+            at_written = s;
+            &at_written
+        };
         let outer = mem::take(&mut self.arg_tys);
         // Arguments for ghost parameters are erased with them.
         let kept: Vec<j::Arg>;
@@ -474,7 +531,7 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
         out.extend(vals);
-        let mut map = Vec::new();
+        let mut map = written;
         for (w, t, _) in &got {
             w.unify(t, &mut map);
         }

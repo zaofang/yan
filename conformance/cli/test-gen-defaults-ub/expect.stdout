@@ -1,0 +1,4 @@
+FAIL m.test_order (proposed) failed: assert failed at m.yn:15: `xs[0] <= xs[1]`; left is 1, right is 0 | counterexample: xs = [1, 0] | repro: yan test --ub --only m.test_order
+FAIL m.test_shade (proposed) failed: assert failed at m.yn:19: `n < 5` | counterexample: s = Lit(level=5) | repro: yan test --ub --only m.test_shade
+FAIL m.test_scaled (proposed) failed: assert failed at m.yn:24: `k < 50`; left is 50, right is 50 | counterexample: k = 50 | repro: yan test --ub --only m.test_scaled
+2 of 5 tests passed

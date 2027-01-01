@@ -297,7 +297,7 @@ pub(crate) fn record_with(
     {
         return Err("not supported yet: debugging a program that touches raw memory, which runs on the machine backend (R306)".into());
     }
-    let m = crate::interp_module(&name, module).map_err(|e| match e {
+    let m = yan_opt::interp_module(&name, module).map_err(|e| match e {
         yan_opt::Error::Diag(d) => d.render_line(None),
         yan_opt::Error::Unsupported(w) => format!("not supported yet: {w} in drop elaboration"),
     })?;

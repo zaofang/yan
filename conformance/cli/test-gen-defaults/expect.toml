@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1638", "R1639", "R301"]
+note = "a test's parameter takes its value from the generator its default is, `gen.ints` to `gen.just` with `map` and `filter`, or is the value its default is; each failure shrinks inside its generator to the bound nearest zero, the shortest text or list and the first element"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

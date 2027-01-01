@@ -1,0 +1,6 @@
+spec = "18.4, 14.1"
+rows = ["R1640"]
+note = "a property test draws an integer with a `where` clause inside the ranges that its comparisons with constants leave, so one value in the whole type is found, and shrinks toward the one nearest zero"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

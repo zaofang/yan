@@ -1,0 +1,8 @@
+FAIL m.test_nearest_zero (proposed) failed: assert failed at m.yag:29: `b > -5`; left is -5, right is -5 | counterexample: a = 0, b = -5 | repro: yan test --only m.test_nearest_zero
+FAIL m.test_whole (proposed) failed: assert failed at m.yag:33: `x < 1.0`; left is 1.0, right is 1.0 | counterexample: x = 1.0 | repro: yan test --only m.test_whole
+FAIL m.test_lists (proposed) failed: assert failed at m.yag:37: `len(xs) < 5`; left is 5, right is 5 | counterexample: xs = [2, 2, 2, 2, 2] | repro: yan test --only m.test_lists
+FAIL m.test_map_filter (proposed) failed: assert failed at m.yag:41: `k < 30`; left is 30, right is 30 | counterexample: k = 30 | repro: yan test --only m.test_map_filter
+FAIL m.test_text (proposed) failed: assert failed at m.yag:45: `not s.startswith("b")` | counterexample: s = 'ba' | repro: yan test --only m.test_text
+FAIL m.test_any (proposed) failed: assert failed at m.yag:49: `p.x < 1000`; left is 1000, right is 1000 | counterexample: p = Point(x=1000, y=0) | repro: yan test --only m.test_any
+FAIL m.test_sampled (proposed) failed: assert failed at m.yag:53: `len(s + t) < 4`; left is 4, right is 4 | counterexample: s = 'ccc', t = 'd' | repro: yan test --only m.test_sampled
+4 of 11 tests passed

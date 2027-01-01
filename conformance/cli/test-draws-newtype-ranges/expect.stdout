@@ -1,0 +1,4 @@
+FAIL m.test_nearest_range (proposed) failed: assert failed at m.yag:16: `a.value < 0`; left is 17, right is 0 | counterexample: a = Apart(value=17) | repro: yan test --only m.test_nearest_range
+FAIL m.test_below (proposed) failed: assert failed at m.yag:20: `a.value >= 0`; left is -70001, right is 0 | counterexample: a = Apart(value=-70001) | repro: yan test --only m.test_below
+FAIL m.test_least (proposed) failed: assert failed at m.yag:24: `b.value < 1_000_010`; left is 1000011, right is 1000010 | counterexample: b = Far(value=1000011) | repro: yan test --only m.test_least
+1 of 4 tests passed

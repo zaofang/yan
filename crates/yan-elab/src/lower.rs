@@ -25,6 +25,7 @@ mod array;
 mod assign;
 pub(crate) mod bits;
 mod blocks;
+mod draws;
 mod lazy_read;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
 use reach::{continues, reaches_end};
@@ -163,6 +164,8 @@ struct Lower<'a, 'c, 's> {
     /// The type the enclosing context expects of the call being lowered; infers a type
     /// parameter that only the return mentions (`e: iter[int] = iter.empty()`).
     want_ret: Option<(Ty, Span)>,
+    /// The type arguments the call at the span writes, `f[int](x)`, for [`Self::call_sig`].
+    type_args: Option<(Vec<Ty>, Span)>,
     /// Capabilities bound by an enclosing `with name = handler`.
     handlers: Vec<String>,
     /// The innermost enclosing `with sched = ...` binds a handler that does not implement `Concurrent` (E708).
@@ -703,6 +706,7 @@ fn function_body_with(
         viewed: Vec::new(),
         arg_tys: Vec::new(),
         want_ret: None,
+        type_args: None,
         handlers: Vec::new(),
         // The hosted default handler is `pool`, which is not `Concurrent` (R1003).
         sched: sched::Ctx::of_fn(&f.name),
@@ -858,7 +862,8 @@ fn function_body_with(
             reach_end(l, &yan_diag::message("lower.add_return", &[]));
         }
         let before = l.cx.diags.len();
-        l.stmts(&body.stmts)?;
+        let draws = l.draw_body(f);
+        l.stmts(draws.as_ref().unwrap_or(&body.stmts))?;
         l.unpassed();
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {

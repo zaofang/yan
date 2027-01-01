@@ -198,6 +198,7 @@ impl Lower<'_, '_, '_> {
         }
         let mut names = crate::stdlib::members(module);
         names.extend(crate::stdlib::const_members(module));
+        names.extend(crate::stdsrc::members(module));
         (!names.is_empty()).then_some(names)
     }
 

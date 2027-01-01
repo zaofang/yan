@@ -1,0 +1,4 @@
+FAIL m.test_empty_range (proposed) failed: panic(contract): precondition failed | counterexample: a = 1 | repro: yan test --only m.test_empty_range
+FAIL m.test_own_contract (proposed) failed: panic(contract): precondition failed | repro: yan test --only m.test_own_contract
+FAIL m.test_nothing_to_pick (proposed) failed: panic(contract): precondition failed | repro: yan test --only m.test_nothing_to_pick
+1 of 4 tests passed

@@ -258,6 +258,45 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// `f` as the name of the std function written in Yan it names, `mem.allocate`, which the
+    /// module holds a copy of (`stdsrc`).
+    pub(super) fn std_copy(&self, f: &j::Expr) -> Option<j::Expr> {
+        let j::ExprKind::Attr(b, m, _) = &f.kind else {
+            return None;
+        };
+        let j::ExprKind::Name(module) = &b.kind else {
+            return None;
+        };
+        let name = format!("{module}.{m}");
+        let copied = self.cx.links.homes.get(&name)?.home.package == "std";
+        (copied && !self.value_bound(module)).then_some(j::Expr {
+            kind: j::ExprKind::Name(name),
+            span: f.span,
+            paren: false,
+        })
+    }
+
+    /// The copied function `b.m(..)` calls: one of the std module that declares `b`'s type, which
+    /// is searched before this module (17.2, R1028).
+    fn std_copy_method(&mut self, b: &j::Expr, m: &str) -> Option<String> {
+        let homes = &self.cx.links.homes;
+        let of: Vec<&str> = crate::stdsrc::modules()
+            .filter(|module| {
+                let f = homes.get(&format!("{module}.{m}"));
+                f.is_some_and(|d| d.home.package == "std")
+            })
+            .collect();
+        if of.is_empty() {
+            return None;
+        }
+        let Ty::Inst(n, _) = self.ty_of_local(b).or_else(|| self.probe(b))? else {
+            return None;
+        };
+        let home = &self.cx.links.homes.get(&n)?.home;
+        (home.package == "std" && of.contains(&home.module.as_str()))
+            .then(|| format!("{}.{m}", home.module))
+    }
+
     /// `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads that
     /// copy, whatever expression the view `a` came from.
     #[allow(clippy::too_many_arguments)]
@@ -361,6 +400,9 @@ impl Lower<'_, '_, '_> {
         }
         if let Some(r) = self.handler_call(b, m, args, at)? {
             return Ok(r);
+        }
+        if let Some(path) = self.std_copy_method(b, m) {
+            return self.user_call(&path, Some(b), args, at);
         }
         // A call or slice receiver has no type until lowered; bind it so a function of this
         // module or the prelude (`set`) does not hide the receiver's own method. A slice is a

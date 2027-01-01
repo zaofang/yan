@@ -5,6 +5,7 @@
 //! one written twice on an item, is E146 at the item, and so is `@std` on a trait the std
 //! sources do not declare (decision #2782 item 2). Nothing is dropped silently (practice 13).
 
+use crate::arbitrary::DRAWS;
 use crate::ast::{Attr, AttrArg, ConstVal, Item, ItemKind, Literal};
 use crate::facts::Repr;
 use crate::sharing::SHARED;
@@ -67,6 +68,18 @@ fn text(args: Option<&[AttrArg]>) -> bool {
     )
 }
 
+/// A function for each of the parameters named, none twice.
+fn functions(args: Option<&[AttrArg]>) -> bool {
+    args.is_some_and(|args| {
+        !args.is_empty()
+            && args.iter().enumerate().all(|(k, a)| {
+                a.name.is_some()
+                    && matches!(&a.value, ConstVal::Path { fields: None, .. })
+                    && args[..k].iter().all(|b| b.name != a.name)
+            })
+    })
+}
+
 /// A layout `facts::Repr` reads (5.2).
 fn layout(args: Option<&[AttrArg]>) -> bool {
     Repr::of(&[Attr {
@@ -78,7 +91,7 @@ fn layout(args: Option<&[AttrArg]>) -> bool {
 
 /// Each item attribute of Yan Core: its name, the items it applies to and the arguments it
 /// takes.
-const ATTRS: [(&str, &[On], Takes); 12] = [
+const ATTRS: [(&str, &[On], Takes); 13] = [
     // 5.4: values of the type are consumed exactly once (E412).
     ("linear", &[On::Record, On::Sum], none),
     // A record that stands for a newtype of the surfaces: one `value` field.
@@ -91,6 +104,8 @@ const ATTRS: [(&str, &[On], Takes); 12] = [
     (SHARED, &[On::Trait], none),
     // R301: a property test's case budget.
     ("cases", &[On::Fn, On::Test], count),
+    // RFC 0131 D3: the functions that draw a property test's arguments.
+    (DRAWS, &[On::Fn], functions),
     // R304: the handler `yan test --explore` runs the test under.
     ("explore", &[On::Fn, On::Test], handler),
     // 7.6: the stored trace a test replays.

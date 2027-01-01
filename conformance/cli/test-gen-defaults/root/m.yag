@@ -1,0 +1,53 @@
+"""Parameters whose defaults are their generators."""
+
+class Point:
+    x: int
+    y: int
+
+
+def points(n: int) -> Gen[list[Point]]:
+    return gen.lists(gen.any[Point](), min_len=1, max_len=n)
+
+
+def test_ints(k: int = gen.ints(1, 8)):
+    assert 1 <= k and k <= 8
+
+
+def test_fixed(k: int = 5, name: str = "a" + "b"):
+    assert k == 5 and name == "ab"
+
+
+def test_floats(x: float = gen.floats(-1.5, 2.5)):
+    assert -1.5 <= x and x <= 2.5
+
+
+def test_helper(ps: list[Point] = points(3)):
+    assert 1 <= len(ps) and len(ps) <= 3
+
+
+def test_nearest_zero(a: int, b: int = gen.ints(-9, -3)):
+    assert b > -5
+
+
+def test_whole(x: float = gen.floats(-0.5, 2.5)):
+    assert x < 1.0
+
+
+def test_lists(xs: list[int] = gen.lists(gen.ints(2, 9), min_len=4, max_len=6)):
+    assert len(xs) < 5
+
+
+def test_map_filter(k: int = gen.ints(0, 50).map(lambda x: x * 2).filter(lambda x: x % 3 == 0)):
+    assert k < 30
+
+
+def test_text(s: str = gen.text("ab", min_len=2, max_len=3)):
+    assert not s.startswith("b")
+
+
+def test_any(p: Point = gen.any[Point]()):
+    assert p.x < 1000
+
+
+def test_sampled(s: str = gen.sampled(["a", "bb", "ccc"]), t: str = gen.just("d")):
+    assert len(s + t) < 4

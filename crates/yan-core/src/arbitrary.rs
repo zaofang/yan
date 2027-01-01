@@ -8,13 +8,31 @@
 //! Smaller choices give simpler values, so shrinking a sequence reaches zero, `False`, empty and
 //! the first variant (the Hypothesis model; MacIver and Donaldson, ECOOP 2020).
 
+mod ranges;
+
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::ast::{Field, ItemKind, Module, TArg, TParam, Type};
+use crate::ast::{self, Call, ConstVal, Field, Item, ItemKind, Module, Path, TArg, TParam, Type};
+use crate::path::Node;
 
 /// The intrinsic every generator reads its choices through: `prop_choice(kind, bound)`, a `u64`.
 pub const CHOICE: &str = "prop_choice";
+
+/// The attribute of a test that names the function that draws each argument whose parameter has
+/// a default: `@draws(k = f)`. A function it names takes nothing and returns the argument.
+pub const DRAWS: &str = "draws";
+
+/// The name of the function the elaborator makes for the default of parameter `p` of the test
+/// `test`.
+pub fn draw_name(test: &str, p: &str) -> String {
+    format!("{test}._yan_{p}")
+}
+
+/// Whether the function `name` is one of those ([`draw_name`]), which is no test itself.
+pub fn is_draw(name: &str) -> bool {
+    (name.rsplit_once('.')).is_some_and(|(_, last)| last.starts_with("_yan_"))
+}
 
 /// The first argument of [`CHOICE`].
 pub mod kind {
@@ -68,14 +86,49 @@ pub struct Arbitrary {
     /// character fails over a surrogate with [`CHAR_ERROR`]. An engine with a layout for every
     /// type takes their declarations from the std (`yan_elab::std_types`).
     pub std_types: Vec<&'static str>,
+    /// The function that stands for `gen.any[T]()`, by `T`: [`derived_calls`] calls it instead.
+    pub any: Vec<(Type, String)>,
+    /// Whether a generator runs code of the module, which holds it then: a parameter's default or
+    /// the predicate of a refined type. What only draws derived values needs no pass over it.
+    pub code: bool,
 }
 
 /// The failure of `std.prelude.chr`, which the draw of a character reads.
 pub const CHAR_ERROR: &str = "EncodingError";
 
-/// The generators of value parameters of types `params`, whose records and sums `m` declares.
-/// `Err` when the emitted Core does not parse, which is a bug here.
-pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
+/// What draws a value parameter: the generator derived for its type, or the function that the
+/// test's [`DRAWS`] names.
+pub enum Param<'a> {
+    Derived(&'a Type),
+    Drawn(&'a Type, &'a Path),
+}
+
+/// The value parameters of the test `it`, in order.
+pub fn params(it: &Item) -> Vec<Param<'_>> {
+    let ItemKind::Fn(def) = &it.kind else {
+        return Vec::new();
+    };
+    let draws = (it.attrs.iter().find(|a| a.name == DRAWS)).and_then(|a| a.args.as_deref());
+    let drawn = |name: &str| {
+        draws.into_iter().flatten().find_map(|a| match &a.value {
+            ConstVal::Path { path, .. } if a.name.as_deref() == Some(name) => Some(path),
+            _ => None,
+        })
+    };
+    (def.params.iter())
+        .filter_map(|p| match p {
+            ast::Param::Value { name, ty, .. } => Some(match drawn(name) {
+                Some(f) => Param::Drawn(ty, f),
+                None => Param::Derived(ty),
+            }),
+            ast::Param::Cap { .. } => None,
+        })
+        .collect()
+}
+
+/// The generators of the value parameters `params`, whose records and sums `m` declares. `Err`
+/// when the emitted Core does not parse, which is a bug here.
+pub fn derive(m: &Module, params: &[Param]) -> Result<Arbitrary, String> {
     let (mut e, names) = write(m, params);
     if let Some(t) = e.too_deep {
         return Err(format!(
@@ -88,8 +141,8 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
         e.char_raw();
         std_types.push(CHAR_ERROR);
     }
-    for ty in std::mem::take(&mut e.ints) {
-        e.int_raw(&ty);
+    for (name, int, range) in std::mem::take(&mut e.ints) {
+        e.int_raw(&name, &int, range);
     }
     let (parsed, diags) = crate::parse("arbitrary.yir", &format!("module arbitrary\n{}", e.out));
     let parsed = match parsed {
@@ -101,16 +154,17 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
         .iter()
         .filter(|i| match i.kind {
             ItemKind::Record(_) | ItemKind::Sum(_) => true,
-            // What the predicate of a refined type may call.
-            ItemKind::Fn(_) | ItemKind::Impl(_) | ItemKind::Trait(_) | ItemKind::Const(_) => {
-                e.refined
-            }
+            // What a default or the predicate of a refined type may call.
+            ItemKind::Fn(_) | ItemKind::Impl(_) | ItemKind::Trait(_) | ItemKind::Const(_) => e.code,
             _ => false,
         })
         .cloned()
         .collect();
+    derived_calls(&mut items, &e.any);
     items.extend(parsed.items);
     Ok(Arbitrary {
+        any: e.any,
+        code: e.code,
         module: Module {
             header: Vec::new(),
             path: m.path.clone(),
@@ -122,9 +176,33 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
     })
 }
 
+/// `gen.any[T]()`'s `T`, when `c` is such a call.
+fn any_of(c: &Call) -> Option<&Type> {
+    match (c.path.as_slice(), c.targs.as_slice()) {
+        ([g, any], [TArg::Type(t)]) if g == "gen" && any == "any" => Some(t),
+        _ => None,
+    }
+}
+
+/// Calls the derived generator `any` has for each `gen.any[T]()` in `items`.
+pub fn derived_calls(items: &mut [Item], any: &[(Type, String)]) {
+    if any.is_empty() {
+        return;
+    }
+    for it in items {
+        crate::path::calls_mut(it, &mut |c| {
+            let f = any_of(c).and_then(|t| any.iter().find(|(a, _)| a == t));
+            if let Some((_, f)) = f {
+                c.path = vec![f.as_str().into()];
+                c.targs.clear();
+            }
+        });
+    }
+}
+
 /// The value functions of `params` and every type inside them, and their names; stops at the
 /// first type past [`MAX_NESTING`].
-fn write<'m>(m: &'m Module, params: &[Type]) -> (Emit<'m>, Vec<String>) {
+fn write<'m>(m: &'m Module, params: &[Param]) -> (Emit<'m>, Vec<String>) {
     let mut e = Emit {
         m,
         p: prefix(m),
@@ -132,12 +210,35 @@ fn write<'m>(m: &'m Module, params: &[Type]) -> (Emit<'m>, Vec<String>) {
         todo: Vec::new(),
         ints: Vec::new(),
         char_fn: false,
-        refined: false,
+        code: false,
+        any: Vec::new(),
+        ranged: 0,
         missing: Vec::new(),
         too_deep: None,
         out: String::new(),
     };
-    let names = params.iter().map(|t| e.value_fn(t)).collect();
+    let names = (params.iter().enumerate())
+        .map(|(k, p)| match p {
+            Param::Derived(t) => e.value_fn(t),
+            Param::Drawn(t, f) => e.drawn(k, t, f),
+        })
+        .collect();
+    if e.code {
+        let mut of = Vec::new();
+        for it in &m.items {
+            crate::path::walk(it, &mut |_, n| {
+                if let Node::Call(c) = n
+                    && let Some(t) = any_of(c)
+                    && !of.contains(t)
+                {
+                    of.push(t.clone());
+                }
+            });
+        }
+        for t in of {
+            e.any(t);
+        }
+    }
     // A type past the nesting limit fails the whole derive, so nothing queued is written after
     // it: a sum that nests itself at larger arguments queues more types at every level.
     while e.too_deep.is_none()
@@ -213,11 +314,16 @@ struct Emit<'m> {
     /// The value function of each type met so far.
     fns: HashMap<Type, String>,
     todo: Vec<(Type, String)>,
-    /// Integer types whose stepless draw function is wanted.
-    ints: Vec<String>,
+    /// The stepless draw functions of integers that are wanted: each one's name, its type and
+    /// the range it draws from.
+    ints: Vec<(String, String, (i128, i128))>,
     char_fn: bool,
-    /// Whether a generator reads the predicate of a refined type.
-    refined: bool,
+    /// Whether a generator runs code of the module: a parameter's default or the predicate of a
+    /// refined type.
+    code: bool,
+    any: Vec<(Type, String)>,
+    /// The functions [`Emit::ranged`] has made.
+    ranged: usize,
     missing: Vec<String>,
     /// The first type met that nests deeper than [`MAX_NESTING`].
     too_deep: Option<Type>,
@@ -286,10 +392,16 @@ impl Emit<'_> {
 
     /// The stepless function that draws an integer of type `int`.
     fn int_fn(&mut self, int: &str) -> String {
-        if !self.ints.iter().any(|i| i == int) {
-            self.ints.push(int.to_owned());
+        let all = crate::intrinsics::int_range(int).expect("an integer type");
+        self.int_in(format!("{}int_{int}", self.p), int, all)
+    }
+
+    /// The stepless function `name`, which draws an integer of type `int` inside `range`.
+    fn int_in(&mut self, name: String, int: &str, range: (i128, i128)) -> String {
+        if !self.ints.iter().any(|(n, ..)| *n == name) {
+            self.ints.push((name.clone(), int.to_owned(), range));
         }
-        format!("{}int_{int}", self.p)
+        name
     }
 
     fn char_name(&mut self) -> String {
@@ -579,14 +691,48 @@ impl Emit<'_> {
         }
     }
 
+    /// The function that draws parameter `k`, a `t`, with the test's own `f`: one step, then
+    /// its value.
+    fn drawn(&mut self, k: usize, t: &Type, f: &Path) -> String {
+        self.code = true;
+        let mut b = Body::default();
+        b.step();
+        let r = b.let_(&ty(t), format!("{}()", f.join(".")));
+        b.line(format!("ret {r}"));
+        let name = format!("{}drawn{k}", self.p);
+        self.func(&name, "let depth: i64", &ty(t), b);
+        name
+    }
+
+    /// The function that stands for `gen.any[t]()`.
+    fn any(&mut self, t: Type) {
+        let (f, tt) = (self.value_fn(&t), ty(&t));
+        let mut b = Body::default();
+        b.line(format!("let _draw: Fn() -> {tt} = fn []() -> {tt} {{"));
+        let r = b.let_(&tt, format!("{f}(let 0)"));
+        b.line(format!("ret {r}"));
+        b.line("}");
+        let g = b.let_(
+            &format!("Gen[{tt}]"),
+            format!("Gen[{tt}] {{ draw: _draw }}"),
+        );
+        b.line(format!("ret {g}"));
+        let name = format!("{}any{}", self.p, self.any.len());
+        self.func(&name, "", &format!("Gen[{tt}]"), b);
+        self.any.push((t, name));
+    }
+
     /// Draws values of `base` until one satisfies `pred`, which reads it as `value`.
     fn refined(&mut self, b: &mut Body, value: &str, base: &Type, pred: &crate::ast::Expr) {
-        self.refined = true;
-        let f = self.value_fn(base);
+        self.code = true;
+        let draw = match self.ranged(value, base, pred) {
+            Some(f) => format!("{f}()"),
+            None => format!("{}(let depth)", self.value_fn(base)),
+        };
         let tries = b.tmp();
         b.line(format!("var {tries}: i64 = 0"));
         b.line("loop 'again {");
-        b.line(format!("let {value}: {} = {f}(let depth)", ty(base)));
+        b.line(format!("let {value}: {} = {draw}", ty(base)));
         let holds = b.let_("bool", crate::expr_text(pred));
         b.line(format!("if {holds} {{\n ret {value}\n}}"));
         b.line(format!("{tries} = add_checked_i64(let {tries}, let 1)"));
@@ -594,6 +740,36 @@ impl Emit<'_> {
         b.line(format!("if {over} {{"));
         b.choice(kind::REFUSED, 0);
         b.line(format!("ret {value}\n}}\n}}"));
+    }
+
+    /// The function that draws an integer type `base` inside the ranges that the comparisons of
+    /// `pred` leave it, or none where they leave it whole or `base` is no such type.
+    fn ranged(&mut self, value: &str, base: &Type, pred: &ast::Expr) -> Option<String> {
+        let Type::Named(n) = base else { return None };
+        let int = n.path.join(".");
+        let all = crate::intrinsics::int_range(&int)?;
+        let ranges = ranges::of(self.m, value, pred, all);
+        if ranges.is_empty() || ranges == [all] {
+            return None;
+        }
+        self.ranged += 1;
+        let name = format!("{}in{}", self.p, self.ranged);
+        let mut b = Body::default();
+        b.step();
+        let c = b.choice(kind::UNIFORM, ranges.len() as u64 - 1);
+        b.line(format!("match {c} {{"));
+        for (i, r) in ranges.iter().enumerate() {
+            let f = self.int_in(format!("{name}_{i}"), &int, *r);
+            b.line(match i + 1 == ranges.len() {
+                true => "_ => {".to_owned(),
+                false => format!("{i} => {{"),
+            });
+            let x = b.let_(&int, format!("{f}()"));
+            b.line(format!("ret {x}\n}}"));
+        }
+        b.line("}");
+        self.func(&name, "", &int, b);
+        Some(name)
     }
 
     /// Draws `fs` of a record or variant at `d1`, in order, with `ps` bound to `args`: the
@@ -616,11 +792,27 @@ impl Emit<'_> {
         out.join(", ")
     }
 
-    /// The stepless draw of an integer of type `int`: a sign, then the magnitude from zero, so
-    /// every integer takes the same choices and lowering them moves it toward zero.
-    fn int_raw(&mut self, int: &str) {
-        let (lo, hi) = crate::intrinsics::int_range(int).expect("an integer type");
+    /// The stepless draw `name` of an integer of type `int` from `lo` to `hi`: a sign, then the
+    /// distance from the one nearest zero, so every integer takes the same choices and lowering
+    /// them moves it toward zero.
+    fn int_raw(&mut self, name: &str, int: &str, (lo, hi): (i128, i128)) {
         let mut b = Body::default();
+        if lo > 0 || hi < 0 {
+            b.choice(kind::UNIFORM, 0);
+            let m = magnitude(&mut b, hi.abs_diff(lo));
+            let m = b.let_("i128", format!("checked_as_u128_i128(let {m})"));
+            let v = match lo > 0 {
+                true => format!("add_checked_i128(let {lo}, let {m})"),
+                false => format!("sub_checked_i128(let {hi}, let {m})"),
+            };
+            let v = b.let_("i128", v);
+            let r = match int {
+                "i128" => v,
+                _ => b.let_(int, format!("checked_as_i128_{int}(let {v})")),
+            };
+            b.line(format!("ret {r}"));
+            return self.func(name, "", int, b);
+        }
         let (up, down) = (hi.unsigned_abs(), lo.unsigned_abs());
         let s = b.choice(kind::UNIFORM, u64::from(up > 0 && down > 0));
         // The magnitude at `room`, negated when `neg`, as an `int`.
@@ -662,8 +854,7 @@ impl Emit<'_> {
             b.line("}");
             signed(&mut b, up, false);
         }
-        let name = format!("{}int_{int}", self.p);
-        self.func(&name, "", int, b);
+        self.func(name, "", int, b);
     }
 
     /// The stepless draw of a character: printable ASCII first, then every other scalar value;
@@ -955,7 +1146,7 @@ mod tests {
             path: vec!["arb_0".into()],
             args: Vec::new(),
         });
-        let a = super::derive(&m, &[t]).expect("derives");
+        let a = super::derive(&m, &[super::Param::Derived(&t)]).expect("derives");
         assert_eq!(a.params, ["arb__0"]);
         assert!(a.missing.is_empty());
     }
@@ -975,7 +1166,9 @@ mod tests {
                 args: Vec::new(),
             }))],
         });
-        let e = super::derive(&m, &[t]).err().expect("too deep");
+        let e = super::derive(&m, &[super::Param::Derived(&t)])
+            .err()
+            .expect("too deep");
         assert!(e.contains("nests deeper than"), "{e}");
     }
 
@@ -997,7 +1190,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let (m2, t2) = (m.clone(), t.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(super::derive(&m2, &[t2]).err());
+            let _ = tx.send(super::derive(&m2, &[super::Param::Derived(&t2)]).err());
         });
         let e = rx
             .recv_timeout(std::time::Duration::from_secs(30))
@@ -1005,7 +1198,7 @@ mod tests {
             .expect("too deep");
         assert!(e.contains("nests deeper than"), "{e}");
         // One chain of instances down to the limit, each with its few element types.
-        let (w, _) = super::write(&m, &[t]);
+        let (w, _) = super::write(&m, &[super::Param::Derived(&t)]);
         assert!(
             w.fns.len() < 4 * super::MAX_NESTING,
             "{} types",
