@@ -231,7 +231,7 @@ impl Lower<'_, '_, '_> {
 
     /// The names a bare name in a `case` pattern may test for at some type rather than bind,
     /// as `pat` reads it: `None`, a variant, or a record with no fields.
-    fn pattern_tests(&self) -> HashSet<String> {
+    pub(super) fn pattern_tests(&self) -> HashSet<String> {
         let mut out = self.variant_names();
         out.extend(
             (self.g.records.iter())
@@ -728,15 +728,19 @@ impl Scan {
     /// The names of pattern `p` that bind at any type: an `as` name, or a bare name that
     /// cannot be a test.
     fn untyped_binders(&self, p: &j::Pat) -> Vec<String> {
-        let alias = match p {
-            j::Pat::As(_, n) => Some(n.as_str()),
-            _ => None,
-        };
-        pat_names(p)
-            .into_iter()
-            .filter(|n| Some(n.as_str()) == alias || !self.tests.contains(n))
-            .collect()
+        untyped_binders(p, &self.tests)
     }
+}
+
+pub(super) fn untyped_binders(p: &j::Pat, tests: &HashSet<String>) -> Vec<String> {
+    let alias = match p {
+        j::Pat::As(_, n) => Some(n.as_str()),
+        _ => None,
+    };
+    pat_names(p)
+        .into_iter()
+        .filter(|n| Some(n.as_str()) == alias || !tests.contains(n))
+        .collect()
 }
 
 /// The names the expressions `es` rebind through an `&` or `become` argument, but for those in

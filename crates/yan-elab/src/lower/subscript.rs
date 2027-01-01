@@ -105,9 +105,20 @@ fn exprs_mut(s: &mut j::Stmt) -> Vec<&mut j::Expr> {
         K::Return(e) => e.iter_mut().collect(),
         K::Assign { target, value, .. } | K::AugAssign { target, value, .. } => vec![target, value],
         K::Bind { value, .. } => vec![value],
+        K::Ghost { value, .. } => vec![value],
         K::If { arms, .. } => arms.iter_mut().map(|(c, _)| c).collect(),
-        K::While { cond, .. } => vec![cond],
-        K::Match { scrutinee, .. } => vec![scrutinee],
+        K::While { cond, .. } | K::StageIf { cond, .. } => vec![cond],
+        K::For { iter, .. } | K::StageFor { iter, .. } => vec![iter],
+        K::Match { scrutinee, cases } => std::iter::once(scrutinee)
+            .chain(cases.iter_mut().filter_map(|c| c.guard.as_mut()))
+            .collect(),
+        K::With { kind, .. } => match kind {
+            j::WithKind::Bind(_, e)
+            | j::WithKind::Deadline(e)
+            | j::WithKind::Timeout(e)
+            | j::WithKind::Shield(e)
+            | j::WithKind::Supervisor(e) => vec![e],
+        },
         _ => Vec::new(),
     }
 }
@@ -120,32 +131,74 @@ fn blocks_mut(s: &mut j::Stmt) -> Vec<&mut Vec<j::Stmt>> {
             .chain(els.iter_mut().map(|b| &mut b.stmts))
             .collect(),
         K::Match { cases, .. } => cases.iter_mut().map(|c| &mut c.body_mut().stmts).collect(),
-        K::While { body, .. } | K::For { body, .. } => vec![body],
+        K::While { body, .. }
+        | K::For { body, .. }
+        | K::StageFor { body, .. }
+        | K::Unsafe(body) => vec![body],
+        K::StageIf { then, els, .. } => std::iter::once(then).chain(els).collect(),
+        K::With { body, .. } => vec![&mut body.stmts],
         _ => Vec::new(),
     }
 }
 
-fn binds(stmts: &[j::Stmt], out: &mut Vec<String>) {
+/// Each name that `stmts` and their nested blocks bind, where `binders` gives a case's.
+fn binds(stmts: &[j::Stmt], binders: &dyn Fn(&j::Pat) -> Vec<String>, out: &mut Vec<String>) {
     for s in stmts {
-        if let K::Bind { target, .. } = &s.kind {
-            out.push(target.clone());
+        match &s.kind {
+            K::Bind { target, .. } | K::StageFor { target, .. } => out.push(target.clone()),
+            K::Assign { target, .. } => targets(target, out),
+            K::Ghost { name, .. } => out.push(name.clone()),
+            K::For { target, .. } => out.extend(target.iter().cloned()),
+            K::Match { cases, .. } => out.extend(cases.iter().flat_map(|c| binders(&c.pat))),
+            _ => {}
         }
         let mut s = s.clone();
         for b in blocks_mut(&mut s) {
-            binds(b, out);
+            binds(b, binders, out);
         }
     }
 }
 
+/// The names an assignment to `e` gives a value.
+fn targets(e: &j::Expr, out: &mut Vec<String>) {
+    match &e.kind {
+        E::Name(n) => out.push(n.clone()),
+        E::Tuple(es) => es.iter().for_each(|e| targets(e, out)),
+        _ => {}
+    }
+}
+
 fn rename(stmts: &mut [j::Stmt], map: &HashMap<String, j::Expr>) {
+    let new = |n: &mut String| {
+        if let Some(E::Name(to)) = map.get(n).map(|e| &e.kind) {
+            n.clone_from(to);
+        }
+    };
     for s in stmts {
-        if let K::Bind { target, .. } = &mut s.kind
-            && let Some(E::Name(n)) = map.get(target).map(|e| &e.kind)
-        {
-            *target = n.clone();
+        match &mut s.kind {
+            K::Bind { target, .. } | K::StageFor { target, .. } => new(target),
+            K::Ghost { name, .. } => new(name),
+            K::For { target, .. } => target.iter_mut().for_each(new),
+            K::Match { cases, .. } => cases.iter_mut().for_each(|c| rename_pat(&mut c.pat, &new)),
+            _ => {}
         }
         exprs_mut(s).into_iter().for_each(|e| subst(e, map));
         blocks_mut(s).into_iter().for_each(|b| rename(b, map));
+    }
+}
+
+fn rename_pat(p: &mut j::Pat, new: &dyn Fn(&mut String)) {
+    match p {
+        j::Pat::Tuple(ps) => ps.iter_mut().for_each(|p| rename_pat(p, new)),
+        j::Pat::As(p, n) => {
+            new(n);
+            rename_pat(p, new);
+        }
+        j::Pat::Path { path, args: None } if path.len() == 1 => new(&mut path[0]),
+        j::Pat::Path {
+            args: Some(args), ..
+        } => args.iter_mut().for_each(|(_, p)| rename_pat(p, new)),
+        j::Pat::Path { .. } | j::Pat::Wild | j::Pat::Lit(_) => {}
     }
 }
 
@@ -286,6 +339,21 @@ fn weave(stmts: Vec<j::Stmt>, k: &mut dyn FnMut(j::Expr) -> Vec<j::Stmt>) -> Vec
     out
 }
 
+/// The place of each expression in `stmts` and their nested blocks that can be a subscript's use.
+fn uses_in(stmts: &[j::Stmt], out: &mut HashSet<Span>) {
+    for s in stmts {
+        let mut s = s.clone();
+        for e in exprs_mut(&mut s) {
+            walk(e, &mut |x| {
+                if matches!(x.kind, E::Index(..) | E::Call(..)) {
+                    out.insert(x.span);
+                }
+            });
+        }
+        blocks_mut(&mut s).into_iter().for_each(|b| uses_in(b, out));
+    }
+}
+
 fn root(e: &j::Expr) -> Option<&str> {
     match &e.kind {
         E::Name(n) => Some(n),
@@ -350,6 +418,14 @@ fn select(stmts: &[j::Stmt]) -> Option<j::Expr> {
     }
 }
 
+/// A subscript whose body stands in place of a use.
+pub(super) struct Inlined {
+    /// It, after each subscript whose body holds the use of the next, by name and place.
+    chain: Vec<(String, Span)>,
+    /// Where its body has an expression that can be a subscript's use.
+    uses: HashSet<Span>,
+}
+
 /// A subscript use: the definition, its `self` operand and its remaining arguments.
 struct Use {
     def: j::FuncDef,
@@ -403,7 +479,7 @@ impl Lower<'_, '_, '_> {
     }
 
     /// `s` with its first subscript use inlined, or `None` when it has none.
-    pub(super) fn inline_sub(&mut self, s: &j::Stmt) -> Option<R<Vec<j::Stmt>>> {
+    pub(super) fn inline_sub(&mut self, s: &j::Stmt) -> Option<R<(Vec<j::Stmt>, Inlined)>> {
         if self.g.subs.is_empty() && self.g.free_subs.is_empty() {
             return None;
         }
@@ -441,7 +517,54 @@ impl Lower<'_, '_, '_> {
             }
         }
         let (write, used) = site?;
-        Some(self.inline(&mut s2, write, &used))
+        let at = self.sub_use(&used).expect("a subscript use").def;
+        let sub = self.inlined_at(&at, &used);
+        let (last, before) = sub.chain.split_last().expect("holds `at`");
+        if before.contains(last) {
+            // Its body holds a use of it, so there is no end to what the use stands for (R1635).
+            let (item, msg) = (
+                self.item.clone(),
+                yan_diag::message("E431", &[("name", &at.name)]),
+            );
+            if !(self.cx.diags.iter()).any(|d| d.code == "E431" && d.span == at.name_span) {
+                self.cx.err("E431", at.name_span, &item, msg);
+            }
+            // What the statement gives a value has one, of no known type, so no later read of it
+            // is an error too.
+            let mut names = Vec::new();
+            binds(std::slice::from_ref(s), &|_| Vec::new(), &mut names);
+            for n in names {
+                if !self.locals.contains_key(&n) {
+                    self.declare(&n, Ty::Err);
+                }
+            }
+            return Some(Ok((Vec::new(), sub)));
+        }
+        Some(self.inline(&mut s2, write, &used).map(|out| (out, sub)))
+    }
+
+    /// `at` at its use `used`, which the body of a subscript around it holds or the code that the
+    /// function has as written.
+    fn inlined_at(&self, at: &j::FuncDef, used: &j::Expr) -> Inlined {
+        let mut chain = (self.inlined.iter().rev())
+            .find(|i| i.uses.contains(&used.span))
+            .map_or_else(Vec::new, |i| i.chain.clone());
+        chain.push((at.name.clone(), at.name_span));
+        let mut uses = HashSet::new();
+        if let Some(b) = &at.body {
+            uses_in(&b.stmts, &mut uses);
+        }
+        Inlined { chain, uses }
+    }
+
+    /// Whether `e` is a place, where a use of a subscript is the one it yields.
+    fn is_sub_place(&self, e: &j::Expr) -> bool {
+        match &e.kind {
+            E::Name(_) => true,
+            E::Attr(b, ..) | E::Index(b, _) => self.is_sub_place(b),
+            E::Call(..) => self.sub_use(e).is_some_and(|u| self.is_sub_place(&u.base)),
+            _ => false,
+        }
     }
 
     fn inline(&mut self, s: &mut j::Stmt, write: bool, used: &j::Expr) -> R<Vec<j::Stmt>> {
@@ -459,9 +582,6 @@ impl Lower<'_, '_, '_> {
             self.cx.warn("W815", used.span, &item, msg);
         }
         let n = self.g.sub_n.get() + 1;
-        if n > 4096 {
-            return unsupported(yan_diag::message("E017.recursive_subscript", &[]));
-        }
         self.g.sub_n.set(n);
         let Some(body) = &at.body else {
             return unsupported(yan_diag::message("E017.subscript_without_body", &[]));
@@ -564,7 +684,13 @@ impl Lower<'_, '_, '_> {
             map.insert(keyp.to_string(), key);
         }
         let mut locals = Vec::new();
-        binds(&body.stmts, &mut locals);
+        let tests = self.pattern_tests();
+        binds(
+            &body.stmts,
+            &|p| super::narrow::untyped_binders(p, &tests),
+            &mut locals,
+        );
+        locals.retain(|l| l != selfp && !keyps.iter().any(|(k, _)| k == l));
         // A binder around the use must not take a name the inlined code reads: the receiver's
         // (its type chose the subscript, and the subscript's `self` type constrains it) or a
         // definition-scope name the body reads. Parameters and body locals are renamed.
@@ -633,7 +759,7 @@ impl Lower<'_, '_, '_> {
         let proto = s.clone();
         let item = self.item.clone();
         out.extend(weave(stmts, &mut |p| {
-            if !is_place(&p) {
+            if !self.is_sub_place(&p) {
                 self.cx
                     .err("E423", p.span, &item, yan_diag::message("E423", &[]));
                 return Vec::new();

@@ -143,6 +143,8 @@ struct Lower<'a, 'c, 's> {
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
     n37: n37::N37,
+    /// The subscripts inlined around the statement being lowered, the innermost last.
+    inlined: Vec<subscript::Inlined>,
     ghosts: HashSet<String>,
     /// The parameter N05 took as the measure.
     inferred: Option<String>,
@@ -692,6 +694,7 @@ fn function_body_with(
         dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
         n37: n37::N37::default(),
+        inlined: Vec::new(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,
         bound: Vec::new(),

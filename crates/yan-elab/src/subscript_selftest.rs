@@ -246,3 +246,23 @@ fn a_subscript_whose_body_binds_a_closure_name_inlines_under_that_name() {
         \x20 0\n";
     assert_eq!(run(src), "13\n");
 }
+
+#[test]
+fn a_subscript_that_its_body_reaches_again_is_one_error_at_its_name() {
+    // By itself and through another, read and written (R1635, #4832).
+    let src = "type Row = { xs: List[int] }\n\n\
+               sub deep(self: Row, i: int) -> int =\n\x20 yield self.deep(i)\n\n\
+               sub left(self: Row, i: int) -> int =\n\x20 yield self.right(i)\n\n\
+               sub right(self: Row, i: int) -> int =\n\x20 yield self.left(i)\n\n\
+               main() uses io =\n\x20 var r = Row(xs: [1])\n\x20 let y = r.deep(0)\n\
+               \x20 io.print(\"\\(y) \\(r.deep(0))\")\n\x20 r.left(0) = 1\n";
+    assert_eq!(yn(src).1, ["E431 3:5", "E431 6:5"]);
+}
+
+#[test]
+fn many_uses_of_a_subscript_are_no_recursion() {
+    // More than any bound on the uses in a module, and one use in another's argument.
+    let uses = "\x20 n = n + g[0]\n".repeat(5000);
+    let src = format!("{GRID}f(g: Grid) -> int =\n\x20 var n = g[g[0]]\n{uses}\x20 n\n");
+    assert_eq!(yn(&src).1, Vec::<String>::new());
+}

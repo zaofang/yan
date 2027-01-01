@@ -1,0 +1,65 @@
+-- spec: 4.4
+-- rows: R1636, R457
+-- note: a subscript's body binds its own names at each use, by a pattern, a loop and a case too: several uses in one function read and write, and the caller's names of the same spelling stay (#4832)
+-- stdout:
+-- 9 2 7
+-- 16 6 4 6
+-- 1 2 0 2
+-- [10, 1, 6] 1
+-- 0 [10, 1, 20]
+
+type Grid = { rows: List[List[int]] }
+
+impl Index[(int, int)] for Grid
+  sub at(self, k: (int, int)) -> int =
+    let (r, c) = k
+    yield self.rows[r][c]
+
+type Bag = { xs: List[int], on: Option[int] }
+
+type Shade = Dark() | Lit(level: int)
+
+impl Index[int] for Bag
+  sub at(self, k: int) -> int =
+    var n = 0
+    for x in self.xs
+      n = n + x
+    let (lo, hi) = (k, k + 1)
+    match self.on
+      Some(x) ->
+        n = n + x + k
+      None ->
+        n = n + lo + hi
+    yield self.xs[k]
+    n = 0
+
+sub pick(self: Bag, s: Shade) -> int =
+  match s
+    Dark() ->
+      yield self.xs[0]
+    Lit(k) ->
+      yield self.xs[k]
+
+sub after(self: Bag, i: int) -> int =
+  yield self[i + 1]
+
+main() uses io =
+  var g = Grid(rows: [[1, 2], [3, 4]])
+  let r = 7
+  g[(1, 0)] = 9
+  io.print("\(g[(1, 0)]) \(g[(0, 1)]) \(r)")
+  var b = Bag(xs: [4, 5, 6], on: Some(1))
+  let n = 1
+  let x = 2
+  let lo = 0
+  let hi = 2
+  let k = 1
+  b[n] = b[x] + b[lo]
+  b[k] += b[hi]
+  io.print("\(b[n]) \(b[x]) \(b[lo]) \(b[hi])")
+  io.print("\(n) \(x) \(lo) \(hi)")
+  b.pick(Lit(level: k)) = 1
+  b.pick(Dark()) += b.pick(Lit(level: x))
+  io.print("\(b.xs) \(k)")
+  b.after(b.after(0)) = 20
+  io.print("\(b.after(1) - 20) \(b.xs)")

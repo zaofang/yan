@@ -1,0 +1,27 @@
+-- spec: 4.4
+-- rows: R1635
+-- expect: E431 at 10:5
+-- expect: E431 at 13:5
+-- note: a subscript stands for its body at each use, so one that its body reaches again, by itself or through another, has no end; each is reported once, whatever the number of uses (#4832)
+
+type Row = { xs: List[int] }
+
+-- Uses itself.
+sub deep(self: Row, i: int) -> int =
+  yield self.deep(i)
+
+sub left(self: Row, i: int) -> int =
+  yield self.right(i)
+
+sub right(self: Row, i: int) -> int =
+  yield self.left(i)
+
+-- Used twice in one place, which is no recursion.
+sub item(self: Row, i: int) -> int =
+  yield self.xs[i]
+
+main() uses io =
+  var r = Row(xs: [1, 0])
+  let y = r.deep(0)
+  io.print("\(y) \(r.deep(1))")
+  r.left(1) = r.item(r.item(r.item(0)))
