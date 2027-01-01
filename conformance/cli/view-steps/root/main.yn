@@ -1,0 +1,8 @@
+longest(line: str) -> int =
+  let words = line.strip().lower()
+  if words.char_count() * 2 > 10
+    return words.char_count()
+  words.char_count() + 1
+
+main() uses io =
+  io.print("\(longest("A b"))")

@@ -160,7 +160,9 @@ pub(crate) fn constant(
     );
     let ran = {
         let access = crate::package::reflects(&cx.links.homes, &std_fn, &std_record);
-        yan_interp::stage0(&module, &module, &fname, limits(it)?, &access)
+        let (r, steps) = yan_interp::stage0(&module, &module, &fname, limits(it)?, &access);
+        crate::stage0_profile::add(cx.file, at, &format!("`{name}`"), steps);
+        r
     };
     let (code, msg) = match ran {
         Ok(Stage0::Value(v)) => return Ok(Some(v)),

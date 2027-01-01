@@ -4998,3 +4998,18 @@ sections = "12.1"
 rows = "R1687"
 topic = "`yan check --all-targets` checks for each supported target and names the targets of a diagnostic that only some have (RFC 0132 D6, #2203)"
 sections = "18.1"
+
+[[entry]]
+rows = "R1688"
+topic = "`yan check --stage0-profile` writes to stderr the steps of the evaluations at each place of stage 0, in source order, and their sum (RFC 0268 D1, #3544)"
+sections = "10.4, 18.1"
+
+[[entry]]
+rows = "R1689"
+topic = "`yan view --steps <fn>` prints the Yan Core of a function or method one operation on each line, with `$` for a value that the line above made and nothing else reads (RFC 0268 D2, #3544)"
+sections = "18.1"
+
+[[entry]]
+rows = "R1690"
+topic = "`yan fix --edition` succeeds and changes nothing while `next` is the only edition, and refuses to run outside a package (RFC 0268 D3, #3544)"
+sections = "20.4"

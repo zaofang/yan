@@ -388,9 +388,16 @@ pub struct Reified {
     pub written_in: Vec<String>,
 }
 
-/// Evaluate nullary `fn f` of `m` at stage 0, on a thread with room for deep recursion.
+/// Evaluate nullary `fn f` of `m` at stage 0, on a thread with room for deep recursion, and count
+/// the steps it took (R487), also where it has no result.
 #[cfg(not(target_family = "wasm"))]
-pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
+pub fn stage0(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    access: &Access,
+) -> (R<Stage0>, u64) {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
@@ -403,13 +410,19 @@ pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Ac
             })
             .expect("spawn the stage-0 thread")
             .join()
-            .unwrap_or_else(|_| unsupported("the stage-0 evaluator crashed"))
+            .unwrap_or_else(|_| (unsupported("the stage-0 evaluator crashed"), 0))
     })
 }
 
 /// WebAssembly in the browser has no threads; the playground links a large stack instead.
 #[cfg(target_family = "wasm")]
-pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
+pub fn stage0(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    access: &Access,
+) -> (R<Stage0>, u64) {
     yan_rt::panic_text::outside_local_debug(|| stage0_here(m, written, f, limits, access))
 }
 
@@ -421,6 +434,19 @@ fn stage0_here(
     f: &str,
     limits: Limits,
     access: &Access,
+) -> (R<Stage0>, u64) {
+    let mut steps = 0;
+    let r = stage0_steps(m, written, f, limits, access, &mut steps);
+    (r, steps)
+}
+
+fn stage0_steps(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    access: &Access,
+    steps: &mut u64,
 ) -> R<Stage0> {
     limits.check_time()?;
     // The host ceiling is applied by the caller (`yan_elab::stage0::host_limits`); an
@@ -443,7 +469,9 @@ fn stage0_here(
     let mut vm = vm::Vm::new(program, Interp::new(&mut sink));
     vm.limit(limits);
     vm.stage0_access = Some(access);
-    match vm.call(code, Vec::new())?.0 {
+    let ran = vm.call(code, Vec::new());
+    *steps = vm.steps();
+    match ran?.0 {
         Ok(v) => Ok(match (meta::reified(&v), meta::decls(&v)) {
             (Some(r), _) => Stage0::Type(r),
             (None, Some(ds)) => Stage0::Decls(ds),

@@ -1,0 +1,5 @@
+spec = "20.4"
+rows = ["R1690"]
+note = "`next` is the only edition, so the package stays as it is and the command succeeds"
+commands = [["fix", "--edition"]]
+milestone = "M2a"

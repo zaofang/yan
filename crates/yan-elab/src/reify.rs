@@ -548,7 +548,9 @@ pub(crate) fn eval(
         let limits = stage0::limits(it)?;
         crate::s0impls::within(inside.clone(), || {
             crate::derived::within(active.clone(), || {
-                yan_interp::stage0(&core, &written, &fname, limits, &access)
+                let (r, steps) = yan_interp::stage0(&core, &written, &fname, limits, &access);
+                crate::stage0_profile::add(cx.file, at, &callee, steps);
+                r
             })
         })
     };

@@ -54264,6 +54264,35 @@
    }
   },
   {
+   "path": "cli/check-stage0-profile",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "10.4",
+    "18.1"
+   ],
+   "rows": [
+    "R1688"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4, 18.1",
+    "rows": [
+     "R1688"
+    ],
+    "note": "a step is a call or an iteration of a loop (R487): `below(3)` calls itself for 2, 1 and 0, and `sum_to(5)` is one call with five iterations. The line of each place is in source order, and the diagnostics on stdout are none",
+    "commands": [
+     [
+      "check",
+      "--stage0-profile",
+      "main.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/closure-captures-closure-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -55220,6 +55249,33 @@
       "--target",
       "aarch64-apple-darwin",
       "src/main.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/fix-edition",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "20.4"
+   ],
+   "rows": [
+    "R1690"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.4",
+    "rows": [
+     "R1690"
+    ],
+    "note": "`next` is the only edition, so the package stays as it is and the command succeeds",
+    "commands": [
+     [
+      "fix",
+      "--edition"
      ]
     ],
     "milestone": "M2a"
@@ -61663,6 +61719,35 @@
      "vendor/src/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae/ffi/native.yn",
      "yan.lock"
     ]
+   }
+  },
+  {
+   "path": "cli/view-steps",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.1"
+   ],
+   "rows": [
+    "R1689"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.1",
+    "rows": [
+     "R1689"
+    ],
+    "note": "each line is one operation, in the order they run; `$` is what the line above gave to this one alone, `words` is a name of the program and stays",
+    "commands": [
+     [
+      "view",
+      "--steps",
+      "longest",
+      "main.yn"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {

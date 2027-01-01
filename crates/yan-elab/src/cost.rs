@@ -163,13 +163,16 @@ fn refute(
         );
         let ran = {
             let access = crate::package::reflects(&cx.links.homes, &std_fn, &std_record);
-            yan_interp::stage0(
+            let (r, steps) = yan_interp::stage0(
                 &module,
                 &module,
                 PROBE,
                 crate::stage0::host_limits(limits),
                 &access,
-            )
+            );
+            let what = format!("the `cost` of `{}`", f.name);
+            crate::stage0_profile::add(cx.file, e.span, &what, steps);
+            r
         };
         match ran {
             Err(Stop::Panic(p))

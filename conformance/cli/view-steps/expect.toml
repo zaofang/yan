@@ -1,0 +1,5 @@
+spec = "18.1"
+rows = ["R1689"]
+note = "each line is one operation, in the order they run; `$` is what the line above gave to this one alone, `words` is a name of the program and stays"
+commands = [["view", "--steps", "longest", "main.yn"]]
+milestone = "M2a"

@@ -1,0 +1,17 @@
+below(n: int) -> int =
+  if n == 0 then 0 else 1 + below(n - 1)
+
+sum_to(n: int) -> int =
+  var sum = 0
+  var i = 0
+  while i < n
+    i += 1
+    sum += i
+  sum
+
+let three: int = #below(3)
+
+let fifteen: int = #sum_to(5)
+
+main() uses io =
+  io.print("\(three) \(fifteen)")
