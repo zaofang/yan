@@ -1,0 +1,10 @@
+-- spec: 7.1, 25
+-- rows: R1642
+-- note: a `@capability` trait named like a built-in capability's interface is E346 at the trait, so `uses time` names std's `time` in every module (#4663)
+-- expect: E346 at 7:7
+
+@capability
+trait Time
+  tick(self) -> int
+
+ticks() -> int uses time = time.tick()

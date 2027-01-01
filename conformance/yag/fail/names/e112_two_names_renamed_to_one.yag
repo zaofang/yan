@@ -1,0 +1,15 @@
+# spec: 13.1, 14.4, 16.1
+# rows: R1644
+# note: N07 gives `HTTPError` and `HTtpError` the one name `HttpError`, so the second is E112 and the two classes stay two; `HTTPStatus` beside them is renamed
+# expect: N07 at 8:7
+# expect: E112 at 11:7
+# expect: N07 at 14:7
+
+class HTTPError:
+    code: int
+
+class HTtpError:
+    text: str
+
+class HTTPStatus:
+    code: int

@@ -1,0 +1,8 @@
+@capability
+pub trait Io:
+    """A capability named like the built-in `io`."""
+    def poke(self: Self) -> int: ...
+
+pub def one() -> int uses io:
+    """Takes the capability, as a function that pokes it would."""
+    return 1

@@ -4,6 +4,7 @@
 //! since the elaborator depends on no surface crate (R560).
 
 pub mod closure;
+mod dep_libraries;
 pub mod docs;
 mod foreign;
 mod graph;
@@ -827,7 +828,8 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             }
             // Hand-written Yan Core: a `@std` declaration is the std sources' (R1351).
             let name = file.path(db).display().to_string();
-            let d = yan_elab::check_std_declarations(&name, &m);
+            let mut d = yan_elab::check_std_declarations(&name, &m);
+            d.extend(yan_elab::check_yir_capabilities(&name, &m));
             // The std bodies its calls reach, as the elaborator links them for Yan Agent (#3968).
             let linked = yan_elab::std_bodies(&m);
             m.items.extend(linked);
@@ -1081,6 +1083,8 @@ fn package_env_in<R>(
                     .map(|(rel, _)| rel)
                     .collect(),
                 sees,
+                libraries: pkg
+                    .map_or_else(Vec::new, |p| dep_libraries::of(packages, &p.workspace, dep)),
             })
             .collect(),
         load: &sibling,
