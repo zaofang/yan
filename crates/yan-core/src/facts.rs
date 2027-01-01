@@ -13,6 +13,33 @@ use crate::ast::{
 };
 use crate::subst;
 
+/// The variant that `yan-opt` adds to a C enum for a value that none of its variants names
+/// (12.3, R1647). Its field `value` is that integer. No program can write the name.
+pub const UNNAMED: &str = "<unnamed>";
+
+/// The integer type of a C enum.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CInt {
+    pub bits: u32,
+    pub signed: bool,
+}
+
+impl CInt {
+    /// The type named `i8` to `u64`.
+    pub fn of(name: &str) -> Option<CInt> {
+        let (sign, bits) = name.split_at_checked(1)?;
+        let bits = bits.parse().ok().filter(|b| [8, 16, 32, 64].contains(b))?;
+        matches!(sign, "i" | "u").then_some(CInt {
+            bits,
+            signed: sign == "i",
+        })
+    }
+
+    pub fn name(self) -> String {
+        format!("{}{}", if self.signed { 'i' } else { 'u' }, self.bits)
+    }
+}
+
 /// The layout a `@layout` attribute fixes (5.2, RFC 0083 D5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Base {
@@ -21,7 +48,10 @@ pub enum Base {
     Ordered {
         tag: Option<u32>,
     },
-    C,
+    /// What the C compiler gives; the integer `tag` of an enum (12.3), C's `int` when `None`.
+    C {
+        tag: Option<CInt>,
+    },
     Transparent,
     /// One `uN`, the fields packed into it LSB first.
     Bits(u32),
@@ -70,10 +100,11 @@ impl Repr {
                 value: path("ordered"),
             },
             Base::Ordered { tag: Some(n) } => call("ordered", Some("tag"), unsigned(n)),
-            Base::C => AttrArg {
+            Base::C { tag: None } => AttrArg {
                 name: None,
                 value: path("c"),
             },
+            Base::C { tag: Some(t) } => call("c", Some("tag"), path(&t.name())),
             Base::Transparent => AttrArg {
                 name: None,
                 value: path("transparent"),
@@ -108,7 +139,7 @@ impl Repr {
             match &x.value {
                 ConstVal::Path { path, .. } => match path.last()?.as_str() {
                     "ordered" => r.base = Base::Ordered { tag: None },
-                    "c" => r.base = Base::C,
+                    "c" => r.base = Base::C { tag: None },
                     "transparent" => r.base = Base::Transparent,
                     _ => return None,
                 },
@@ -116,6 +147,13 @@ impl Repr {
                     let v = &a.first()?.value;
                     match f.last()?.as_str() {
                         "ordered" => r.base = Base::Ordered { tag: bits(v) },
+                        "c" => {
+                            let ConstVal::Path { path, .. } = v else {
+                                return None;
+                            };
+                            let tag = Some(CInt::of(path.last()?)?);
+                            r.base = Base::C { tag };
+                        }
                         "bits" => r.base = Base::Bits(bits(v)?),
                         "packed" => r.packed = num(v),
                         "align" => r.align = num(v),
@@ -126,6 +164,20 @@ impl Repr {
             }
         }
         Some(r)
+    }
+
+    /// The integer that a value of `body` is in C, when it is a C enum: a `@layout(c)` sum none of
+    /// whose variants has a field (12.3).
+    pub fn c_enum(&self, body: &Body) -> Option<CInt> {
+        let (Base::C { tag }, Body::Sum(vs)) = (self.base, body) else {
+            return None;
+        };
+        let int = CInt {
+            bits: 32,
+            signed: true,
+        };
+        let plain = |(n, fs): &(String, Vec<_>)| fs.is_empty() || n == UNNAMED;
+        vs.iter().all(plain).then_some(tag.unwrap_or(int))
     }
 }
 
@@ -220,6 +272,13 @@ pub struct Decl {
     pub body: Body,
     pub repr: Option<Repr>,
     pub claims: Vec<Claim>,
+}
+
+impl Decl {
+    /// The integer of a C enum ([`Repr::c_enum`]).
+    pub fn c_enum(&self) -> Option<CInt> {
+        self.repr.as_ref()?.c_enum(&self.body)
+    }
 }
 
 /// An `unsafe impl Send` or `unsafe impl Sync` for the type, which holds what its parts do not
@@ -854,7 +913,7 @@ impl Walk<'_, '_, '_> {
                     self.depend(&deps);
                     let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
                         (Body::Newtype(_), _) => Class::Portable,
-                        (_, Some(Base::C)) => Class::Target,
+                        (_, Some(Base::C { .. })) => Class::Target,
                         (_, Some(_)) => Class::Portable,
                         (_, None) => Class::Default,
                     };
@@ -1005,7 +1064,7 @@ mod selftest {
             "Plain" => rec(vec![u8()], None),
             "C" => rec(
                 vec![named("P", vec![]), named("Ptr", vec![u8()])],
-                Some(Base::C),
+                Some(Base::C { tag: None }),
             ),
             "Bad" => rec(vec![named("Plain", vec![])], ordered),
             "Cap" => rec(vec![named("Io", vec![])], ordered),
@@ -1219,9 +1278,16 @@ mod selftest {
                 align: None,
             },
             Repr {
-                base: Base::C,
+                base: Base::C { tag: None },
                 packed: None,
                 align: Some(16),
+            },
+            Repr {
+                base: Base::C {
+                    tag: CInt::of("i8"),
+                },
+                packed: None,
+                align: None,
             },
             Repr {
                 base: Base::Bits(8),
@@ -1236,6 +1302,20 @@ mod selftest {
         ] {
             assert_eq!(Repr::of(&[r.attr()]), Some(r));
         }
+    }
+
+    #[test]
+    fn a_c_enum_is_a_c_sum_without_fields() {
+        let int = |attr: &str, body: &str| {
+            let src = format!("module t\n\n@layout({attr})\nsum S {{ {body} }}\n");
+            let (m, d) = crate::parse("t.yir", &src);
+            let m = m.unwrap_or_else(|| panic!("{d:?}"));
+            super::decls(&m.items)["S"].c_enum().map(CInt::name)
+        };
+        assert_eq!(int("c", "A, B").as_deref(), Some("i32"));
+        assert_eq!(int("c(tag = u8)", "A, B").as_deref(), Some("u8"));
+        assert_eq!(int("c", "A { x: u8 }, B"), None);
+        assert_eq!(int("ordered", "A, B"), None);
     }
 
     /// `unsafe impl` claims one trait of the instances its bounds hold for (6.4, 10.2).

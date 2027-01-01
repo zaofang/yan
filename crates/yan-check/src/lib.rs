@@ -857,6 +857,8 @@ struct Globals<'m> {
     /// Each variant's fields, by sum and variant name.
     variant_fields: HashMap<(String, String), &'m [Field]>,
     sum_defs: HashMap<String, &'m Sum>,
+    /// The sums that are C enums (12.3).
+    c_enums: HashSet<String>,
     linear: HashSet<String>,
     /// Types whose drop is observable, and what the module's constructors say about patterns.
     obs: own::Observable,
@@ -926,6 +928,7 @@ impl<'m> Globals<'m> {
             variant_of: HashMap::new(),
             variant_fields: HashMap::new(),
             sum_defs: HashMap::new(),
+            c_enums: HashSet::new(),
             linear: HashSet::new(),
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
@@ -974,6 +977,11 @@ impl<'m> Globals<'m> {
                             g.variant_fields
                                 .insert((name.clone(), v.name.clone()), fs.as_slice());
                         }
+                    }
+                    if yan_core::facts::decl(&it.attrs, &it.kind)
+                        .is_some_and(|(_, d)| d.c_enum().is_some())
+                    {
+                        g.c_enums.insert(name.clone());
                     }
                     g.sum_defs.insert(name.clone(), s);
                     g.sums

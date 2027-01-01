@@ -1,0 +1,31 @@
+-- spec: 12.3, 14.1
+-- rows: R1647
+-- note: C may give a C enum a value that no variant names, so every `match` on one needs a `_` arm, and so does one that reads it inside a tuple or a record; W811 does not apply to the `_` arm of `named`
+-- expect: E503 at 14:3
+-- expect: E503 at 19:3
+-- expect: E503 at 24:3
+
+@layout(c)
+type Color = Red() | Green()
+
+type Pen = { color: Color, width: int }
+
+all(c: Color) -> int =
+  match c
+    Red() -> 1
+    Green() -> 2
+
+pair(c: Color, n: int) -> int =
+  match (c, n)
+    (Red(), _) -> 1
+    (Green(), _) -> 2
+
+pen(p: Pen) -> int =
+  match p
+    Pen(color: Red(), width: w) -> w
+    Pen(color: Green(), width: _) -> 2
+
+named(c: Color) -> int =
+  match c
+    Red() -> 1
+    _ -> 2

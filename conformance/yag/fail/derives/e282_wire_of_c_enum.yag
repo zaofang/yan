@@ -1,0 +1,11 @@
+# spec: 12.3, 17.4
+# rows: R1649
+# note: a value of a C enum that no variant names has no name on the wire; the same sum without the layout derives `Wire`
+# expect: E282 at 11:1
+
+@derive(Wire)
+type Own = Low() | High()
+
+@layout(c)
+@derive(Eq, Wire)
+type Level = Lo() | Hi()

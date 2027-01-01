@@ -1,0 +1,36 @@
+-- spec: 12.3
+-- rows: R1647
+-- note: a C enum of Yan Core is open as on the surfaces: its variants alone do not cover it, a `let` pattern of one is refutable, and a sum with another layout is closed
+-- expect: E503 at 16:5
+-- expect: E503 at 24:5
+
+module conf.e503_c_enum_without_wildcard
+
+@layout(c(tag = u8))
+sum Color { Red, Green }
+
+@layout(ordered)
+sum Closed { Yes, No }
+
+fn all(let c: Color) -> i64 {
+    match c {
+        Red => { ret 1 }
+        Green => { ret 2 }
+    }
+}
+
+fn both(let c: Color, let d: Closed) -> i64 {
+    let t: Tuple(Color, Closed) = (c, d)
+    match t {
+        (Red, _) => { ret 1 }
+        (Green, Yes) => { ret 2 }
+        (_, No) => { ret 3 }
+    }
+}
+
+fn closed(let d: Closed) -> i64 {
+    match d {
+        Yes => { ret 1 }
+        No => { ret 2 }
+    }
+}

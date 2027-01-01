@@ -89,7 +89,7 @@ impl Fn<'_, '_> {
     /// `p`, a register that C passed as `c`: the bits above the value's own are unspecified.
     fn narrowed(&mut self, c: Scalar, p: Operand) -> Operand {
         let t = match c {
-            Scalar::Int(t) if t.bits < 64 => t,
+            c if let Some(t) = c.int().filter(|t| t.bits < 64) => t,
             Scalar::Bool => IntTy {
                 bits: 8,
                 signed: false,
@@ -144,6 +144,7 @@ impl Fn<'_, '_> {
             None => Operand::Unit,
             Some(Scalar::NullablePtr) => self.nullable(r, ret)?,
             Some(Scalar::Bool) => self.pick(r[0].clone(), Operand::Int(1), Operand::Int(0)),
+            Some(Scalar::Enum(_)) => self.enum_int(r, ret),
             Some(_) => r[0].clone(),
         };
         self.finish(Term::Return(vec![r]));

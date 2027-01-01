@@ -1,8 +1,9 @@
 //! `View` and `MutView` arguments of extern calls (12.5): the values of each run become scalar
 //! words, which `yan_rt::ffi::views::call` lays out as a C array for the call.
 
+use yan_core::facts::UNNAMED;
 use yan_rt::ffi::INTS;
-use yan_rt::ffi::views::{CScalar, Elem, Plan, Refused};
+use yan_rt::ffi::views::{CScalar, Elem, Field, Plan, Refused};
 
 use crate::mutview::Lists;
 use crate::ptr::PtrVal;
@@ -78,6 +79,9 @@ pub(crate) fn to_words(elem: &Elem, x: &Value) -> Option<Vec<u64>> {
     let mut w = vec![0u64; elem.words];
     for f in &elem.fields {
         match (f.c, leaf(x, &f.path)?) {
+            (CScalar::Int { .. }, v) if !f.variants.is_empty() => {
+                w[f.word] = enum_int(&f.variants, v)? as u64;
+            }
             (CScalar::Int { .. }, Value::Int(n)) => w[f.word] = *n as u64,
             (CScalar::Bool, Value::Bool(b)) => w[f.word] = u64::from(*b),
             (CScalar::F64, Value::Float(x)) => w[f.word] = x.to_bits(),
@@ -97,13 +101,49 @@ fn from_words(elem: &Elem, x: &mut Value, w: &[u64]) {
         };
         match f.c {
             CScalar::Ptr if matches!(v, Value::Ptr(p) if p.addr == w[f.word]) => {}
-            c => *v = word_value(c, w[f.word]),
+            _ => *v = word_value(f, w[f.word]),
         }
     }
 }
 
-/// The value of the scalar `c` in the word `w`. A pointer from C has no provenance.
-pub(crate) fn word_value(c: CScalar, w: u64) -> Value {
+/// The integer that the C enum `v` is, whose variants stand for 0 and up (12.3).
+pub(crate) fn enum_int(variants: &[String], v: &Value) -> Option<i128> {
+    match v {
+        Value::Data { name, fields } if **name == *UNNAMED => match fields.first() {
+            Some((_, Value::Int(n))) => Some(*n),
+            _ => None,
+        },
+        Value::Data { name, .. } => {
+            (variants.iter().position(|v| **v == **name)).and_then(|k| k.try_into().ok())
+        }
+        _ => None,
+    }
+}
+
+/// The C enum that the integer `n` is.
+pub(crate) fn enum_value(variants: &[String], n: i128) -> Value {
+    match usize::try_from(n).ok().and_then(|k| variants.get(k)) {
+        Some(v) => Value::Data {
+            name: v.as_str().into(),
+            fields: Vec::new(),
+        },
+        None => Value::Data {
+            name: UNNAMED.into(),
+            fields: vec![("value".into(), Value::Int(n))],
+        },
+    }
+}
+
+/// The value of the scalar `f` in the word `w`. A pointer from C has no provenance.
+pub(crate) fn word_value(f: &Field, w: u64) -> Value {
+    let v = scalar_value(f.c, w);
+    match v {
+        Value::Int(n) if !f.variants.is_empty() => enum_value(&f.variants, n),
+        v => v,
+    }
+}
+
+fn scalar_value(c: CScalar, w: u64) -> Value {
     match c {
         CScalar::Int {
             bytes: 8,

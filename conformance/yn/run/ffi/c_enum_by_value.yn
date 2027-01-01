@@ -1,0 +1,51 @@
+-- spec: 12.3, 12.5
+-- rows: R1648 R1647
+-- note: `abs` takes a C `int` and gives one back, here as a C enum: 0 and 1 are its variants and any other number reaches the `_` arm, keeps its value on the way back to C, and is equal to itself alone; `div` gives a record of two, whose quotient 1 and remainder 3 are `Green` and no variant
+-- stdout:
+-- Red() red 0
+-- Green() green 1
+-- <unnamed>(value=7) other 7
+-- True False
+-- Green() <unnamed>(value=3)
+-- <unnamed>(value=7) 6
+
+@layout(c)
+@derive(Eq)
+type Color = Red() | Green()
+
+@layout(c)
+type Div = { quot: Color, rem: Color }
+
+unsafe extern "C" lib c link "c"
+  safe abs(x: c_int) -> Color uses none
+  safe tolower(c: Color) -> c_int uses none
+  safe div(a: Color, b: Color) -> Div uses none
+  safe toupper(c: Color) -> Color uses none
+  unsafe qsort_r(
+      base: MutView[Color],
+      n: c_size = len(base),
+      size: c_size,
+      cmp: scoped (Ptr[Color], Ptr[Color]) -> c_int,
+  )
+
+name(c: Color) -> Str =
+  match c
+    Red() -> "red"
+    Green() -> "green"
+    _ -> "other"
+
+main() uses io, c =
+  let ns: List[c_int] = [0, 1, -7]
+  for n in ns
+    let k = abs(n)
+    io.print("\(k) \(name(k)) \(tolower(k))")
+  io.print("\(abs(7) == abs(-7)) \(abs(7) == abs(8))")
+  let d = div(abs(8), abs(5))
+  io.print("\(d.quot) \(d.rem)")
+  var calls = 0
+  var xs = [Green(), abs(7), Red(), abs(3)]
+  unsafe  -- safety: the order is total, and a C enum has the 4 bytes of a C `int`
+    qsort_r(&xs, 4, (a, b) -> tolower(b.read()) - tolower(a.read()))
+  for x in xs
+    calls += 1
+  io.print("\(xs[0]) \(calls + 2)")

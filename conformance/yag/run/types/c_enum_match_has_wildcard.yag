@@ -1,0 +1,41 @@
+# spec: 12.3, 14.1
+# rows: R1647 R1646
+# note: a `match` on a C enum needs `case _`, which E502 forbids on another sum, also inside a tuple pattern; `tag` names its integer, whose size it has
+# stdout:
+# red other
+# 3 1 2
+# 4 1 2 8
+
+@layout(c)
+@derive(Eq)
+type Color = Red() | Green()
+
+@layout(c(tag=uint8))
+type Small = A() | B()
+
+@layout(c(tag=c_short))
+type Short = C() | D()
+
+@layout(c(tag=int))
+type Wide = E() | F()
+
+def name(c: Color) -> str:
+    match c:
+        case Red():
+            return "red"
+        case _:
+            return "other"
+
+def both(c: Color, s: Small) -> int:
+    match (c, s):
+        case (Red(), A()):
+            return 1
+        case (_, B()):
+            return 2
+        case _:
+            return 3
+
+def main() uses io:
+    io.print(f"{name(Red())} {name(Green())}")
+    io.print(f"{both(Green(), A())} {both(Red(), A())} {both(Red(), B())}")
+    io.print(f"{mem.size_of(Color)} {mem.size_of(Small)} {mem.size_of(Short)} {mem.size_of(Wide)}")

@@ -6,6 +6,7 @@
 //! value of its declared type by the same check (RFC 0232 D1).
 
 use yan_core::ast::{Block, Field, Name, Named, Pat, TArg, TParam, Type};
+use yan_core::facts::UNNAMED;
 use yan_core::subst;
 use yan_diag::Span;
 
@@ -20,10 +21,13 @@ impl Cx<'_, '_> {
         let Some(ty) = ty else { return };
         let pats: Vec<&Pat> = arms.iter().map(|(p, _)| p).collect();
         if let Some((t, missing)) = self.uncovered(ty, &pats) {
-            let message = yan_diag::message(
-                "E503.match_does_handle",
-                &[("sum", &t), ("missing", &missing)],
-            );
+            let message = match missing == UNNAMED {
+                true => yan_diag::message("E503.c_enum", &[("t", &t)]),
+                false => yan_diag::message(
+                    "E503.match_does_handle",
+                    &[("sum", &t), ("missing", &missing)],
+                ),
+            };
             self.err("E503", at, message);
         }
     }
@@ -56,7 +60,11 @@ impl Cx<'_, '_> {
         };
         if let Some(sum) = base(ty).filter(|s| self.g.sums.contains_key(*s)) {
             let ctors = self.ctor_space(ty)?;
-            let missing = cover::unmatched(&ctors, pats, &v);
+            let mut missing = cover::unmatched(&ctors, pats, &v);
+            if missing.len() > 1 && missing.last() == Some(&UNNAMED) {
+                missing.pop();
+                missing.push("_");
+            }
             return (!missing.is_empty()).then(|| (sum.to_owned(), missing.join(", ")));
         }
         if matches!(self.space(ty), Space::Unknown) {
@@ -141,17 +149,23 @@ impl Cx<'_, '_> {
         }
         let d =
             (self.g.sum_defs.get(&key)).or_else(|| base(t).and_then(|b| self.g.sum_defs.get(b)))?;
-        Some(
-            (d.variants.iter())
-                .map(|v| Ctor {
-                    name: v.name.clone(),
-                    fields: (v.fields.as_deref())
-                        .map(|fs| fields(fs, &d.tparams, &n.args))
-                        .unwrap_or_default(),
-                    form: Form::Named,
-                })
-                .collect(),
-        )
+        let variants = d.variants.iter().map(|v| Ctor {
+            name: v.name.clone(),
+            fields: (v.fields.as_deref())
+                .map(|fs| fields(fs, &d.tparams, &n.args))
+                .unwrap_or_default(),
+            form: Form::Named,
+        });
+        let mut ctors: Vec<Ctor> = variants.collect();
+        // C may give an enum a value that no variant names (12.3); only a wildcard covers it.
+        if self.g.c_enums.contains(&d.path.join(".")) && ctors.iter().all(|c| c.name != UNNAMED) {
+            ctors.push(Ctor {
+                name: UNNAMED.to_owned(),
+                fields: Vec::new(),
+                form: Form::Named,
+            });
+        }
+        Some(ctors)
     }
 }
 

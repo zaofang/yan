@@ -10,7 +10,7 @@ use yan_hir as j;
 use crate::stdlib::STD;
 use crate::ty::Ty;
 use crate::{Cx, Globals, R, ffi, lower, unsupported};
-use yan_core::facts::{Base, Class, Repr, facts};
+use yan_core::facts::{Base, CInt, Class, Repr, facts};
 
 pub(crate) use yan_core::derive::{DERIVABLE, FIELD_TRAITS};
 /// The compiler derives these itself (6.2).
@@ -505,6 +505,17 @@ pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
         }) if t.starts_with('u') => int_bits(t),
         _ => None,
     };
+    let c_int = |a: &j::Arg| match &a.kind {
+        j::ArgKind::Expr(j::Expr {
+            kind: j::ExprKind::Name(t),
+            ..
+        }) => match yan_core::target::Target::current().c_scalar(t) {
+            Some("int") => CInt::of("i64"),
+            Some(c) => CInt::of(c),
+            None => CInt::of(&format!("{}{}", t.chars().next()?, int_bits(t)?)),
+        },
+        _ => None,
+    };
     let power = |a: &j::Arg| match &a.kind {
         j::ArgKind::Expr(j::Expr {
             kind: j::ExprKind::Lit(j::Lit::Int(n)),
@@ -529,7 +540,10 @@ pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
             ("ordered", Some([t])) if t.name.as_deref() == Some("tag") => Base::Ordered {
                 tag: Some(unsigned(t).ok_or(&yan_diag::message("decorators.ordered_tag_un", &[]))?),
             },
-            ("c", None) => Base::C,
+            ("c", None) => Base::C { tag: None },
+            ("c", Some([t])) if t.name.as_deref() == Some("tag") => Base::C {
+                tag: Some(c_int(t).ok_or(&yan_diag::message("decorators.c_tag_integer", &[]))?),
+            },
             ("transparent", None) => Base::Transparent,
             ("bits", Some([t])) => {
                 Base::Bits(unsigned(t).ok_or(&yan_diag::message("decorators.bits_un_takes", &[]))?)
@@ -607,6 +621,20 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
         && matches!(it.kind, j::ItemKind::Record(_))
     {
         return cx.err("E918", at, item, yan_diag::message("E918.class_tag", &[]));
+    }
+    if let Base::C { tag: Some(t) } = r.base {
+        let variants = match &it.kind {
+            j::ItemKind::Type(t) => g.sums.get(&t.name).map_or(0, Vec::len),
+            _ => 0,
+        };
+        if !fields.is_empty() || variants == 0 {
+            return cx.err("E918", at, item, yan_diag::message("E918.c_tag_enum", &[]));
+        }
+        if variants as u128 > 1 << (t.bits - u32::from(t.signed)) {
+            let (t, n) = (t.name(), variants.to_string());
+            let msg = yan_diag::message("E918.c_tag_narrow", &[("t", &t), ("n", &n)]);
+            return cx.err("E918", at, item, msg);
+        }
     }
     // A type parameter's layout is its argument's (RFC 0209 D2): a field is judged with each
     // type parameter standing for a portable type, and an instance whose argument has no fixed
@@ -1042,6 +1070,11 @@ fn name_of(t: &str) -> String {
 /// E282 once per field of `it` whose type does not implement the derived trait `tr`, at the
 /// field's type annotation (R872, R873).
 fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
+    // A value that no variant names has no name on the wire (R1649).
+    if tr == "Wire" && g.is_c_enum(item) {
+        let msg = yan_diag::message("E282.c_enum_wire", &[("name", item)]);
+        return cx.err("E282", it.span, item, msg);
+    }
     let owned: Vec<(String, &[crate::Field])> = match &it.kind {
         j::ItemKind::Record(c) => g
             .records

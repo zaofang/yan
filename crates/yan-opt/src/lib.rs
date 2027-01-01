@@ -3,6 +3,7 @@
 
 mod budget;
 mod drops;
+mod enums;
 mod erased;
 mod failinst;
 mod generated;

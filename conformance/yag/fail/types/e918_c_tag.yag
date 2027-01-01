@@ -1,0 +1,19 @@
+# spec: 12.3
+# rows: R1646
+# note: `c(tag=...)` names the integer of a C enum: a class has none, a sum with fields has a 32-bit tag, and `float` is no integer; an enum may name any integer type
+# expect: E918 at 8:1
+# expect: E918 at 12:1
+# expect: E918 at 15:1
+
+@layout(c(tag=uint8))
+class Rec:
+    a: uint8
+
+@layout(c(tag=uint8))
+type Payload = On(level: uint8) | Off()
+
+@layout(c(tag=float))
+type Real = Up() | Down()
+
+@layout(c(tag=int8))
+type Fits = Yes() | No()

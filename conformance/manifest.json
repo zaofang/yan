@@ -3472,6 +3472,26 @@
    ]
   },
   {
+   "path": "yag/fail/derives/e282_wire_of_c_enum.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.3",
+    "17.4"
+   ],
+   "rows": [
+    "R1649"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E282",
+     "line": 11,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yag/fail/diag/recovery_marks_and_continues.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13357,6 +13377,35 @@
    ]
   },
   {
+   "path": "yag/fail/types/e918_c_tag.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1646"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E918",
+     "line": 8,
+     "col": 1
+    },
+    {
+     "code": "E918",
+     "line": 12,
+     "col": 1
+    },
+    {
+     "code": "E918",
+     "line": 15,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e918_two_bases.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -23040,6 +23089,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/c_enum_match_has_wildcard.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "12.3",
+    "14.1"
+   ],
+   "rows": [
+    "R1647 R1646"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "red other\n3 1 2\n4 1 2 8\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/else_none_inject.yag",
    "kind": "run",
    "milestone": "M1",
@@ -26376,6 +26441,36 @@
      "code": "E417",
      "line": 27,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e503_c_enum_without_wildcard.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.3",
+    "14.1"
+   ],
+   "rows": [
+    "R1647"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 14,
+     "col": 3
+    },
+    {
+     "code": "E503",
+     "line": 19,
+     "col": 3
+    },
+    {
+     "code": "E503",
+     "line": 24,
+     "col": 3
     }
    ]
   },
@@ -32085,6 +32180,54 @@
    "flags": [],
    "expect": [],
    "stdout": "250 4 4\n-5 -4 -9 -32768\n4294967295 0 12 4\nwas 5\nis 4000000000\nFalse True\n[250, 255, 250] [-5, 32767, -5] [7, 4000000000, 9] [False, True, False]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/c_enum_by_value.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3",
+    "12.5"
+   ],
+   "rows": [
+    "R1648 R1647"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Red() red 0\nGreen() green 1\n<unnamed>(value=7) other 7\nTrue False\nGreen() <unnamed>(value=3)\n<unnamed>(value=7) 6\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/c_enum_keeps_unnamed_values.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3",
+    "5.2"
+   ],
+   "rows": [
+    "R1647 R1646"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "C() True False\n<unnamed>(value=-1) False True\n<unnamed>(value=3) False False\nGreen() <unnamed>(value=-7) <unnamed>(value=2147483647)\n-1 -7\n12 1 4 8\n[Red(), Green(), <unnamed>(value=-7), <unnamed>(value=2147483647)]\n{<unnamed>(value=-7): 1, Red(): 2} 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/c_enum_option_sizes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3",
+    "5.2"
+   ],
+   "rows": [
+    "R1647"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 2\n4 4\n2 2\n3 3\n8 8\n12 12\n2 77 3 88\n8 99\n",
    "exit": 0
   },
   {
@@ -40968,6 +41111,30 @@
      "code": "E403",
      "line": 63,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e503_c_enum_without_wildcard.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1647"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 24,
+     "col": 5
     }
    ]
   },

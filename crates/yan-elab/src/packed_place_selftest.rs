@@ -14,6 +14,20 @@ fn codes(src: &str) -> Vec<String> {
         .collect()
 }
 
+/// 128 variants fit an `i8`, one more does not (R1646).
+#[test]
+fn the_integer_of_a_c_enum_holds_its_variants() {
+    let of = |n: usize| {
+        let vs: Vec<_> = (0..n).map(|k| format!("V{k}()")).collect();
+        codes(&format!(
+            "@layout(c(tag=int8))\ntype E = {}\n",
+            vs.join(" | ")
+        ))
+    };
+    assert!(of(128).is_empty());
+    assert_eq!(of(129), ["E918"]);
+}
+
 const DECLS: &str = "@layout(ordered)
 class Header:
     tag: uint8

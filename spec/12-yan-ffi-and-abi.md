@@ -20,7 +20,13 @@ Foreign code is reached through C. A module is an `ffi` module when its file liv
 
 ### 12.3 Layout and C types
 
-Types that cross MUST be `@layout(c)` or C-profile types (E904); layout attributes are section 5.2. A `@layout(c)` enum has a backing integer (default `c_int`) and is open: every match needs a `_` arm (E503), and W811 does not apply. C bitfields are reached only through generated accessors.
+Types that cross MUST be `@layout(c)` or C-profile types (E904); layout attributes are section 5.2. C bitfields are reached only through generated accessors.
+
+**C enums (R1646, R1647).** A `@layout(c)` sum none of whose variants has a field is a C enum (RFC 0253). It is an integer in memory and wherever it crosses, `c_int` or the integer type of 8, 16, 32 or 64 bits that `@layout(c(tag: u8))` names, and its variants are 0, 1 and up in declaration order, as C numbers enumerators. `tag` on any other type, a type that is no such integer, and one too small for the variants are E918 (R1646). C may store any value of the integer, so a C enum is open: a value that no variant names is a valid value and is kept as it is, and no bit pattern is free for a niche (5.1). A `match` on a C enum needs a `_` arm, also inside a tuple or a record pattern (E503), and W811 and E502 do not apply to it. Two such values are equal when their integers are, they order after every variant and by their integers, and one shows as `<unnamed>(value=7)` (R1647).
+
+**No wire form (R1649).** `@derive(Wire)` on a C enum is E282: a value that no variant names has no name to write. A program converts it to a sum of its own.
+
+**C enums by value (R1648).** A parameter or a result of an extern item or of a callback whose type is a C enum crosses as its integer, and so does a field of a record that crosses by value and an element of a view.
 
 **Records by value (R1592).** A parameter or a result of an extern item whose type is a `@layout(c)` record crosses by value, as the C compiler of the target passes the struct: its bytes go in the registers and stack words that the target's C calling convention gives them, and a larger result comes back through memory that the caller provides. Field by field, C sees the value Yan passed and Yan the one C returned.
 
