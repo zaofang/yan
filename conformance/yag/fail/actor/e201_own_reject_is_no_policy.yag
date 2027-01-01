@@ -1,0 +1,17 @@
+# spec: 9.6, 17.2
+# rows: R974, R1274
+# note: `P` in `Actor[S, P]` is one of four types of std, and a module's own `class Reject` hides std's, so it is no policy whatever its name (#4166)
+# expect: E201 at 16:29
+
+class Reject:
+    n: int
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def main() uses io, nondet:
+    a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(Reject(n=3).n) else e -> print(f"{e}")

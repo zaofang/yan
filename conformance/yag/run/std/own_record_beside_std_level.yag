@@ -1,0 +1,16 @@
+# spec: 17.2
+# rows: R1274, R1498, R1500
+# note: a module's own `class InfoLevel` is not std's log level of that name, which `log.info` and `log.InfoLevel()` still mean (#4125)
+# stdout:
+# level=info msg=hello n=1
+# level=info msg=again
+# 2
+
+class InfoLevel:
+    n: int
+
+def main() uses io:
+    with log = log_stdout():
+        log.info("hello", n=1)
+        log.event(log.InfoLevel(), "again", [])
+    print(InfoLevel(n=2).n)

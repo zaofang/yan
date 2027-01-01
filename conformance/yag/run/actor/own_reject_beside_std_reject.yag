@@ -1,0 +1,26 @@
+# spec: 9.6, 17.2
+# rows: R974, R1274, R976
+# note: beside a module's own `class Reject`, `actor.Reject` is std's policy: a full mailbox refuses the message (#4166)
+# stdout:
+# Undelivered(reason=Full(), args=(2,))
+# 1
+# 3
+
+class Reject:
+    n: int
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def main() uses io, nondet:
+    a: Actor[Log, actor.Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f"{e}")
+    actor.send(a).add(2) else e -> print(f"{e}")
+    print(a.total() else e -> -1)
+    print(Reject(n=3).n)
