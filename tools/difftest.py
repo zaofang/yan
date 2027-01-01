@@ -39,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from tools import bare_leg, conform, expiry, llvm_gen
+from tools import bare_leg, board_depth, conform, expiry, llvm_gen
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
@@ -230,6 +230,10 @@ def third_leg(
     return fails, lacks
 
 
+# How many programs with random call graphs the board leg makes at each level (`tools.board_depth`).
+DEPTHS = 8
+
+
 def bare(
     on: bare_leg.Machine, yan: Path, progs: list[tuple[str, list[str]]], jobs: int
 ) -> list[Mismatch]:
@@ -252,6 +256,8 @@ def bare(
             got = bare_leg.result(on, yan, ROOT / program, Path(tmp))
         if got is None:
             return "beyond", []
+        if got == bare_leg.UNBOUND:
+            return "unbound", []
         if isinstance(got, str):
             return "fail", [Mismatch(program, on.name, "refused", "", got)]
         panic = next((ln for ln in want.stderr.splitlines() if ln.startswith("panic(")), "")
@@ -274,8 +280,13 @@ def bare(
     counts = Counter(verdict for verdict, _ in ran)
     print(
         f"{on.name}: {counts['agree']} agree, {counts['fail']} fail, "
-        f"{counts['beyond']} are refused by the interpreter or need more than core and alloc"
+        f"{counts['beyond']} are refused by the interpreter or need more than core and alloc, "
+        f"{counts['unbound']} have no stack bound"
     )
+    if on is bare_leg.BOARD:
+        for said in board_depth.wrong(yan, DEPTHS, ["debug", "release"], jobs):
+            print(f"{on.name.upper()} {said}")
+            fails.append(Mismatch("a random call graph", on.name, "stack", "", said))
     return fails
 
 

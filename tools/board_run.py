@@ -3,8 +3,9 @@
 uv run python -m tools.board_run PROGRAM [--depth]
 
 The kernel runs the program under trace. Just before the program ends, what it left in its memory is
-read there, since a board has nowhere to write. `--depth` also steps through every instruction and
-gives the greatest depth of its stack.
+read there, since a board has nowhere to write. The memory beneath its stack is filled first, so
+what the program changed of it gives a depth that it reached. `--depth` steps through every
+instruction instead and gives the greatest depth.
 """
 
 import argparse
@@ -22,6 +23,9 @@ AT_EXIT, KILL_WITH_US = 0x40, 0x100000
 EXITS = signal.SIGTRAP | 6 << 8
 REGISTERS = struct.Struct("27Q")
 RSP = 19
+# How far beneath the stack a program is looked for, and what lies there first.
+BENEATH = 1 << 20
+FILL = 0xA5
 # The records are among the first blocks of the board's memory.
 MOST = 16 << 20
 # How `tools/board/board.yn` starts the record of each kind, and the longest one it makes.
@@ -35,13 +39,13 @@ LIBC.ptrace.restype = ctypes.c_long
 
 @dataclass(frozen=True)
 class Left:
-    """What the program left in the records of kinds 1, 2 and 3, its status and its stack depth."""
+    """What the program left in the records of kinds 1, 2 and 3, its status and a stack depth."""
 
     out: str | None
     err: str | None
     end: str | None
     status: int
-    depth: int | None
+    depth: int
 
 
 def ptrace(request: int, pid: int, data: object = None) -> None:
@@ -60,6 +64,13 @@ def writable(pid: int) -> bytes:
                 start, end = int(m[1], 16), int(m[2], 16)
                 out += os.pread(memory.fileno(), min(end - start, MOST), start)
     return out
+
+
+def reached(pid: int, top: int) -> int:
+    """How deep the program wrote."""
+    with Path(f"/proc/{pid}/mem").open("rb", 0) as memory:
+        left = os.pread(memory.fileno(), BENEATH, top - BENEATH)
+    return len(left.lstrip(bytes([FILL])))
 
 
 def record(memory: bytes, kind: int) -> str | None:
@@ -91,9 +102,13 @@ def run(program: Path, *, depth: bool = False) -> Left:
     ptrace(SETOPTIONS, pid, AT_EXIT | KILL_WITH_US)
     top = low = stack()
     memory = b""
+    with Path(f"/proc/{pid}/mem").open("wb", 0) as beneath:
+        os.pwrite(beneath.fileno(), bytes([FILL]) * BENEATH, top - BENEATH)
+    deep = 0
     while os.WIFSTOPPED(state):
         if state >> 8 == EXITS:
             memory = writable(pid)
+            deep = top - low if depth else reached(pid, top)
         elif depth:
             low = min(low, stack())
         got = os.WSTOPSIG(state)
@@ -105,7 +120,7 @@ def run(program: Path, *, depth: bool = False) -> Left:
         err=record(memory, 2),
         end=record(memory, 3),
         status=os.waitstatus_to_exitcode(state),
-        depth=top - low if depth else None,
+        depth=deep,
     )
 
 

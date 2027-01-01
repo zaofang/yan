@@ -271,3 +271,4 @@ conformance case in the same PR set.
 | [0254](0254-c-libraries.md) | C libraries | accepted | R1654 to R1656 |
 | [0255](0255-native-explore-and-ub.md) | `--explore` and `--ub` on native builds | accepted | R1657, R1658 |
 | [0256](0256-a-program-without-an-operating-system-on-the-host.md) | A program without an operating system, built for the host | accepted | R1659 |
+| [0257](0257-the-greatest-stack-depth.md) | The greatest stack depth of an embedded program | accepted | R1660 |

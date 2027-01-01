@@ -298,7 +298,7 @@ impl Key {
             Key::Str | Key::Path => out.text(&b.text(word())?),
             Key::WinPath => out.win_path(&b.text(word())?.to_lowercase()),
             Key::Bytes => out.bytes(&b.bytes(word())?),
-            Key::BigInt => out.bigint(&crate::bigint::show(&b.bytes(word())?)),
+            Key::BigInt => out.bigint(&big_text(&b.bytes(word())?)),
             Key::Tuple(ks) => {
                 out.seq(ks.len());
                 for k in ks {
@@ -370,6 +370,13 @@ pub unsafe extern "C" fn yan_rt_key_cmp(
             &mut 0,
         ) as i64
     }
+}
+
+/// The text of a `bigint` in a key. A stack bound goes by the name of this function, and leaves it
+/// out where no key of the program holds one.
+#[inline(never)]
+fn big_text(bytes: &[u8]) -> String {
+    crate::bigint::show(bytes)
 }
 
 pub(crate) fn parse(s: &mut &str) -> Key {

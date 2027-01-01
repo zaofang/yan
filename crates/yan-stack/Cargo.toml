@@ -1,0 +1,17 @@
+[package]
+name = "yan-stack"
+description = "The greatest stack depth of a program without an operating system, from its machine code (17.1, R321)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced-x86 = { version = "1", default-features = false, features = ["std", "decoder", "instr_info"] }
+object = { version = "0.40", default-features = false, features = ["read_core", "elf", "std"] }
+rustc-demangle = "0.1"
+yan-mir.workspace = true
+
+[lints]
+workspace = true

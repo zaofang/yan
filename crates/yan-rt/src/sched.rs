@@ -118,17 +118,20 @@ fn block(st: &mut State, h: u64) -> &mut Block {
 
 /// A task of a block nested in task `i` of block `h`, at any depth, holds `level` in a shield.
 fn nested_held(st: &State, h: usize, i: usize, level: usize) -> bool {
-    st.blocks.iter().enumerate().any(|(c, b)| {
-        b.as_ref().is_some_and(|b| {
-            b.parent == Some(h)
-                && b.parent_task == Some(i)
-                && (b
-                    .tasks
-                    .iter()
-                    .any(|t| !t.done && t.deadlines.iter().any(|e| e.1 >= level))
-                    || (0..b.tasks.len()).any(|j| nested_held(st, c, j, level)))
-        })
-    })
+    let holds = |t: &Task| !t.done && t.deadlines.iter().any(|e| e.1 >= level);
+    let out = |b: &Block| st.blocks.get(b.parent?)?.as_ref();
+    let inside = |b: &Block| {
+        let mut b = Some(b);
+        while let Some(at) = b {
+            if at.parent == Some(h) && at.parent_task == Some(i) {
+                return true;
+            }
+            b = out(at);
+        }
+        false
+    };
+    let mut blocks = st.blocks.iter().flatten();
+    blocks.any(|b| b.tasks.iter().any(holds) && inside(b))
 }
 
 #[cfg(feature = "hosted")]

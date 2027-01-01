@@ -1030,6 +1030,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "iced-x86"
+version = "1.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54b389cfaf8a09a1bade7afc0e6d4dbdc21bbfe81302fe812457ad16db1de8f0"
+dependencies = [
+ "lazy_static",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1157,6 +1166,12 @@ dependencies = [
  "futures-util",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "lazy_static"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
@@ -1803,6 +1818,12 @@ dependencies = [
  "phf_codegen",
  "rand",
 ]
+
+[[package]]
+name = "rustc-demangle"
+version = "0.1.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
 
 [[package]]
 name = "rustc-hash"
@@ -2685,6 +2706,7 @@ dependencies = [
  "yan-names",
  "yan-opt",
  "yan-rt",
+ "yan-stack",
  "yan-yag",
  "yan-yn",
  "zip",
@@ -2918,6 +2940,16 @@ name = "yan-sandbox"
 version = "0.0.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "yan-stack"
+version = "0.0.0"
+dependencies = [
+ "iced-x86",
+ "object",
+ "rustc-demangle",
+ "yan-mir",
 ]
 
 [[package]]

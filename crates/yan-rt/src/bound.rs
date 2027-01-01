@@ -14,6 +14,7 @@ use crate::os::hash_map::Entry;
 use crate::os::prelude::*;
 use alloc::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
+use core::mem::ManuallyDrop;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a handler is asked: the operation, the block, its size, its alignment, the new size and the
@@ -39,7 +40,8 @@ struct Handler {
     /// `None` for one the raw-memory machine binds, which asks it itself ([`Machine`]).
     ask: Option<Ask>,
     release: Release,
-    outer: Bound,
+    /// Let go by the drop of the last holder.
+    outer: ManuallyDrop<Bound>,
 }
 
 /// The handler bound in a task, null for the process's heap; it holds the handler.
@@ -71,6 +73,9 @@ static OWNERS: Mutex<Option<Owners>> = Mutex::new(None);
 struct Owners(HashMap<usize, (Bound, Vec<Bound>)>);
 
 impl Owners {
+    // Neither this nor `gone` is entered while one runs, which the bound of a stack counts on
+    // (`crates/yan-stack/src/runtime.rs`).
+    #[inline(never)]
     fn made(&mut self, p: *mut u8, b: Bound) {
         match self.0.entry(p as usize) {
             Entry::Vacant(e) => {
@@ -81,6 +86,7 @@ impl Owners {
     }
 
     /// The last of `p`'s owners, which no longer owns it.
+    #[inline(never)]
     fn gone(&mut self, p: *mut u8) -> Option<Bound> {
         match self.0.entry(p as usize) {
             Entry::Vacant(_) => None,
@@ -109,18 +115,35 @@ impl Clone for Bound {
 }
 
 impl Drop for Bound {
+    #[inline]
     fn drop(&mut self) {
-        // SAFETY: as in `clone`; the last holder alone reaches the end.
+        if !self.0.is_null() {
+            self.let_go();
+        }
+    }
+}
+
+impl Bound {
+    /// One function, since it runs code of the program (`crates/yan-stack/src/runtime.rs`).
+    #[inline(never)]
+    fn let_go(&self) {
+        let mut next = self.0;
+        // SAFETY: as in `clone`; the last holder alone reaches the end. A handler that ends lets go
+        // of the one outside it, which a loop follows, so that the stack does not grow with them.
         unsafe {
-            let Some(h) = self.0.as_ref() else { return };
-            if h.held.fetch_sub(1, Ordering::Release) != 1 {
-                return;
+            while let Some(h) = next.as_ref() {
+                if h.held.fetch_sub(1, Ordering::Release) != 1 {
+                    return;
+                }
+                core::sync::atomic::fence(Ordering::Acquire);
+                let p = next.cast_mut();
+                let h = p.read();
+                under(&h.outer, || {
+                    (h.release)(h.context.expose_provenance() as u64)
+                });
+                System.dealloc(p.cast(), Layout::new::<Handler>());
+                next = h.outer.0;
             }
-            core::sync::atomic::fence(Ordering::Acquire);
-            let h = Box::from_raw(self.0.cast_mut());
-            under(&h.outer, || {
-                (h.release)(h.context.expose_provenance() as u64)
-            });
         }
     }
 }
@@ -197,11 +220,18 @@ fn out_of_memory() {
     }
     // The report itself found none: null ends the process.
     if !ENDING.replace(true) {
-        host(|| {
-            let (kind, text) = crate::panic_text::describe("alloc.exhausted", &[]);
-            crate::abort::end(kind, &text, 101)
-        });
+        report();
     }
+}
+
+/// The one report of [`out_of_memory`], of which a program without an operating system has no
+/// second (`crates/yan-stack/src/runtime.rs`).
+#[inline(never)]
+fn report() {
+    host(|| {
+        let (kind, text) = crate::panic_text::describe("alloc.exhausted", &[]);
+        crate::abort::end(kind, &text, 101)
+    });
 }
 
 /// # Safety
@@ -274,13 +304,13 @@ pub(crate) fn inherited() -> Bound {
 
 /// The handler bound in the running task, to bind again.
 pub(crate) fn current() -> Bound {
-    let b = core::mem::ManuallyDrop::new(Bound(CURRENT.get()));
+    let b = ManuallyDrop::new(Bound(CURRENT.get()));
     Bound::clone(&b)
 }
 
 /// Makes `b` the handler bound here, and gives the one that was.
 pub(crate) fn replace(b: Bound) -> Bound {
-    let b = core::mem::ManuallyDrop::new(b);
+    let b = ManuallyDrop::new(b);
     Bound(CURRENT.replace(b.0))
 }
 
@@ -302,17 +332,17 @@ pub unsafe extern "C" fn yan_rt_heap_bind(ask: u64, context: *mut u64, release: 
 }
 
 fn bind(ask: Option<Ask>, context: *mut u64, release: Release) {
-    let h = host(|| {
-        Box::into_raw(Box::new(Handler {
-            held: AtomicUsize::new(1),
-            context,
-            ask,
-            release,
-            outer: Bound::default(),
-        }))
-    });
-    // SAFETY: made above, and no one else has it yet.
-    unsafe { (*h).outer = replace(Bound(h)) };
+    // SAFETY: a `Handler` has a size, and its block is the process's own.
+    let h: *mut Handler = unsafe { exhausted(System.alloc(Layout::new::<Handler>())) }.cast();
+    let made = Handler {
+        held: AtomicUsize::new(1),
+        context,
+        ask,
+        release,
+        outer: ManuallyDrop::new(replace(Bound(h))),
+    };
+    // SAFETY: the block is new, and no one reads it before it is written.
+    unsafe { h.write(made) };
 }
 
 /// A handler that the raw-memory machine binds, for the blocks of the memory it simulates: held by
@@ -363,7 +393,7 @@ impl Machine {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_heap_unbind() {
     // SAFETY: the binding that ends holds the handler.
-    let outer = unsafe { (*CURRENT.get()).outer.clone() };
+    let outer = unsafe { Bound::clone(&(*CURRENT.get()).outer) };
     drop(replace(outer));
 }
 

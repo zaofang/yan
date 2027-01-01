@@ -1,11 +1,11 @@
 //! What a `no_std` program needs of the language: what a panic of the runtime itself does.
 
-use alloc::string::ToString;
-
-/// A bug of the runtime ends the program as a panic of it does.
+/// A bug of the runtime ends the program as a panic of it does. Its text is not put together, which
+/// would take more stack than the rest of the runtime.
 #[panic_handler]
 fn panicked(info: &core::panic::PanicInfo<'_>) -> ! {
-    crate::abort::end("internal", &info.message().to_string(), 101)
+    let text = info.message().as_str();
+    crate::abort::end("internal", text.unwrap_or("a bug of the runtime"), 101)
 }
 
 /// C's `nan`, which clang calls for a tag that is no number, as CORE-MATH has. The tag is not kept:

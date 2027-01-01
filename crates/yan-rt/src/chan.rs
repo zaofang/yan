@@ -9,7 +9,7 @@ use crate::sched;
 use crate::waits::{End, Op, failed};
 
 use crate::os::HashMap;
-use crate::os::{LazyLock, Mutex};
+use crate::os::{Mutex, OnceLock};
 use alloc::collections::VecDeque;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -64,7 +64,10 @@ pub const SENDER: u64 = 4;
 /// Select uses bits 0 and 1. Bit 2 records the endpoint kind, and the higher bits are a
 /// generation that is never recycled, including when an endpoint is shared.
 static NEXT: AtomicU64 = AtomicU64::new(1 << 61);
-static CHANNELS: LazyLock<Mutex<Channels>> = LazyLock::new(|| Mutex::new(Channels::default()));
+fn channels() -> &'static Mutex<Channels> {
+    static CHANNELS: OnceLock<Mutex<Channels>> = OnceLock::new();
+    CHANNELS.get_or_init(Mutex::default)
+}
 
 #[derive(Default)]
 struct Channels {
@@ -99,7 +102,7 @@ impl Channels {
 }
 
 pub fn check(end: u64, sender: Option<bool>, layout: Option<Layout>) -> Result<()> {
-    CHANNELS
+    channels()
         .lock()
         .expect("channel table")
         .lookup(end, sender, layout)
@@ -108,7 +111,7 @@ pub fn check(end: u64, sender: Option<bool>, layout: Option<Layout>) -> Result<(
 
 /// The common scheduler key of a live endpoint, including its shared copies.
 pub fn channel_key(end: u64) -> Result<u64> {
-    CHANNELS
+    channels()
         .lock()
         .expect("channel table")
         .lookup(end, None, None)
@@ -123,7 +126,7 @@ pub(crate) fn checked<T>(result: Result<T>) -> T {
 
 /// The pool releases blocks owned by discarded arms without running their drop glue.
 unsafe fn release(id: usize) {
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     table.channels.remove(&(id as u64));
     table.ends.retain(|_, channel| *channel != id as u64);
 }
@@ -156,7 +159,7 @@ pub(crate) fn raised(status: u64) -> u64 {
 pub extern "C" fn yan_rt_chan_new(cap: u64, words: u64, layout: u64) -> u64 {
     let words = words as usize;
     let id = checked(next_id());
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     table.channels.insert(
         id,
         Chan {
@@ -219,7 +222,7 @@ pub(crate) fn idle_or_deadlock() -> u64 {
 /// Sends an element, or returns a scheduler status when no room is available ([`DEADLOCK`]
 /// when nothing can make room, [`SHUTDOWN`] past a drain's cancel grace).
 pub fn send(ch: u64, v: &[u64], layout: Layout, in_task: bool, nonblocking: bool) -> Result<u64> {
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(true), Some(layout))?;
     if v.len() != layout.words {
         return Err(Error::InvalidBuffer);
@@ -263,7 +266,7 @@ fn dequeue(c: &mut Chan) -> Vec<u64> {
 /// Receives an element, or returns a scheduler status with an empty buffer ([`DEADLOCK`] when
 /// nothing can send, [`SHUTDOWN`] past a drain's cancel grace).
 pub fn recv(ch: u64, layout: Layout, in_task: bool, nonblocking: bool) -> Result<(u64, Vec<u64>)> {
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(false), Some(layout))?;
     if let Some(s) = sched::cancellation(Op::Point, in_task) {
         return Ok((s, Vec::new()));
@@ -432,7 +435,7 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
                 t <= now
             } else {
                 let end = (k & !3) as u64;
-                let mut table = CHANNELS.lock().expect("channel table");
+                let mut table = channels().lock().expect("channel table");
                 let (id, c) = table.lookup(end, Some(k & 3 == SEL_SEND), None)?;
                 match k & 3 {
                     SEL_RECV => c.senders == 0 || c.len() > 0,
@@ -460,7 +463,7 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
             .map(|&k| k as i64)
             .find(|&k| k >= 0 && k & 3 != SEL_SEND);
         let on = if let Some(k) = first_recv {
-            let mut table = CHANNELS.lock().expect("channel table");
+            let mut table = channels().lock().expect("channel table");
             let (id, _) = table.lookup((k & !3) as u64, Some(false), None)?;
             (true, id as usize)
         } else {
@@ -486,7 +489,7 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
 
 /// Deliver a monitor message using the sender retained by the actor runtime.
 pub(crate) fn push(ch: u64, v: &[u64]) -> Result<()> {
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (_, c) = table.lookup(ch, Some(true), None)?;
     if c.layout.words != v.len() {
         return Err(Error::WrongLayout);
@@ -526,7 +529,7 @@ pub fn drain(ch: u64, layout: Layout, sender: bool) -> Result<Option<Vec<u64>>> 
     if ch == 0 && sender {
         return Ok(None);
     }
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (_, c) = table.lookup(ch, Some(sender), Some(layout))?;
     Ok((matches!((c.senders, c.receivers), (0, 1) | (1, 0)) && c.len() != 0).then(|| dequeue(c)))
 }
@@ -555,7 +558,7 @@ pub fn clone_end(ch: u64, sender: bool, layout_id: u64) -> Result<u64> {
     if ch == 0 && sender {
         return Ok(0);
     }
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(sender), None)?;
     if layout_id != c.layout.id {
         return Err(Error::WrongLayout);
@@ -571,7 +574,7 @@ pub fn drop_end(ch: u64, sender: bool, layout_id: Option<u64>) -> Result<()> {
     if ch == 0 && sender {
         return Ok(());
     }
-    let mut table = CHANNELS.lock().expect("channel table");
+    let mut table = channels().lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(sender), None)?;
     if layout_id.is_some_and(|layout| layout != c.layout.id) {
         return Err(Error::WrongLayout);

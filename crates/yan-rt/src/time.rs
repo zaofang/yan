@@ -1,6 +1,5 @@
 //! Exact time arithmetic and its text, shared by the interpreter and native code (R593 to R597).
 
-use crate::os::LazyLock;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 
@@ -9,7 +8,7 @@ pub const NS: i128 = 1_000_000_000;
 pub const DAY: i128 = 86_400 * NS;
 
 /// Days from 1970-01-01 to the proleptic Gregorian date `y-m-d` (Hinnant's algorithm).
-pub fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
+pub const fn days_from_civil(y: i128, m: i128, d: i128) -> i128 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -41,16 +40,16 @@ pub fn days_in_month(y: i128, m: i128) -> i128 {
 }
 
 /// Instants cover years -9999 to 9999 (11.6); a `Duration` spans at most that range.
-pub(crate) static MIN: LazyLock<i128> = LazyLock::new(|| days_from_civil(-9999, 1, 1) * DAY);
+pub(crate) const MIN: i128 = days_from_civil(-9999, 1, 1) * DAY;
 
-pub(crate) static MAX: LazyLock<i128> = LazyLock::new(|| days_from_civil(10000, 1, 1) * DAY - 1);
+pub(crate) const MAX: i128 = days_from_civil(10000, 1, 1) * DAY - 1;
 
 pub fn in_instant(ns: i128) -> Option<i128> {
-    (*MIN..=*MAX).contains(&ns).then_some(ns)
+    (MIN..=MAX).contains(&ns).then_some(ns)
 }
 
 pub fn in_duration(ns: i128) -> Option<i128> {
-    (ns.abs() <= *MAX - *MIN).then_some(ns)
+    (ns.abs() <= MAX - MIN).then_some(ns)
 }
 
 /// `.5`, `.123456789` or nothing: fractional seconds with trailing zeros dropped.

@@ -8,7 +8,8 @@ What it left there is compared with the interpreter.
 
 A program that needs more than the `core` and `alloc` tiers, or a capability other than `alloc` and
 `io`, is out of scope: the checker says so, with E320 and E301. So is one that the profile
-`embedded` refuses, which holds of the executables.
+`embedded` refuses, which holds of the executables. `yan build` gives each of those its greatest
+stack depth (R321), and no run may go deeper.
 """
 
 import json
@@ -68,7 +69,10 @@ WASM_LEFT_OUT = {
     "conformance/yn/run/ffi/pointer_layout.yn": "it prints the size of a pointer",
     "conformance/yn/run/ffi/sum_layout_in_memory.yn": "it prints the bytes of a pointer",
 }
-OUT_OF_SCOPE = re.compile(r"^E3(01|20|21) |not supported yet: a call of a foreign function", re.M)
+OUT_OF_SCOPE = re.compile(r"^E3(01|20) |not supported yet: a call of a foreign function", re.M)
+# A program whose stack depth has no limit that `yan build` can show (R321).
+UNBOUND = "no stack bound"
+BOUND = re.compile(r": (\d+) bytes of stack at most$", re.M)
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,7 @@ class Machine:
     host: Path
     build: tuple[str, ...]
     left_out: dict[str, str]
-    run: Callable[[Path], Ran]
+    run: Callable[[Path, int | None], Ran]
 
 
 def package(on: Machine, source: Path, at: Path, fails: bool = False) -> Path:
@@ -123,22 +127,26 @@ def package(on: Machine, source: Path, at: Path, fails: bool = False) -> Path:
     return root
 
 
-def build(on: Machine, yan: Path, main: Path, made: Path) -> str:
-    """What `yan build` says when it makes no program, or nothing."""
+def build(on: Machine, yan: Path, main: Path, made: Path) -> tuple[bool, str]:
+    """Whether `yan build` makes a program, and what it says."""
     argv = [str(yan), "build", *on.build, str(main), "-o", str(made)]
     built = subprocess.run(argv, capture_output=True, text=True, cwd=main.parent.parent)
-    return "" if built.returncode == 0 else built.stdout + built.stderr or "no program"
+    return built.returncode == 0, built.stdout + built.stderr
 
 
 def result(on: Machine, yan: Path, source: Path, at: Path) -> Ran | str | None:
-    """What the program at `source` does, why it is not built, or nothing out of scope."""
+    """What the program at `source` does, why it is not built (`UNBOUND` for one of no stack bound),
+    or nothing out of scope."""
     made = at / "program"
-    said = build(on, yan, package(on, source, at), made)
+    is_made, said = build(on, yan, package(on, source, at), made)
     if "E315" in said:
-        said = build(on, yan, package(on, source, at, fails=True), made)
+        is_made, said = build(on, yan, package(on, source, at, fails=True), made)
+    if is_made:
+        most = BOUND.search(said)
+        return on.run(made, int(most[1]) if most else None)
     if OUT_OF_SCOPE.search(said):
         return None
-    return said or on.run(made)
+    return UNBOUND if re.search(r"^E321 ", said, re.M) else said or "no program"
 
 
 def ran(out: str, end: str | None, status: int | None) -> Ran:
@@ -151,7 +159,7 @@ def ran(out: str, end: str | None, status: int | None) -> Ran:
     return Ran(out, status, "")
 
 
-def run_module(module: Path) -> Ran:
+def run_module(module: Path, _: int | None) -> Ran:
     argv = ["node", str(HERE / "wasm/run.mjs"), str(module)]
     try:
         out = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT)
@@ -166,7 +174,8 @@ def run_module(module: Path) -> Ran:
     return ran(left["out"], left["end"], 0)
 
 
-def run_executable(program: Path) -> Ran:
+def run_executable(program: Path, most: int | None) -> Ran:
+    """What `program` does, which may go `most` bytes deep."""
     argv = [sys.executable, "-m", "tools.board_run", str(program)]
     try:
         out = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT, cwd=HERE.parent)
@@ -175,6 +184,8 @@ def run_executable(program: Path) -> Ran:
     if out.returncode != 0:
         return Ran("", -1, out.stderr)
     left = json.loads(out.stdout)
+    if most is None or left["depth"] > most:
+        return Ran("", -1, f"{left['depth']} bytes of stack, and `yan build` said {most} at most")
     return ran(left["out"] or "", left["end"], left["status"])
 
 

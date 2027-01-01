@@ -5,7 +5,7 @@
 #[cfg(feature = "hosted")]
 mod imp {
     pub(crate) use std::collections::{HashMap, HashSet, hash_map};
-    pub(crate) use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+    pub(crate) use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
     pub(crate) use std::thread_local as per_thread;
 
     use std::io::Write;
@@ -37,7 +37,8 @@ mod imp {
         std::thread::current().id()
     }
 
-    static START: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+    static START: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
 
     /// The nanoseconds since some moment of this run, which never go back.
     pub(crate) fn monotonic() -> i128 {
@@ -185,22 +186,6 @@ mod imp {
         }
     }
 
-    /// A value made at its first use.
-    pub(crate) struct LazyLock<T>(Once<T>, fn() -> T);
-
-    impl<T> LazyLock<T> {
-        pub(crate) const fn new(init: fn() -> T) -> Self {
-            Self(Once::new(), init)
-        }
-    }
-
-    impl<T> Deref for LazyLock<T> {
-        type Target = T;
-        fn deref(&self) -> &T {
-            self.0.get_or_init(self.1)
-        }
-    }
-
     /// A lock of a program with one thread: taking it twice is a bug of the runtime.
     #[derive(Default)]
     pub(crate) struct Mutex<T>(RefCell<T>);
@@ -338,11 +323,6 @@ mod imp {
     pub(crate) use per_thread;
 
     pub(crate) fn flush() {}
-
-    /// The program has one thread, so none waits for another to end it.
-    pub(crate) fn wait_for_the_end() -> ! {
-        exit(0)
-    }
 
     /// The machine stops: no code of the program runs again.
     pub(crate) fn exit(status: i32) -> ! {
