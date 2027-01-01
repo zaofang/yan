@@ -1,0 +1,5 @@
+spec = "12.6, 19.1"
+rows = ["R1695"]
+note = "ffi/disk.yn says `safe` where the import wrote `unsafe`, fan's overlay has another word than at the import, and lid is as it was. The overlays are no modules, so `check` passes, and `lock` keeps the pins"
+commands = [["check"], ["lock"], ["audit"]]
+milestone = "M2a"

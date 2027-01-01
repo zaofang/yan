@@ -1,0 +1,2 @@
+not imported: `lamp_same`: a `static` or `inline` function has no symbol to link
+not imported: `lamp_long`: its result has a type with no form in Yan

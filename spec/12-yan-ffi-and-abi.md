@@ -63,7 +63,19 @@ A view's elements are C values (E904). A `MutView` holds what C wrote to it afte
 
 ### 12.6 Importing C
 
-`yan ffi import header --lib name` reads headers with libclang once, writes `ffi/name.yn` and pins header hashes in `yan.lock`; the compiler never parses C. `__counted_by`, `__sized_by`, `__noescape`, `__lifetimebound`, nullability, ownership and pure attributes map to `View`, `MutView`, `from`, `Option`, `Owned` and `uses none`. An item is emitted `safe` only when every pointer is fully annotated. A Yan Agent overlay `ffi/name.overlay.yag` adds annotations to headers the user does not own. Hand edits to imported modules are flagged by `yan audit`.
+`yan ffi import header.h --lib name` reads headers with libclang once and writes `ffi/name.yn`; the compiler never parses C.
+
+**What an import takes (R1691).** The module has the functions, variables, enums, records and object-like macros of the named headers; of what these include it has only the types that they need. A number is its `core.ffi` name or its fixed width, an enum numbered 0 and up a `@layout(c)` sum and any other constants of its integer type, and a struct of numbers, pointers, enums and such structs a `@layout(c)` record. A union, and a struct with a bit field or an array, is reached by a `Ptr[c_void]` through a generated function for each part. Any other pointee is `c_void`, a pointer is an `Option` unless C says that it is never null, and a macro with a value of a number or a string is a constant. Types and constants get names of Yan's shape (E110 to E112), and functions and variables keep their C names. What has no form in Yan (an `inline` function, `long double`, `va_list`, one that returns twice) is left out, and the command names it with the reason.
+
+**What C says of its pointers (R1692).** With `__noescape`, `__counted_by(n)` makes a parameter a `View` or `MutView` whose bound count is `n`, `__sized_by(n)` one of bytes, `__null_terminated` a `CStr` and `__single` a `MutView` of one element. `_Nonnull` and `nonnull` take the `Option` away, `malloc(f)` makes the result an `Owned[T, f]`, and `const` is `uses none`, which `pure` is not. An item is `safe` only when each pointer that it takes is a counted view or a `CStr`, none is inside a record or an element, and it has no variable arguments.
+
+**Out-parameters (R1693).** A parameter that C writes and does not read (`access(write_only, i)` without a size, or the overlay's `Out`) makes the import write `name_out` beside the function, which returns what C returns and then what C wrote.
+
+**The overlay (R1694).** A Yan Agent file `ffi/name.overlay.yag` says what headers leave out that the user does not own: a `def` for a function, whose parameters are `Counted[n]`, `Sized[n]`, `Text`, `One`, `Out`, `NonNull` or `Any`, whose result is `Owned[f]`, `NonNull` or `Any`, and `@pure` for `uses none`. A function or a parameter that the headers do not have, and any other word, ends the import.
+
+**What is pinned (R1695).** An import writes a `[[c_import]]` table for its module to `yan.lock`: `module`, `text`, `headers` and `overlay`, with digests. `yan audit` names a module that was edited since, or whose overlay was. No build reads a header.
+
+**Modules under `ffi/` (R1696).** A module under `ffi/` may `use` the package's modules as one under `src/` does, so a safe layer that needs `unsafe` can name the imported module.
 
 ### 12.7 The C profile and exports
 

@@ -101,6 +101,7 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
             collect(&p, served, out);
         } else if (ty.is_file() || served.is_some())
             && p.extension().is_some_and(|x| x == "yn" || x == "yag")
+            && !crate::layout::is_overlay(&p)
         {
             out.push(p);
         }

@@ -1,0 +1,6 @@
+spec = "12.6"
+rows = ["R1694"]
+note = "The overlay has strings_sun for strings_sum: the import ends and writes nothing"
+commands = [["ffi", "import", "strings.h", "--lib", "strings", "-o", "-"]]
+exit = 1
+milestone = "M2a"

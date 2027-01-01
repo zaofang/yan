@@ -23,8 +23,8 @@ pub use graph::{
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
-    diagnostics as layout_diagnostics, for_target, locate, path_issue, scan as scan_layout,
-    scan_scoped as scan_layout_scoped,
+    diagnostics as layout_diagnostics, for_target, is_overlay, locate, path_issue,
+    scan as scan_layout, scan_scoped as scan_layout_scoped,
 };
 pub use link::export_collisions;
 pub use unit::{

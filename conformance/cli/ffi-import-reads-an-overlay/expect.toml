@@ -1,0 +1,5 @@
+spec = "12.6"
+rows = ["R1694"]
+note = "The header says nothing of its pointers, so each would be a `Ptr`; the overlay says what the library's documentation does. strings_size takes one pointer more, so strings_size_out is `unsafe` too"
+commands = [["ffi", "import", "strings.h", "--lib", "strings", "-o", "-"]]
+milestone = "M2a"

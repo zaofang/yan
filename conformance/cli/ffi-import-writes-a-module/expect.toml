@@ -1,0 +1,5 @@
+spec = "12.6, 12.5"
+rows = ["R1691", "R1692", "R1693"]
+note = "The module has what lamp.h declares, and of lamp_types.h only the struct that lamp_put takes. lamp_read says nothing of its pointer, lamp_put takes one inside a record and lamp_log is variadic, so these are `unsafe`; lamp_parse is so only for its out-parameter, and lamp_parse_out is safe"
+commands = [["ffi", "import", "lamp.h", "--lib", "lamp", "-o", "-"]]
+milestone = "M2a"

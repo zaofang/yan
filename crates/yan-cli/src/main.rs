@@ -21,6 +21,7 @@ mod doc_site;
 mod examples;
 mod explore;
 mod export;
+mod ffi;
 mod fix;
 mod fuzz;
 mod graph;
@@ -33,6 +34,7 @@ mod nativetest;
 mod new;
 mod own_main;
 mod patch;
+mod pins;
 mod profile;
 mod publish;
 mod pyimport;
@@ -484,6 +486,11 @@ enum Command {
         #[arg(long, required = true)]
         python: bool,
         file: PathBuf,
+    },
+    /// The Yan side of a C library (12.6).
+    Ffi {
+        #[command(subcommand)]
+        command: ffi::Command,
     },
     /// Apply the `auto` fixes of the diagnostics to files (18.2, R292).
     Fix {
@@ -1232,6 +1239,7 @@ fn run(cli: Cli) -> ExitCode {
         }
         Command::Export { file, .. } => export::run(&file),
         Command::Import { file, .. } => pyimport::run(&file),
+        Command::Ffi { command } => ffi::run(command),
         Command::Grammar { surface, format } => {
             let g = match surface {
                 GrammarSurface::Yag => yan_yag::agent_grammar(),
@@ -2333,7 +2341,9 @@ fn package_files(root: &Path) -> Result<Vec<PathBuf>, String> {
             }
             if path.is_dir() {
                 walk(&path, &rel, out)?;
-            } else if path.extension().is_some_and(|x| x == "yag" || x == "yn") {
+            } else if path.extension().is_some_and(|x| x == "yag" || x == "yn")
+                && !yan_db::is_overlay(&rel)
+            {
                 out.push(rel);
             }
         }

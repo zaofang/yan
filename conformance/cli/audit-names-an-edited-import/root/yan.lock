@@ -1,0 +1,18 @@
+format = 1
+
+[[c_import]]
+module = "ffi.disk"
+text = "sha256:885736cbffbcc0d342235d274db845031e6fcdf5a91858df69ebdd816073ab22"
+headers = [{ name = "disk.h", digest = "sha256:f7de1e73478c166f0da025fd2467d8153f2b6a3d6692157f9773af263939c03c" }]
+overlay = "sha256:c6294207230ef4eba23ccd2d13ce6d24c22dd1f77e2b2387306174ae7e72f6cb"
+
+[[c_import]]
+module = "ffi.fan"
+text = "sha256:27cc11fa27ece4b5b96c2bd0edfa84c29d686da22fec6defd43d642f5fc5dd1b"
+headers = [{ name = "fan.h", digest = "sha256:af407e3f278c6b018f484d8dc82b84e16d3074c70d81edfc5414c148934dd7df" }]
+overlay = "sha256:710c259acd4986411505090cbbb3b15bbe9d278d89580168d5af971cb31ee228"
+
+[[c_import]]
+module = "ffi.lid"
+text = "sha256:a73544eac2b0c39032baa567fe0a34203516af7f2b64dd26b6a5b2b6211577d9"
+headers = [{ name = "lid.h", digest = "sha256:e921b716545ed6ff6cef58ed4d293d1e06640e170b58bbfc4615b2c81776e765" }]

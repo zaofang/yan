@@ -1,0 +1,5 @@
+--- fan.h, as `yan ffi import` read it. A change here is undone by the next import: `ffi/fan.overlay.yag` says what the header leaves out.
+
+pkg unsafe extern "C" lib fan link "fan"
+  unsafe fan_get(at: Ptr[c_int]) -> c_int
+  safe fan_set(n: c_int)

@@ -36,7 +36,7 @@ impl Root {
 
     /// The roots whose modules are elaborated with the package's names in scope.
     pub fn is_package_code(self) -> bool {
-        self == Root::Src || self.is_black_box()
+        matches!(self, Root::Src | Root::Ffi) || self.is_black_box()
     }
 }
 
@@ -289,10 +289,17 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
             collect(&p, served, out);
         } else if (ty.is_file() || served.is_some())
             && matches!(p.extension().and_then(|x| x.to_str()), Some("yn" | "yag"))
+            && !is_overlay(&p)
         {
             out.push(p);
         }
     }
+}
+
+/// `ffi/name.overlay.yag`, which `yan ffi import` reads and no module is (12.6).
+pub fn is_overlay(file: &Path) -> bool {
+    (file.file_name()).is_some_and(|n| n.to_string_lossy().ends_with(".overlay.yag"))
+        && (file.parent().and_then(Path::file_name)).is_some_and(|d| d == "ffi")
 }
 
 /// Why `path` cannot be the path of a module under `src/`, or `None` (D4).
@@ -479,5 +486,15 @@ mod tests {
         touch(&d, "src/notes.txt");
         let (mods, issues) = scan(&d);
         assert!(mods.is_empty() && issues.is_empty());
+    }
+
+    #[test]
+    fn an_overlay_is_no_module() {
+        let d = tmp("overlay");
+        touch(&d, "ffi/z.overlay.yag");
+        let (mods, issues) = scan(&d);
+        assert!(mods.is_empty() && issues.is_empty());
+        touch(&d, "src/z.overlay.yag");
+        assert_eq!(scan(&d).1.len(), 1);
     }
 }

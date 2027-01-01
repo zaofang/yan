@@ -72,21 +72,15 @@ fn comma<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
 
 /// A value name as Yan reads it back. One the Yan lexer would not read as a value name is written
 /// in backticks (16.2): a word it reserves, so a name another surface allows (`let`, `loop`,
-/// `copy`) prints as itself, or a foreign name that starts with a capital. `self` and `_` are read
+/// `copy`) prints as itself, or a foreign name such as `deflateEnd`. `self` and `_` are read
 /// where a name is expected, and after a dot every word is a name, so neither is quoted there.
 pub fn ident(n: &str) -> Cow<'_, str> {
     let reserved = n != "self" && n != "_" && crate::lexer::RESERVED.contains(&n);
-    if reserved || !is_word(n) {
+    if reserved || !yan_names::is_value_name(n) && n != "_" {
         Cow::Owned(format!("`{n}`"))
     } else {
         Cow::Borrowed(n)
     }
-}
-
-/// Whether the lexer reads `n` as one name that is no type name.
-fn is_word(n: &str) -> bool {
-    !n.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit())
-        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 impl Printer {
@@ -1258,7 +1252,7 @@ pub fn expr(e: &Expr) -> String {
             }));
             format!("asm({})", parts.join(", "))
         }
-        ExprKind::Field(inner, n) if !is_word(n) => {
+        ExprKind::Field(inner, n) if !yan_names::is_value_name(n) => {
             format!("{}.{}", operand(inner, POSTFIX, false), ident(n))
         }
         ExprKind::Field(inner, n) => format!("{}.{n}", operand(inner, POSTFIX, false)),

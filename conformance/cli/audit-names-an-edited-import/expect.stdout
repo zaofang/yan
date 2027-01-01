@@ -1,0 +1,6 @@
+unconfined @conf/audit_names_an_edited_import: no `capabilities`, so no ceiling, via @conf/audit_names_an_edited_import
+foreign_lib disk: link disk, via @conf/audit_names_an_edited_import
+foreign_lib fan: link fan, via @conf/audit_names_an_edited_import
+foreign_lib lid: link lid, via @conf/audit_names_an_edited_import
+imported ffi.disk: edited since `yan ffi import` wrote it; the next import undoes the edit, so it belongs in the overlay or in a module of its own
+imported ffi.fan: its overlay changed since the import: run `yan ffi import` again

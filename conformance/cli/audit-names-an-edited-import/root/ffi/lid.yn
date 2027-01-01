@@ -1,0 +1,5 @@
+--- lid.h, as `yan ffi import` read it. A change here is undone by the next import: `ffi/lid.overlay.yag` says what the header leaves out.
+
+pkg unsafe extern "C" lib lid link "lid"
+  unsafe lid_get(at: Ptr[c_int]?) -> c_int
+  safe lid_set(n: c_int)

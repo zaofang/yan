@@ -212,6 +212,8 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   `yan-rt` blocks (`Str`, `List`, closure captures) native code took and has not freed
   (`yan_rt::heap::live_blocks`). Stdout is unchanged. The interpreter always reports `live: 0`
   (Rust owns its values). Not printed when the program panics or exits from inside native code.
+- **C libraries** (`yan-ffi`, R1691): `yan ffi import` writes a module from a C header, which it reads with the
+  system's libclang. What the header says of a pointer decides between a view and a `Ptr`. No other command loads it.
 - **Stack bound** (`yan-stack`, R1660): the greatest depth of a program with profile `embedded`, from its
   machine code. `code.rs` follows each function, `program.rs` and `runtime.rs` say what a call through a
   pointer reaches, and `solve.rs` adds the depths up. `tools/board_depth.py` checks it with random call
