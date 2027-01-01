@@ -42,4 +42,4 @@ The printers are projections: any Yan Core item prints as Yan or Yan Meta, and a
 
 **Library tiers.** `core` needs no allocation and no OS; `alloc` adds collections over the `alloc` capability; `std` adds the OS handlers. Platform `freestanding` links `core` and optionally `alloc` (section 17.1).
 
-**Targets.** M1 MUST support Linux on x86-64 and AArch64 and macOS on AArch64. Windows and WebAssembly follow the LLVM backend in M2. CHERI targets are M4 (section 6.6). Release targets require hardware FMA: x86-64-v3 or ARMv8 (section 11.1).
+**Targets.** M1 MUST support Linux on x86-64 and AArch64 and macOS on AArch64. Windows and WebAssembly follow the LLVM backend in M2. CHERI targets are M4 (section 6.6). Release targets require hardware FMA: x86-64-v3 or ARMv8 (section 11.1). The table of 17.1 has each target with its tier and its floor (R1684).

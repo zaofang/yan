@@ -2464,6 +2464,12 @@ fn tail_return(stmts: &mut [h::Stmt]) {
             }
             h::StmtKind::With { body, .. } => rewrite(&mut body.stmts, seen),
             h::StmtKind::Unsafe(body) => rewrite(body, seen),
+            h::StmtKind::StageIf { then, els, .. } => {
+                rewrite(then, seen);
+                if let Some(b) = els {
+                    rewrite(b, seen);
+                }
+            }
             _ => {}
         }
     }

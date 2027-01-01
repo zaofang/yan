@@ -1,0 +1,10 @@
+spec = "17.1, 17.3, 10.4"
+rows = ["R1684", "R1685"]
+note = "--target takes each name of the table of 17.1, and meta.target gives that machine: one program for four of them, each with its own branches of `#if`"
+commands = [
+    ["run", "--target", "aarch64-apple-darwin", "src/main.yn"],
+    ["run", "--target", "x86_64-pc-windows-msvc", "--backend", "machine", "src/main.yn"],
+    ["run", "--target", "x86_64-unknown-linux-gnu", "src/main.yn"],
+    ["run", "--target", "wasm32", "src/main.yn"],
+]
+milestone = "M2a"

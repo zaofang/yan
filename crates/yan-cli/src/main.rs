@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 
 mod agent;
+mod all_targets;
 mod artifact;
 mod audit;
 mod bench;
@@ -79,9 +80,9 @@ struct Cli {
     /// Colour in prose output: `auto` follows `NO_COLOR`, `FORCE_COLOR` and the terminal.
     #[arg(long, global = true, value_enum, default_value_t = term::ColorChoice::Auto)]
     color: term::ColorChoice,
-    /// What to compile for: `host`, or for `check`, `view` and `run`, `wasm32`, whose sizes and
-    /// layouts are those of WebAssembly with 32-bit memory. `wasm32-freestanding` has no operating
-    /// system besides, and `build --release` makes a module for it that imports nothing.
+    /// What to compile for: `host`, or for `check`, `view` and `run` any target of 17.1 by its name,
+    /// such as `x86_64-pc-windows-msvc` or `wasm32`. `wasm32-freestanding` has no operating system,
+    /// and `build --release` makes a module for it that imports nothing.
     #[arg(long, global = true, value_name = "TARGET", value_parser = target)]
     target: Option<&'static Target>,
     #[command(subcommand)]
@@ -333,6 +334,9 @@ enum Command {
         /// With `--locked`, fail with E020 when a pinned archive is in neither `.yan/store` nor `vendor` (R896).
         #[arg(long, requires = "locked")]
         offline: bool,
+        /// Check for every supported target, and name the targets of a diagnostic that only some have (R1687).
+        #[arg(long, conflicts_with = "target")]
+        all_targets: bool,
         /// With none, the package in the current directory: `package.yag` and its modules.
         files: Vec<PathBuf>,
     },
@@ -842,12 +846,18 @@ fn run(cli: Cli) -> ExitCode {
             }
         }
         Command::Check {
+            all_targets: true,
+            format,
+            ..
+        } => all_targets::run(matches!(format, Some(Format::Json))),
+        Command::Check {
             format,
             max_errors,
             strict,
             level,
             locked,
             offline,
+            all_targets: _,
             files,
         } => check(
             &files,
@@ -2304,7 +2314,7 @@ fn check(
     let package;
     let files = if files.is_empty() {
         package = match package_files(Path::new(".")) {
-            Ok(fs) => fs,
+            Ok(fs) => yan_db::for_target(fs),
             Err(msg) => return tool_failure(&msg),
         };
         &package[..]

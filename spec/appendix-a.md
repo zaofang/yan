@@ -1002,6 +1002,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1678 | an export `f` whose result or error holds a text or a list has `f_free` and `f_free_err` beside it, which free it and leave it empty; both names belong to `f` (E909, E907) (RFC 0265 D5, #4841) | 12.7 |
 | R1682 | a value stands in a trace by what it is, never by its type or layout: an integer of any width as that integer, a path and a zone as text, a `heap` as its array, a `deque` with its `maxlen`, a sorted collection as its lists, a date as ISO 8601 text, a record and a variant by name and fields, a secret as a hash; the same entry on both backends; a function and a capability have no recorded form, and an operation that needs one stops the run (RFC 0267 D1, D3, #2489) | 7.6 |
 | R1683 | under replay `rand.choice(xs)` returns the first element of `xs` whose recorded form is the recorded one, a value of the program's own, so a path is a path and a secret has its content (RFC 0267 D2, #2489) | 7.6 |
+| R1684 | each target has a tier, which says what a toolchain release promises for it, and a floor; the table of 17.1 has them, tiers 1 and 2 are the supported targets of law 7, and `--target` takes their names (RFC 0132 D1, D2, #3082) | 1, 17.1 |
+| R1685 | `std.meta.target() -> Target` gives the machine that the program is built for (`triple`, `os`, `arch`, `abi`, `pointer_bits`, `endian`) and `target_has(feature)` whether its processors have a feature, constants at stage 0 and at run time; only the target's branch of `#if` is checked; an item's hash depends on the target where it calls it (RFC 0132 D3, D4, #2203) | 10.4, 17.3 |
+| R1686 | under `ffi/` a file may be for one system by its name, `libc.linux.yn`; the module is the file for the target's system, else the one without, and its files declare the same names with the same types, E024 otherwise (RFC 0132 D5, #2203) | 12.1 |
+| R1687 | `yan check --all-targets` checks for each supported target and names the targets of a diagnostic that only some have (RFC 0132 D6, #2203) | 18.1 |
 
 <!-- /rows -->
 

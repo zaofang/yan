@@ -1,0 +1,8 @@
+unsafe extern "C" lib disk_io link "disk"
+  unsafe disk_read(sector: c_long, into: Ptr[u8]) -> c_int
+
+--- The bytes of a sector.
+pkg let sector: int = 2048
+
+--- The path of disk `n`.
+pkg path(n: int) -> str = "/dev/disk\(n)"

@@ -561,6 +561,11 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
             arms,
             els: Some(els),
         }) => arms.iter().any(|(_, b)| falls_through(&b.stmts)) || falls_through(&els.stmts),
+        Some(K::StageIf {
+            then,
+            els: Some(els),
+            ..
+        }) => falls_through(then) || falls_through(els),
         Some(K::Match { cases, .. }) => cases.iter().any(|c| falls_through(&c.body.stmts)),
         Some(K::Select(arms)) => arms.iter().any(|a| falls_through(&a.body.stmts)),
         Some(K::With { body, .. }) => falls_through(&body.stmts),

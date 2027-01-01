@@ -109,6 +109,34 @@ pub class ParamInfo:
 @non_exhaustive
 pub type TypeInfo = Record(info: RecordInfo) | Sum(info: SumInfo) | Newtype(info: NewtypeInfo) | Scalar(info: ScalarInfo) | Array(info: ArrayInfo) | View(info: ViewInfo) | Optional(inner: Type) | Tuple(elems: list[Type]) | Fn(info: FnInfo) | Builtin(info: BuiltinInfo) | Trait(info: TraitInfo) | Param(info: ParamInfo) | Literal(value: int)
 
+@since("1.0")
+@non_exhaustive
+pub type Os = Linux() | Macos() | Windows() | Wasi() | Bare()
+
+@since("1.0")
+@non_exhaustive
+pub type Arch = Amd64() | Arm64() | Wasm32() | Thumb() | Riscv32()
+
+@since("1.0")
+@non_exhaustive
+pub type Abi = Gnu() | Musl() | Msvc() | Eabi() | Eabihf() | Native()
+
+@since("1.0")
+pub type Endian = Little() | Big()
+
+@since("1.0")
+pub class Target:
+    """The machine that a program is built for (R1685), which `meta.target()` gives. `Os` is `Bare()`
+    where there is no operating system and `Abi` is `Native()` where the system has one only.
+    `meta.target_has(feature)` is whether every processor at the target's floor has a feature, by
+    LLVM's name. The two are the target's description (`crates/yan-core/target/`), in Yan."""
+    pub triple: str
+    pub os: Os
+    pub arch: Arch
+    pub abi: Abi
+    pub pointer_bits: int
+    pub endian: Endian
+
 @intrinsic
 @since("1.0")
 pub def info(t: Type) -> TypeInfo: ...

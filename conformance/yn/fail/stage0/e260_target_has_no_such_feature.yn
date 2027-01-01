@@ -1,0 +1,8 @@
+-- spec: 17.3, 10.4
+-- rows: R1685
+-- note: no target has the feature `fam`, so the misspelled name fails the `pre` of `target_has` in place of being false on every target
+-- expect: E260 at 7:7
+
+main() uses io =
+  #if meta.target_has("fam")
+    io.print("fused")

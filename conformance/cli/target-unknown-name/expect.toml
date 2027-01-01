@@ -1,0 +1,6 @@
+spec = "17.1"
+rows = ["R1684"]
+note = "A name that is no target is refused with the names that are"
+commands = [["run", "--target", "x86_64-unknown-plan9", "src/main.yn"]]
+exit = 2
+milestone = "M2a"

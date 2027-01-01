@@ -1,0 +1,7 @@
+--- The bytes of a sector.
+pkg let sector: int = 4096
+
+--- The path of disk `n`.
+pkg path(n: int) -> str = "/dev/disk\(n)"
+
+mounted() -> int = "none"

@@ -1,0 +1,47 @@
+-- spec: 17.3, 10.4
+-- rows: R1685
+-- note: `meta.target` is the same at stage 0 and at run time, and the branch of `#if` that the target does not take is not checked, nor is the condition of an `#if` in it evaluated. A part of the condition may hold a `Nat` of the function
+-- stdout:
+-- same
+-- words 1
+-- 2 1
+
+-- The pointer's bits by the branch: on each target one of the two is wrong, and only the other is checked.
+bits() -> int =
+  #if meta.target().pointer_bits == 64
+    64
+  else
+    #if meta.target().pointer_bits == 32
+      32
+    else
+      no_such_function()
+
+little() -> bool =
+  #if meta.target().endian == Big()
+    #if no_such_function()
+      "not checked"
+    else
+      "and its own condition does not run"
+  else
+    True
+
+words[n: Nat]() -> int =
+  #if meta.target().pointer_bits == n * meta.target().pointer_bits
+    1
+  else
+    2
+
+fused() -> bool =
+  #if meta.target_has("fma") or meta.target_has("neon")
+    True
+  else
+    False
+
+main() uses io =
+  let t = meta.target()
+  assert t.pointer_bits == bits()
+  assert little() and t.endian == Little()
+  assert fused() == (meta.target_has("fma") or meta.target_has("neon"))
+  io.print("same")
+  io.print("words \(words[1]())")
+  io.print("\(words[2]()) \(words[1]())")
