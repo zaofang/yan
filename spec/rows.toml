@@ -1842,6 +1842,11 @@ topic = "a capability is told apart by its name alone, so a `@capability` trait 
 sections = "7.1, 25"
 
 [[entry]]
+rows = "R1651"
+topic = "a capability of another module or of a dependency is used as the module's own is: its operations, its handlers and a renamed binding; a program holds one `@capability` trait of each name, so a module that reaches two is E346 at its own trait, or at its first `impl` of either or its first item where other modules declare both (#5107)"
+sections = "7.1, 25"
+
+[[entry]]
 rows = "R1643"
 topic = "a name in `uses`, a capability set or a function type's `uses` means a built-in capability, then a `@capability` trait the module declares or reaches, then a foreign library of an extern block of the module, of the packages its uses come from or of a dependency's normal-dependency closure (R1031, R1064); one that means none, a trait not marked `@capability` among them, is E200 at the entry, or at the set for a set's member; in Yan Core a `cap` type that is no built-in's interface, no trait of the module and no library of its extern blocks is E200 at its function (#4678)"
 sections = "7.1"

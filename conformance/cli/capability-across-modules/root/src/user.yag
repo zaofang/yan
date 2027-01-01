@@ -1,0 +1,13 @@
+import caps
+
+
+def get(n: int) -> int:
+    return 7000 + n
+
+
+pkg def through(n: int) -> int uses counter:
+    return caps.twice(n) + counter.get(n) + get(0)
+
+
+pkg def found(k: str) -> int fail caps.Missing uses Counter as tally:
+    return tally.find(k)? + 1

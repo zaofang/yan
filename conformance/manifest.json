@@ -45784,6 +45784,27 @@
    }
   },
   {
+   "path": "pkg/capabilities_of_one_name_apart",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.1"
+   ],
+   "rows": [
+    "R1651"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1",
+    "rows": "R1651",
+    "note": "the modules `a` and `b` each declare a capability `Counter`, and no module reaches both: the package is clean",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/claimed_type_of_an_ffi_module_is_shared",
    "kind": "pkg",
    "milestone": "M1",
@@ -47983,6 +48004,52 @@
     ],
     "code": "E346",
     "at": "src/counting.yag:2:11"
+   }
+  },
+  {
+   "path": "pkg/e346_dependencies_share_a_name",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.1"
+   ],
+   "rows": [
+    "R1651"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1",
+    "rows": "R1651",
+    "note": "two dependencies each declare a capability `Counter` and the module calls a function of each, so `with counter` would bind both: E346 at the module's `impl` of one",
+    "command": [
+     "check"
+    ],
+    "code": "E346",
+    "at": "src/main.yag:4:1"
+   }
+  },
+  {
+   "path": "pkg/e346_two_traits_of_one_name",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.1"
+   ],
+   "rows": [
+    "R1651"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1",
+    "rows": "R1651",
+    "note": "the modules `a` and `b` each declare a capability `Counter`, and a handler is bound by the name alone, so `b.thrice` would run a handler of `a.Counter`: E346 at the `impl`, in the module that reaches both",
+    "command": [
+     "check"
+    ],
+    "code": "E346",
+    "at": "src/main.yag:9:1"
    }
   },
   {
@@ -52311,6 +52378,42 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/capability-across-modules",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1651",
+    "R1643"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1, 7.3",
+    "rows": [
+     "R1651",
+     "R1643"
+    ],
+    "note": "a capability that the module `caps` declares: its own function uses it, a handler in `fixed` and one in `main` implement it, and `user` calls its operations, one of which can fail, and binds it as `tally`; `user.get` is a function of the operation's name; each call runs the innermost handler in the interpreter and in native code",
+    "commands": [
+     [
+      "run",
+      "src/main.yag"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yag"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {

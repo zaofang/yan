@@ -1,0 +1,6 @@
+spec = "7.1"
+rows = "R1651"
+note = "two dependencies each declare a capability `Counter` and the module calls a function of each, so `with counter` would bind both: E346 at the module's `impl` of one"
+command = ["check"]
+code = "E346"
+at = "src/main.yag:4:1"

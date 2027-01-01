@@ -1,0 +1,4 @@
+spec = "7.1"
+rows = "R1651"
+note = "the modules `a` and `b` each declare a capability `Counter`, and no module reaches both: the package is clean"
+command = ["check"]

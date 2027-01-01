@@ -1,0 +1,5 @@
+spec = "7.1, 7.3"
+rows = ["R1651", "R1643"]
+note = "a capability that the module `caps` declares: its own function uses it, a handler in `fixed` and one in `main` implement it, and `user` calls its operations, one of which can fail, and binds it as `tally`; `user.get` is a function of the operation's name; each call runs the innermost handler in the interpreter and in native code"
+commands = [["run", "src/main.yag"], ["run", "--backend", "cranelift", "src/main.yag"]]
+milestone = "M2a"

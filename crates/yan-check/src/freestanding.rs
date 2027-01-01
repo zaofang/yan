@@ -70,8 +70,7 @@ pub(super) fn unbound(g: &Globals, (file, src): (&str, &str), module: &str) -> V
 /// Whether the module holds the trait of the capability `t`, one that the std sources in Yan Agent
 /// do not declare.
 fn own(g: &Globals, t: &Named) -> bool {
-    let name = t.path.join(".");
-    g.traits.contains_key(&name) && !g.is_std_trait(&name)
+    yan_core::sharing::declared_by(&t.path, g.traits.keys()).is_some_and(|t| !g.is_std_trait(t))
 }
 
 /// E301 for a `main` whose manifest names no function for a panic to call (`no_abort`), for each

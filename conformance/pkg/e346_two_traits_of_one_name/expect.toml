@@ -1,0 +1,6 @@
+spec = "7.1"
+rows = "R1651"
+note = "the modules `a` and `b` each declare a capability `Counter`, and a handler is bound by the name alone, so `b.thrice` would run a handler of `a.Counter`: E346 at the `impl`, in the module that reaches both"
+command = ["check"]
+code = "E346"
+at = "src/main.yag:9:1"

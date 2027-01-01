@@ -454,7 +454,9 @@ impl Mono<'_> {
 /// So is one of a trait that the module declares ([`USER`]). Other capabilities are ambient.
 fn handler_cap<'p>(types: &Types, p: &'p y::Param) -> Option<(&'p str, &'static str)> {
     match p {
-        y::Param::Cap { name, ty } if types.traits.contains(&ty.path.join(".")) => {
+        y::Param::Cap { name, ty }
+            if yan_core::sharing::declared_by(&ty.path, &types.traits).is_some() =>
+        {
             Some((name, USER))
         }
         y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),

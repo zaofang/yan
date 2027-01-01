@@ -717,6 +717,7 @@
 "E298.unsafe_method" = "`{name}` is `unsafe` in `{tr}`, so its definition is `unsafe` too"
 "E346.core_trait" = "trait `{t}` is named like the built-in capability `{b}` and a `cap` parameter takes it, so it cannot be told apart from std's `{b}` (7.1); rename the trait"
 "E346.hidden" = "`uses {n}` names the built-in capability `{n}`, but this module's own trait `{t}` has the name of its interface, so the two cannot be told apart; rename the trait"
+"E346.twice" = "`@capability` traits `{t}` and `{other}` both have the name `{n}`, and a capability is told apart by its name alone (7.1): rename one"
 "E346.trait" = "`@capability` trait `{t}` is named like the built-in capability `{b}` (7.1): `uses {b}` names std's `{b}` in every module, so rename the trait"
 "E301" = "`{m}` is a call through `Remote`; declare `uses cluster` (R400)"
 "E301.capability_scope" = "capability `{n}` is not in scope"

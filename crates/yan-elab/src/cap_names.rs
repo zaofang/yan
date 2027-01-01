@@ -21,7 +21,7 @@
 //! its interface's name is E346 at the entry. Hand-written Yan Core has no `@capability` mark, so
 //! there a trait of the module that a `cap` names is the capability ([`check_yir`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use yan_core::ast as y;
 use yan_core::facts::{capability_binding, capability_type, uses_trait};
@@ -242,6 +242,7 @@ fn functions(it: &j::Item) -> Vec<&j::FuncDef> {
 /// capability set at the set, and each `@capability` trait's own name (E346).
 pub(crate) fn check(m: &j::Module, cx: &mut Cx) {
     let scope = Scope::of(m, &cx.links);
+    one_trait_per_name(m, cx);
     let sets: HashSet<&str> = (m.items.iter())
         .filter_map(|it| match &it.kind {
             j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Caps(_)) => Some(t.name.as_str()),
@@ -286,6 +287,50 @@ pub(crate) fn check(m: &j::Module, cx: &mut Cx) {
                 }
                 let at = entry_span(cx, f.name_span, n);
                 scope.report(n, at, &f.name, cx);
+            }
+        }
+    }
+}
+
+/// E346 where `m` holds two `@capability` traits of one name, its own or copies: `uses counter` and
+/// `with counter` would mean both (R1651, #5107). It is at its own trait, or, where both are
+/// copies, at the first item of `m` that implements one, or its first item. A unit that holds two
+/// stops, and each of its modules is checked with what it reaches (RFC 0187 D4).
+fn one_trait_per_name(m: &j::Module, cx: &mut Cx) {
+    let mut of: BTreeMap<&str, Vec<&j::Item>> = BTreeMap::new();
+    for it in m.items.iter().filter(|it| is_capability(it)) {
+        if let j::ItemKind::Trait(t) = &it.kind
+            && !cx.links.is_std(&t.name)
+        {
+            of.entry(crate::package::own_name(&t.name))
+                .or_default()
+                .push(it);
+        }
+    }
+    for (name, its) in of.into_iter().filter(|(_, its)| its.len() > 1) {
+        let (copies, own): (Vec<&j::Item>, Vec<&j::Item>) =
+            its.into_iter().partition(|it| it.span.is_pulled());
+        let message = |a: &j::Item, b: &j::Item| {
+            let (a, b) = (a.kind.name(), b.kind.name());
+            yan_diag::message("E346.twice", &[("t", a), ("other", b), ("n", name)])
+        };
+        if let Some(first) = copies.first().or(own.first()) {
+            for it in own.iter().filter(|it| *it != first) {
+                let at = word_span(cx, it.name_span, name, "trait ");
+                cx.err(HIDES, at, it.kind.name(), message(it, first));
+            }
+        }
+        if let ([a, b, ..], []) = (copies.as_slice(), own.as_slice()) {
+            let mut ours = m.items.iter().filter(|it| !it.span.is_pulled());
+            let implements = |it: &&j::Item| {
+                let t = match &it.kind {
+                    j::ItemKind::Impl(i) => i.trait_.join("."),
+                    _ => return false,
+                };
+                copies.iter().any(|c| c.kind.name() == t)
+            };
+            if let Some(it) = ours.clone().find(implements).or_else(|| ours.next()) {
+                cx.err(HIDES, it.name_span, it.kind.name(), message(b, a));
             }
         }
     }

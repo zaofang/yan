@@ -66,6 +66,21 @@ fn last(path: &str) -> &str {
     path.rsplit_once('.').map_or(path, |(_, name)| name)
 }
 
+/// The trait among `traits` that declares the user capability of type `cap`: the one of that name,
+/// or the copy of another module's whose own name it is, as [`exclusive_name`] reads them.
+pub fn declared_by<'t>(
+    cap: &[String],
+    traits: impl IntoIterator<Item = &'t String>,
+) -> Option<&'t String> {
+    let cap = cap.join(".");
+    let named = |t: &&String| **t == cap || last(t) == cap && !built_in_type(&cap);
+    // The module's own comes before a copy.
+    traits
+        .into_iter()
+        .filter(named)
+        .min_by_key(|t| (**t != cap, *t))
+}
+
 /// The Yan Core attribute of a capability trait whose capability is shared (7.1, R342).
 pub const SHARED: &str = "shared";
 

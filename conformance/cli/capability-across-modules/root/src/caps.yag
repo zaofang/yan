@@ -1,0 +1,13 @@
+@derive(Show)
+pkg class Missing:
+    pkg k: str
+
+
+@capability
+pkg trait Counter:
+    def get(self: Self, n: int) -> int: ...
+    def find(self: Self, k: str) -> int fail Missing: ...
+
+
+pkg def twice(n: int) -> int uses counter:
+    return counter.get(n) * 2
