@@ -1,0 +1,23 @@
+-- spec: 17.2
+-- rows: R1498
+-- note: a type parameter of a std function is that parameter also where the module has a type of its name (#4816)
+-- stdout:
+-- [1, 1, 2, 3] 4
+-- [T(n=5)]
+-- 2
+
+type T = { n: int }
+
+type K = { n: int }
+
+type A = { n: int }
+
+kept(a: A) -> List[int] uses none =
+  with alloc = Global()
+    [a.n]
+
+main() uses io =
+  let ys = [3, 1, 2, 1]
+  io.print("\(sorted(ys)) \(T(n: 4).n)")
+  io.print("\(sorted([T(n: 5)], key: .n))")
+  io.print("\(kept(A(n: K(n: 2).n))[0])")

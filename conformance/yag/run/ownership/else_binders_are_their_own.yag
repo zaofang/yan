@@ -1,0 +1,21 @@
+# spec: 4.2, 8.1
+# rows: R961, R962
+# note: each `else e -> e` binds an `e` of its own, and binds it anew each time a loop runs it, so none is a later use of another and each gives its failure away without a copy (#5076)
+# stdout:
+# x1 x2
+# ok
+# x1
+# x2
+
+def f(n: int) -> str fail str:
+    if n > 0:
+        fail f"x{n}"
+    return "ok"
+
+def main() uses io:
+    a = f(1) else e -> e
+    b = f(2) else e -> e
+    io.print(f"{a} {b}")
+    for i in range(3):
+        r = f(i) else e -> e
+        io.print(r)
