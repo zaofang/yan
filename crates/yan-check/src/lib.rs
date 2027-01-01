@@ -232,7 +232,7 @@ pub fn check_after(
 ) -> Vec<Diagnostic> {
     let build = Build {
         release,
-        freestanding: false,
+        ..Default::default()
     };
     check_build(file, src, m, build, prior)
 }
@@ -244,6 +244,8 @@ pub struct Build {
     pub release: bool,
     /// Platform `freestanding` (7.3), which profile `embedded` implies (17.1).
     pub freestanding: bool,
+    /// The manifest names that platform and no function for a panic to call (R1645).
+    pub no_abort: bool,
 }
 
 /// [`check_after`] for `build`.
@@ -614,6 +616,7 @@ fn run(
             &graph,
             &unserved.into_inner(),
             &module,
+            build.no_abort,
         ));
     }
     if build.release {

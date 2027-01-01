@@ -4665,6 +4665,11 @@ topic = "`abort` in `package.yag` names the function that a panic calls on platf
 sections = "17.1, 19.1"
 
 [[entry]]
+rows = "R1645"
+topic = "the `main` of a program whose manifest names platform `freestanding` and no `abort` handler is E301 at `main` (RFC 0251 D5, #4743)"
+sections = "17.1"
+
+[[entry]]
 rows = "R1618"
 topic = "a panic of a program for `freestanding` calls the `abort` handler of its manifest in place of the report of 8.3, with no capability bound, on every backend (RFC 0251 D2, D4)"
 sections = "17.1"

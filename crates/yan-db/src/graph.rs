@@ -120,6 +120,13 @@ pub fn freestanding(packages: &[Package], path: &Path) -> bool {
         || owner(packages, path).is_some_and(|p| p.manifest.freestanding())
 }
 
+/// Whether the package of the program at `path` names platform `freestanding` and no function for a
+/// panic to call (R1645). A program without a manifest may be compiled for a target that has no
+/// operating system, where a panic halts it.
+pub fn no_abort(packages: &[Package], path: &Path) -> bool {
+    owner(packages, path).is_some_and(|p| p.manifest.freestanding() && !p.manifest.has_abort)
+}
+
 /// R1018: a package is consented to when the root of its workspace names it in `allow_ffi`. A
 /// package without a name cannot be named there, so it is never consented to.
 pub fn consented(packages: &[Package], pkg: &Package) -> bool {

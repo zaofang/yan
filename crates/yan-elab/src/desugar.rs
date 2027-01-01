@@ -206,6 +206,8 @@ pub struct Manifest {
     pub platform: Option<String>,
     /// The function a panic calls on platform `freestanding`, `abort = "board.stop"` (17.1, RFC 0251).
     pub abort: Option<String>,
+    /// Whether the field `abort` is there, whatever it holds (E018).
+    pub has_abort: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
     /// The requirements of `dependencies`, `dev_dependencies` and `tools`, as written (R642).
@@ -550,6 +552,7 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
         profile: string("profile"),
         platform: string("platform"),
         abort: string("abort"),
+        has_abort: args.iter().any(|a| a.name.as_deref() == Some("abort")),
     })
 }
 

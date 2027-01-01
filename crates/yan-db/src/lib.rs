@@ -1568,6 +1568,7 @@ pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnosti
             let build = yan_check::Build {
                 release,
                 freestanding: graph::freestanding(packages, file.path(db)),
+                no_abort: graph::no_abort(packages, file.path(db)),
             };
             let mut checked = yan_check::check_build(&path, file.text(db), &m, build, &d);
             written_names(&m, &trivia, &mut checked);

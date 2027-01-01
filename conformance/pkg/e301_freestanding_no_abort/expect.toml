@@ -1,0 +1,6 @@
+spec = "17.1"
+rows = "R1645"
+note = "a main for platform freestanding needs a function for its panics, named by `abort` in the manifest"
+command = ["check"]
+code = "E301"
+at = "src/main.yn:1:1"
