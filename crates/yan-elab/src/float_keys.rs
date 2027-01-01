@@ -41,11 +41,13 @@ fn holds(g: &Globals, t: &Ty, seen: &mut HashSet<String>) -> bool {
 ///
 /// The answer depends only on `n` and on which of its arguments hold a float, so `seen` holds
 /// that pair, not the instance's text: a type whose field grows its argument (`G[T]` holding
-/// `G[List[T]]`) meets the same pair again and the walk ends (#4267).
+/// `G[List[T]]`) meets the same pair again and the walk ends (#4267). An argument is asked with
+/// the pairs around it, so a type that names itself in an argument ends too: a pair that is being
+/// walked adds nothing of its own, since the walk finds a float in it anyway.
 fn fields(g: &Globals, n: &str, map: &[(String, Ty)], seen: &mut HashSet<String>) -> bool {
     let args: String = (map.iter())
         .map(|(_, t)| {
-            if holds(g, t, &mut HashSet::new()) {
+            if holds(g, t, &mut seen.clone()) {
                 '1'
             } else {
                 '0'

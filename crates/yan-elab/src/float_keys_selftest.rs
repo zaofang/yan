@@ -99,3 +99,38 @@ ints(s: Set[G[int]]) -> int = len(s)
         .collect();
     assert_eq!(lines, [4], "{:?}", errors(&d));
 }
+
+/// A type that names itself in the argument of a field's type (`City` with a list of `H[City]`)
+/// ends the float walk too, and a float is found in such a type wherever it stands (#5153).
+#[test]
+fn a_type_that_names_itself_in_an_argument_ends_the_float_walk() {
+    let src = "@derive(Eq, Hash)
+type H[T] = { index: int }
+
+@derive(Eq, Hash)
+type B[T] = Held(v: T) | Free()
+
+@derive(Eq)
+type Town = { near: List[B[Town]], area: float }
+
+@derive(Eq)
+type City = { name: str, roads: List[H[City]] }
+
+cities(s: Set[H[City]]) -> int = len(s)
+
+towns(s: Set[B[Town]]) -> int = len(s)
+";
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    let opts = Options {
+        yn: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yn", src, &h, opts).expect("elaborates");
+    let lines: Vec<u32> = (d.iter())
+        .filter(|d| d.code == "E221")
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [15], "{:?}", errors(&d));
+}
