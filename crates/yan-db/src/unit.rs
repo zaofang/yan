@@ -183,7 +183,8 @@ pub fn linked_of(db: &dyn Db, files: &[SourceFile]) -> (Vec<Diagnostic>, Vec<Sou
     (collisions, named)
 }
 
-/// Whether two of `files` export the same symbol, or one exports what one calls of a C library.
+/// Whether two of `files` export the same symbol, or one exports what one calls of a C library, or
+/// one has the name of what frees the result of an export.
 fn shares_a_symbol(db: &dyn Db, files: &[SourceFile]) -> bool {
     let mut first: HashMap<String, SourceFile> = HashMap::new();
     let mut imported: HashSet<&str> = HashSet::new();
@@ -198,7 +199,11 @@ fn shares_a_symbol(db: &dyn Db, files: &[SourceFile]) -> bool {
             }
         }
     }
-    first.keys().any(|sym| imported.contains(sym.as_str()))
+    let freed = |sym: &str| yan_core::attrs::frees(sym).is_some_and(|of| first.contains_key(of));
+    first
+        .keys()
+        .any(|sym| imported.contains(sym.as_str()) || freed(sym))
+        || imported.iter().any(|sym| freed(sym))
 }
 
 /// The unit elaborated and checked once, or `None` when it stops: a module the front end stopped

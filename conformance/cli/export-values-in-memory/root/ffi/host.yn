@@ -1,0 +1,77 @@
+unsafe extern "C" lib c link "c"
+  safe dlopen(path: CStr, flags: c_int) -> u64
+  safe dlsym(of: u64, name: CStr) -> u64
+  safe bsearch(a: u64, b: u64, n: u64, size: u64, f: u64) -> u64
+  safe malloc(n: u64) -> u64
+  safe memcpy(to: u64, from: View[i64], n: u64) -> u64
+  safe memmove(to: MutView[i64], from: u64, n: u64) -> u64
+  safe strdup(s: CStr) -> u64
+  safe strcmp(a: u64, b: CStr) -> c_int
+
+-- A new C struct of these words.
+struct(words: List[i64]) -> u64 uses c =
+  let n: u64 = (8 * len(words)) as u64
+  let p = malloc(n)
+  let _ = memcpy(p, words, n)
+  p
+
+-- The `n` words at `p`.
+at(p: i64, n: int) -> List[i64] uses c =
+  var out: List[i64] = []
+  for _ in range(n)
+    out.append(0)
+  let _ = memmove(&out, p as u64, (8 * n) as u64)
+  out
+
+-- Whether `int f(a, b)` gives 0: `bsearch` in an array of one element calls it once.
+zero(f: u64, a: u64, b: u64) -> bool uses c = bsearch(a, b, 1, 1, f) == b
+
+-- Whether C has the text `s` of `n` bytes in the three words at `t`, with room for no more.
+is_text(t: List[i64], s: CStr, n: int) -> bool uses c =
+  let same = strcmp(t[0] as u64, s) == 0
+  same and t[1] == n and t[2] == n
+
+main() uses io, c =
+  let lib = dlopen(c"./libp.so", 2)
+  let words = dlsym(lib, c"words")
+  let joined = dlsym(lib, c"joined")
+
+  -- `{char *ptr; int64_t len; int64_t cap}`, and `cap` is not read.
+  let s = struct([strdup(c"a né") as i64, 5, 0])
+  let list = struct([0, 0, 0])
+  let ok = zero(f: words, a: s, b: list)
+  let l = at(list as i64, 3)
+  io.print("\(ok) \(l[1]) \(l[2])")
+  -- `{text; {int64_t; int16_t}; {bool; uint32_t}}` is 48 bytes, 6 words.
+  let w = at(l[0], 12)
+  io.print("\(is_text(w[0..3], c"a", 1)) \(w[3]) \(w[4]) \(w[5] // 4294967296)")
+  io.print("\(is_text(w[6..9], c"né", 3)) \(w[9]) \(w[10]) \(w[11] % 256)")
+
+  -- `{uint32_t tag; union { struct { int32_t; text }; } of}`: the tag, 4 bytes of room, then `length`.
+  let shape = struct([7, 7, 7, 7, 7])
+  let took = zero(f: joined, a: list, b: shape)
+  let v = at(shape as i64, 5)
+  io.print("\(took) \(v[0] % 256) \(v[1] % 256) \(is_text(v[2..5], c"a+né", 5))")
+  -- C gave the list away, so nothing of it is left.
+  io.print("\(at(list as i64, 3))")
+
+  -- What frees the result: a second call finds nothing.
+  let free = dlsym(lib, c"joined_free")
+  let _ = bsearch(shape, shape, 1, 1, free)
+  let _ = bsearch(shape, shape, 1, 1, free)
+  io.print("\(at(shape as i64, 5)[2..5])")
+
+  -- A failure: `Empty` is 1 and `Blank` is 2, and the result is not written.
+  let empty = zero(f: words, a: struct([0, 0, 0]), b: list)
+  let blank = zero(f: words, a: struct([strdup(c" ") as i64, 1, 0]), b: list)
+  io.print("\(empty) \(blank) \(at(list as i64, 3)[1])")
+
+  -- A view is two arguments: the address of the elements and how many.
+  let wide = dlsym(lib, c"wide")
+  let text = strdup(c"né")
+  io.print(
+      "\(zero(f: wide, a: text, b: 1)) \(zero(f: wide, a: text, b: 3)) \(zero(f: wide, a: 0, b: 0))",
+  )
+  let six = dlsym(lib, c"six")
+  let xs = struct([1 + 2 * 4294967296, 3])
+  io.print("\(zero(f: six, a: xs, b: 3)) \(zero(f: six, a: xs, b: 2))")

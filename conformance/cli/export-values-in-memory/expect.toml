@@ -1,0 +1,8 @@
+spec = "12.7"
+rows = ["R1676", "R1677", "R1678"]
+note = "the host has C's structs as words that it writes and reads itself: a record and a list by their address, a view as an address and a count, a result and a status, and what frees a result"
+commands = [
+    ["build", "--emit", "cdylib", "-o", "libp.so", "p/src/lib.yn"],
+    ["run", "ffi/host.yn"],
+]
+milestone = "M2"

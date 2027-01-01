@@ -1,0 +1,18 @@
+-- spec: 12.7
+-- rows: R1676
+-- note: C has no struct that holds itself, so a type that names itself in a field does not cross
+-- expect: E907 at 12:14
+-- milestone: M2
+
+--- A tree.
+pub type Tree = Leaf(value: int) | Node(left: Tree, right: Tree)
+
+--- The depth of `t`.
+@export
+pub depth(t: Tree) -> int =
+  ex depth(Leaf(4)) == 1
+  match t
+    Leaf(_) -> 1
+    Node(l, r) -> 1 + max(depth(l), depth(r))
+
+main() = ()

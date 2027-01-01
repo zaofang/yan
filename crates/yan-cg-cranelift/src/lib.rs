@@ -37,8 +37,8 @@ use yan_mir::{
 };
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
-    fshandler, futex, held, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched,
-    select, slice, strindex, strview, timeabi,
+    fshandler, futex, held, loghandler, map, metricshandler, pathabi, pool, pq, profile, regexabi,
+    sched, select, slice, strindex, strview, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -1164,6 +1164,9 @@ const RT: &[RtFn] = &[
     RtFn::StrViewCount,
     RtFn::StrViewByte,
     RtFn::StrViewCopy,
+    RtFn::StrOfC,
+    RtFn::StrToC,
+    RtFn::ListLend,
     RtFn::StrIndexAtByte,
     RtFn::StrIndexAtChar,
     RtFn::StrAfter,
@@ -2660,6 +2663,24 @@ fn rt_fn(
             strview::yan_rt_str_view_copy as *const u8,
             &[I64, I64, I64],
             Some(I64),
+        ),
+        RtFn::StrOfC => (
+            "yan_rt_str_of_c",
+            profile::yan_rt_str_of_c as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrToC => (
+            "yan_rt_str_to_c",
+            profile::yan_rt_str_to_c as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::ListLend => (
+            "yan_rt_list_lend",
+            profile::yan_rt_list_lend as *const u8,
+            &[I64, I64, I64],
+            None,
         ),
         RtFn::StrIndexAtByte => (
             "yan_rt_str_index_at_byte",

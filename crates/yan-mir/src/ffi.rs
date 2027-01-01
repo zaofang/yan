@@ -14,9 +14,11 @@ use yan_core::target::Target;
 use yan_rt::ffi::views;
 use yan_rt::ffi::{CALLBACK_INTS, FLOATS, INTS};
 
+use self::form::{Export, Form, Passed};
 use crate::IntTy;
 
 pub mod abi;
+pub mod form;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scalar {
@@ -465,38 +467,58 @@ fn callback(decls: &HashMap<String, Decl>, f: &y::FnType) -> Result<Callback, St
     Ok(Callback { params, ret })
 }
 
-/// The C signature of `f`, which C calls by name (12.7).
-pub(crate) fn exported(decls: &HashMap<String, Decl>, f: &y::FnDef) -> Result<Callback, String> {
+/// The C function of `f`, which C calls by name (12.7).
+pub(crate) fn exported(decls: &HashMap<String, Decl>, f: &y::FnDef) -> Result<Export, String> {
     let of = |what: &str| Err(format!("an exported function that {what}"));
-    if f.fail.is_some() {
-        return of("fails");
-    }
+    let form =
+        |t: &y::Type| Form::of(decls, t).map_err(|what| format!("{what} in an exported function"));
     let mut params = Vec::new();
     for p in &f.params {
-        match p {
-            y::Param::Value { conv, ty, .. } if *conv != y::Conv::Inout => params.push(ty),
+        let (conv, ty) = match p {
+            y::Param::Value { conv, ty, .. } if *conv != y::Conv::Inout => (*conv, ty),
             y::Param::Value { .. } => return of("changes an argument in place"),
             y::Param::Cap { .. } => return of("uses a capability"),
-        }
+        };
+        let taken = conv == y::Conv::Sink;
+        params.push(match viewed(ty) {
+            Some(None) => Passed::View(None),
+            Some(Some((e, mutable))) => match form(e)? {
+                e if mutable && !e.is_plain() => {
+                    return of("changes elements that C keeps in another form");
+                }
+                e => Passed::View(Some(e)),
+            },
+            None => match form(ty)? {
+                f if f.in_register() => Passed::Register(f),
+                of => Passed::Address { of, taken },
+            },
+        });
     }
-    let one = |t: &y::Type| match crossing(decls, t) {
-        Ok(Scalar::CStr | Scalar::View(_)) | Err(_) => Err(format!(
-            "a `{}` in an exported function",
-            yan_core::type_text(t)
-        )),
-        s => s,
+    let x = Export {
+        params,
+        ret: form(&f.ret)?,
+        fails: f.fail.as_ref().map(form).transpose()?,
     };
-    let params: Vec<Scalar> = params.into_iter().map(one).collect::<Result<_, _>>()?;
     // macOS packs the arguments that the registers do not hold.
-    let ints = params.iter().filter(|p| p.is_int_class()).count();
-    if ints > INTS || params.len() - ints > FLOATS {
+    let (ints, floats) = x.registers();
+    if ints > INTS || floats > FLOATS {
         return of("has more parameters than registers hold");
     }
-    let ret = match &f.ret {
-        y::Type::Named(n) if n.path == ["Unit"] => None,
-        t => Some(one(t)?),
+    Ok(x)
+}
+
+/// The element of the view `t` and whether it is written; `None` in it for a `StrView`.
+fn viewed(t: &y::Type) -> Option<Option<(&y::Type, bool)>> {
+    let y::Type::Named(n) = t else { return None };
+    let [name] = n.path.as_slice() else {
+        return None;
     };
-    Ok(Callback { params, ret })
+    match (name.as_str(), n.args.as_slice()) {
+        ("StrView", []) => Some(None),
+        ("View", [y::TArg::Type(e)]) => Some(Some((e, false))),
+        ("MutView", [y::TArg::Type(e)]) => Some(Some((e, true))),
+        _ => None,
+    }
 }
 
 fn signature(

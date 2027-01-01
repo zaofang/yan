@@ -5,6 +5,7 @@
 //! both through their C-ABI entry ([`Operand::CFunc`]).
 
 use super::*;
+use crate::ffi::form::{Export, Form};
 use crate::ffi::{Callback, Scalar};
 
 /// A function made for C to call.
@@ -15,7 +16,9 @@ pub(super) enum Entry {
     /// Drops one.
     Drop(Shape),
     /// Calls a function of the program, which C knows by name (`export.rs`).
-    Export(Callback, FuncId),
+    Export(Export, FuncId),
+    /// Frees what an export gave C in this form. Each has the name that C calls it by.
+    Free(Form, String),
 }
 
 impl Mono<'_> {
@@ -65,11 +68,11 @@ impl Fn<'_, '_> {
     }
 
     pub(super) fn callback(mut self, e: &Entry) -> R<Func> {
-        let sig = match e {
-            Entry::Call(sig, _) | Entry::Export(sig, _) => sig.params.clone(),
-            Entry::Drop(_) => Vec::new(),
+        let mut params: Vec<Local> = match e {
+            Entry::Call(sig, _) => (sig.params.iter().map(|c| self.local(c_type(*c)))).collect(),
+            Entry::Export(x, _) => self.export_params(x),
+            Entry::Drop(_) | Entry::Free(..) => Vec::new(),
         };
-        let mut params: Vec<Local> = sig.iter().map(|c| self.local(c_type(*c))).collect();
         let values = params.len();
         if !matches!(e, Entry::Export(..)) {
             params.push(self.local(Ty::Ptr));
@@ -88,7 +91,8 @@ impl Fn<'_, '_> {
                 self.finish(Term::Return(vec![Operand::Unit]));
                 ("callback.drop", Ty::Unit)
             }
-            Entry::Export(sig, f) => ("export", self.export_call(sig, *f, &params)?),
+            Entry::Export(x, f) => ("export", self.export_call(x, *f, &params)?),
+            Entry::Free(f, _) => ("export.free", self.export_free(f, params[0])?),
         };
         Ok(Func {
             unsafe_fn: false,
@@ -104,7 +108,7 @@ impl Fn<'_, '_> {
     }
 
     /// `p`, a register that C passed as `c`: the bits above the value's own are unspecified.
-    fn narrowed(&mut self, c: Scalar, p: Operand) -> Operand {
+    pub(super) fn narrowed(&mut self, c: Scalar, p: Operand) -> Operand {
         let t = match c {
             c if let Some(t) = c.int().filter(|t| t.bits < 64) => t,
             Scalar::Bool => IntTy {
@@ -159,24 +163,6 @@ impl Fn<'_, '_> {
         self.hand_to_c(sig, &r)
     }
 
-    /// Calls function `f` of the program with what C passed in `params`, and returns its result to
-    /// C; the result's type.
-    fn export_call(&mut self, sig: &Callback, f: FuncId, params: &[Local]) -> R<Ty> {
-        let of = self.sig(f);
-        let mut args = Vec::new();
-        for ((c, p), (_, s)) in sig.params.iter().zip(params).zip(&of.params) {
-            let p = self.narrowed(*c, Operand::Local(*p));
-            args.extend(self.c_value(Some(*c), p, s));
-        }
-        let r = self.var(of.ret);
-        self.emit(Inst::Call {
-            dst: r.locals.clone(),
-            func: f,
-            args,
-        });
-        self.hand_to_c(sig, &r)
-    }
-
     /// Returns `r` to C; its type there.
     fn hand_to_c(&mut self, sig: &Callback, r: &Var) -> R<Ty> {
         let v = Self::ops(r);
@@ -197,7 +183,7 @@ impl Fn<'_, '_> {
 }
 
 /// The type of the register that a C value `c` comes in.
-fn c_type(c: Scalar) -> Ty {
+pub(super) fn c_type(c: Scalar) -> Ty {
     match c {
         Scalar::Int(t) if t.bits == 64 => Ty::Int(t),
         Scalar::F64 => Ty::F64,

@@ -1,0 +1,134 @@
+--- What crosses in memory: views, texts, lists, options, records, tuples, sums and failures.
+pub type Kind = Small() | Large()
+
+pub type Point = { x: float, y: float, name: str }
+
+pub type Shape = Dot() | Circle(at: Point, r: i32) | Poly(points: List[Point])
+
+pub type Bad = Empty() | At(index: int, text: str)
+
+pub type Odd = { n: int }
+
+--- The sum of `xs`.
+@export
+pub v_sum(xs: View[float]) -> float =
+  ex v_sum([1.0, 2.0]) == 3.0
+  var t = 0.0
+  for x in xs
+    t += x
+  t
+
+--- Twice each of `xs`.
+@export
+pub v_double(xs: MutView[i32]) =
+  ex v_double([1, 2]) == ()
+  for i in range(len(xs))
+    xs[i] = xs[i] * 2
+
+--- How many of `bs` are `True`.
+@export
+pub v_true(bs: View[bool]) -> int =
+  ex v_true([True, False]) == 1
+  var n = 0
+  for b in bs
+    if b
+      n += 1
+  n
+
+--- `s` in capitals.
+@export
+pub v_upper(s: StrView) -> str =
+  ex v_upper("ab") == "AB"
+  s.copy().upper()
+
+--- The words of `s`.
+@export
+pub v_words(s: StrView) -> List[str] =
+  ex v_words("a b") == ["a", "b"]
+  s.copy().split(" ")
+
+--- `words` in one text.
+@export
+pub v_join(take words: List[str]) -> str =
+  ex v_join(["a", "b"]) == "a-b"
+  "-".join(words)
+
+--- The first of `xs`.
+@export
+pub v_first(xs: View[int]) -> int? =
+  ex v_first([4]) == 4
+  if len(xs) == 0 then None else Some(xs[0])
+
+--- `p` moved by `by`.
+@export
+pub v_move(p: Point, by: (float, i8)) -> Point =
+  ex v_move(Point(x: 0.0, y: 0.0, name: "a"), (1.0, 2)).x == 1.0
+  let (x, y) = by
+  Point(x: p.x + x, y: p.y + float(y), name: p.name.copy())
+
+--- The area of `s`, as far as it is known.
+@export
+pub v_area(s: Shape) -> float =
+  ex v_area(Dot()) == 0.0
+  match s
+    Dot() -> 0.0
+    Circle(at: _, r:) -> 3.0 * float(r) * float(r)
+    Poly(points:) -> len(points) as float
+
+--- A shape of `n` points.
+@export
+pub v_shape(n: int, k: Kind) -> Shape =
+  ex v_shape(0, Small()) == Dot()
+  match k
+    Small() -> if n == 0 then Dot() else Circle(at: Point(x: 1.0, y: 2.0, name: "c"), r: n as i32)
+    Large() -> Poly(points: range(n).map(i -> Point(x: i as float, y: 0.5, name: "p\(i)")))
+
+--- The kind of `n`.
+@export
+pub v_kind(n: int) -> Kind =
+  ex v_kind(1) == Small()
+  if n < 10 then Small() else Large()
+
+--- The number that `s` is.
+@export
+pub v_parse(s: StrView) -> int fail Bad =
+  ex v_parse("12")? == 12
+  if s.byte_len() == 0
+    fail Empty()
+  var n = 0
+  for (i, c) in s.copy().chars().enumerate()
+    if c < "0" or c > "9"
+      fail At(index: i, text: s.copy())
+    n = n * 10 + ord(c) - ord("0")
+  n
+
+--- The halves of `n`.
+@export
+pub v_halve(n: int) -> List[int] fail Odd =
+  ex v_halve(4)? == [2, 2]
+  if n % 2 == 1
+    fail Odd(n: n)
+  [n // 2, n // 2]
+
+--- Nothing, or `Large` where `n` is.
+@export
+pub v_check(n: int) fail Kind =
+  ex v_check(1)? == ()
+  if n > 9
+    fail Large()
+
+--- The letter after `c`.
+@export
+pub v_next(c: char) -> char =
+  ex v_next("a") == "b"
+  chr(ord(c) + 1) else c
+
+--- Fails with one of two errors.
+@export
+pub v_either(n: int) -> int fail Kind | Odd =
+  ex v_either(0)? == 0
+  if n == 1
+    fail Large()
+  if n == 2
+    fail Odd(n: 20)
+  n

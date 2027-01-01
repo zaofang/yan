@@ -41,7 +41,8 @@ pub(crate) fn check(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnosti
     }
 }
 
-/// E909 for each function of `m` whose C name an earlier one has, or an extern block.
+/// E909 for each function of `m` whose C name an earlier one has, or an extern block, or what frees
+/// the result of another; and for one whose own such name an extern block has.
 pub(crate) fn exports(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnostic>) {
     let module = m.path.join(".");
     let mut imported = std::collections::HashMap::new();
@@ -55,6 +56,11 @@ pub(crate) fn exports(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnos
             }
         }
     }
+    let all: std::collections::HashSet<&str> = m
+        .items
+        .iter()
+        .filter_map(yan_core::attrs::exported)
+        .collect();
     let mut seen = std::collections::HashSet::new();
     for it in &m.items {
         let (Some(symbol), ItemKind::Fn(f)) = (yan_core::attrs::exported(it), &it.kind) else {
@@ -67,6 +73,16 @@ pub(crate) fn exports(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnos
             )
         } else if !seen.insert(symbol) {
             yan_diag::message("E909.export_name_already", &[("sym", symbol)])
+        } else if let Some(of) = yan_core::attrs::frees(symbol).filter(|of| all.contains(of)) {
+            yan_diag::message("E909.export_name_frees", &[("sym", symbol), ("of", of)])
+        } else if let Some((sym, lib)) = (imported.iter())
+            .filter(|(sym, _)| yan_core::attrs::frees(sym) == Some(symbol))
+            .min()
+        {
+            yan_diag::message(
+                "E909.frees_name_imported",
+                &[("sym", sym), ("of", symbol), ("lib", lib)],
+            )
         } else {
             continue;
         };

@@ -843,6 +843,13 @@ pub enum RtFn {
     StrViewByte,
     /// `(Str, i64 start, i64 len) -> Str`: a new `Str` of a `StrView`'s bytes (`copy v`).
     StrViewCopy,
+    /// `(ptr, i64 n) -> Str`: a new `Str` of the `n` bytes that C has at `ptr`; 0 when they are
+    /// not UTF-8 or `n` is below 0 (12.7).
+    StrOfC,
+    /// `(Str) -> ptr`: an [`Self::Alloc`] block with the bytes of the `Str` and a NUL.
+    StrToC,
+    /// `(List, ptr, i64 n)`: the empty list has the `n` elements at `ptr`, which stay C's.
+    ListLend,
     /// `(Str, i64 n) -> i64`: `n` when it is a char boundary of the `Str`, else -1 (RFC 0175).
     StrIndexAtByte,
     /// `(Str, i64 k) -> i64`: the byte offset of char `k`, the byte length at the char count,
@@ -1233,6 +1240,9 @@ impl RtFn {
                 | StrFind
                 | StrRfind
                 | StrViewCopy
+                | StrOfC
+                | StrToC
+                | ListLend
                 | ByteLen
                 | IntOf
                 | FloatOf
@@ -1568,6 +1578,9 @@ impl RtFn {
                 | StrViewCount
                 | StrViewByte
                 | StrViewCopy
+                | StrOfC
+                | StrToC
+                | ListLend
                 | StrIndexAtByte
                 | StrIndexAtChar
                 | StrAfter
@@ -1659,6 +1672,8 @@ impl RtFn {
                 | RtFn::AssertText
                 | RtFn::ListSliceExact
                 | RtFn::StrViewCopy
+                | RtFn::StrOfC
+                | RtFn::StrToC
                 | RtFn::Base64
                 | RtFn::Base64Decode
                 | RtFn::EncodingErrorShow

@@ -8,13 +8,25 @@ use yan_diag::Diagnostic;
 use crate::{Db, Front, SourceFile, front, linked_modules, module_files};
 
 /// E909: two modules linked with `file` export the same symbol, or one exports what another calls
-/// of a C library. What one module has alone is the elaborator's.
+/// of a C library; what frees the result of an export has a name of its own there too (12.7). What
+/// one module has alone is the elaborator's.
 pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
     let mut imported: HashMap<&str, (SourceFile, &str)> = HashMap::new();
     for &f in linked_modules(db, file) {
         if let Ok(Front::Hir(h, _)) = front(db, f) {
             for (sym, lib) in yan_elab::imported_symbols(&h.items) {
                 imported.entry(sym).or_insert((f, lib));
+            }
+        }
+    }
+    let freed: HashMap<&str, (SourceFile, &str, &str)> = (imported.iter())
+        .filter_map(|(sym, (f, lib))| Some((yan_core::attrs::frees(sym)?, (*f, *sym, *lib))))
+        .collect();
+    let mut of: HashMap<String, SourceFile> = HashMap::new();
+    for &f in linked_modules(db, file) {
+        if let Ok(Front::Hir(h, _)) = front(db, f) {
+            for (sym, ..) in yan_elab::export_symbols(&h.items) {
+                of.entry(sym).or_insert(f);
             }
         }
     }
@@ -29,25 +41,31 @@ pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
             if here.contains(&sym) {
                 continue;
             }
+            let mut no = |id: &str, args: &[(&str, &str)]| {
+                let file = f.path(db).display().to_string();
+                let message = yan_diag::message(id, args);
+                out.push(Diagnostic::error("E909", &file, span, &name, message));
+            };
             if let Some((g, lib)) = imported.get(sym.as_str())
                 && *g != f
             {
-                out.push(Diagnostic::error(
-                    "E909",
-                    &f.path(db).display().to_string(),
-                    span,
-                    &name,
-                    yan_diag::message("E909.export_name_imported", &[("sym", &sym), ("lib", lib)]),
-                ));
+                no("E909.export_name_imported", &[("sym", &sym), ("lib", lib)]);
+            }
+            if let Some((g, free, lib)) = freed.get(sym.as_str())
+                && *g != f
+            {
+                let args = [("sym", *free), ("of", &sym), ("lib", *lib)];
+                no("E909.frees_name_imported", &args);
+            }
+            if let Some(whose) = yan_core::attrs::frees(&sym)
+                && of.get(whose).is_some_and(|g| *g != f)
+            {
+                no("E909.export_name_frees", &[("sym", &sym), ("of", whose)]);
             }
             match first.get(&sym) {
-                Some((g, other)) if *g != f => out.push(Diagnostic::error(
-                    "E909",
-                    &f.path(db).display().to_string(),
-                    span,
-                    &name,
-                    yan_diag::message("E909", &[("symbol", &sym), ("other", other)]),
-                )),
+                Some((g, other)) if *g != f => {
+                    no("E909", &[("symbol", &sym), ("other", other)]);
+                }
                 _ => {
                     first
                         .entry(sym.clone())

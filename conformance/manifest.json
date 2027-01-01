@@ -27302,6 +27302,25 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e907_export_error_type.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1677"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 12,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e907_export_library_name.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -27359,6 +27378,45 @@
      "code": "E907",
      "line": 6,
      "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e907_export_recursive_type.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1676"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 12,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e909_export_free_name.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "12.7",
+    "12.8"
+   ],
+   "rows": [
+    "R1678"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 15,
+     "col": 5
     }
    ]
   },
@@ -54903,6 +54961,45 @@
       "src/main.yn"
      ]
     ]
+   }
+  },
+  {
+   "path": "cli/export-values-in-memory",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1676",
+    "R1677",
+    "R1678"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.7",
+    "rows": [
+     "R1676",
+     "R1677",
+     "R1678"
+    ],
+    "note": "the host has C's structs as words that it writes and reads itself: a record and a list by their address, a view as an address and a count, a result and a status, and what frees a result",
+    "commands": [
+     [
+      "build",
+      "--emit",
+      "cdylib",
+      "-o",
+      "libp.so",
+      "p/src/lib.yn"
+     ],
+     [
+      "run",
+      "ffi/host.yn"
+     ]
+    ],
+    "milestone": "M2"
    }
   },
   {

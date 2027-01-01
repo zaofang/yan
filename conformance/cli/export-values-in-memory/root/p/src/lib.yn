@@ -1,0 +1,51 @@
+--- Why a text is refused.
+pub type Bad = Empty() | Blank()
+
+--- What C asks about.
+pub type Query = { text: str }
+
+--- A word and where it is.
+pub type Word = { text: str, at: (int, i16), next: char? }
+
+--- A shape.
+pub type Shape = Dot() | Line(length: i32, name: str)
+
+--- The words of the text of `q`.
+@export
+pub words(q: Query) -> List[Word] fail Bad =
+  ex len(words(Query(text: "a bc"))?) == 2
+  if q.text.byte_len() == 0
+    fail Empty()
+  var out: List[Word] = []
+  for w in q.text.split()
+    out.append(Word(text: w.copy(), at: (len(out), w.byte_len() as i16), next: None))
+  if len(out) == 0
+    fail Blank()
+  let e: char = "é"
+  out[0].next = Some(e)
+  out
+
+--- `words` joined, which C gives away.
+@export
+pub joined(take words: List[Word]) -> Shape fail Bad =
+  ex joined([])? == Dot()
+  if len(words) == 0
+    Dot()
+  else
+    let name = "+".join(words.map(w -> w.text.copy()))
+    Line(length: len(words) as i32, name: name)
+
+--- 0 when the bytes of `s` are as many as its characters.
+@export
+pub wide(s: StrView) -> i32 =
+  ex wide("ab") == 0
+  if s.byte_len() == s.char_count() then 0 else 1
+
+--- 0 when `xs` add up to 6.
+@export
+pub six(xs: View[i32]) -> i32 =
+  ex six([1 as i32, 5 as i32, 0 as i32]) == 0
+  var sum = 0
+  for x in xs
+    sum = sum + int(x)
+  if sum == 6 then 0 else 1

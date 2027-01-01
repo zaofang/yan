@@ -352,6 +352,9 @@ rt_fns! {
     StrViewCount = "str_view_count" / 3 -> 1,
     StrViewByte = "str_view_byte" / 4 -> 1,
     StrViewCopy = "str_view_copy" / 3 -> 1,
+    StrOfC = "str_of_c" / 2 -> 1,
+    StrToC = "str_to_c" / 1 -> 1,
+    ListLend = "list_lend" / 3 -> 0,
     StrIndexAtByte = "str_index_at_byte" / 2 -> 1,
     StrIndexAtChar = "str_index_at_char" / 2 -> 1,
     StrAfter = "str_after" / 2 -> 1,
@@ -580,7 +583,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 371, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 374, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

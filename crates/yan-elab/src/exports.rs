@@ -71,23 +71,32 @@ pub fn imported_symbols(items: &[j::Item]) -> HashMap<&str, &str> {
 }
 
 /// E909: two `@export` items of the module have the same symbol, or one has that of a C function
-/// that the module calls.
+/// that the module calls; the names of what frees the result of an export are its own too.
 pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
     let mut seen: HashSet<String> = HashSet::new();
     let imported = imported_symbols(items);
-    for (sym, name, span) in export_symbols(items) {
+    let freed: HashMap<&str, (&str, &str)> = (imported.iter())
+        .filter_map(|(sym, lib)| Some((yan_core::attrs::frees(sym)?, (*sym, *lib))))
+        .collect();
+    let exports = export_symbols(items);
+    for (sym, name, span) in &exports {
+        let mut no = |id: &str, args: &[(&str, &str)]| {
+            cx.err("E909", *span, name, yan_diag::message(id, args));
+        };
         if let Some(lib) = imported.get(sym.as_str()) {
-            let message =
-                yan_diag::message("E909.export_name_imported", &[("sym", &sym), ("lib", lib)]);
-            cx.err("E909", span, &name, message);
+            no("E909.export_name_imported", &[("sym", sym), ("lib", lib)]);
+        }
+        if let Some((free, lib)) = freed.get(sym.as_str()) {
+            let args = [("sym", *free), ("of", sym.as_str()), ("lib", *lib)];
+            no("E909.frees_name_imported", &args);
         }
         if !seen.insert(sym.clone()) {
-            cx.err(
-                "E909",
-                span,
-                &name,
-                yan_diag::message("E909.export_name_already", &[("sym", &sym)]),
-            );
+            no("E909.export_name_already", &[("sym", sym)]);
+        }
+        if let Some(of) = yan_core::attrs::frees(sym)
+            && exports.iter().any(|(s, ..)| s == of)
+        {
+            no("E909.export_name_frees", &[("sym", sym), ("of", of)]);
         }
     }
 }

@@ -63,6 +63,7 @@ mod path;
 mod pattern;
 mod pipe;
 mod proc;
+mod profile;
 mod prop;
 mod ptr;
 mod rand;
@@ -333,6 +334,10 @@ pub fn lower_in(
     for e in exported {
         let Ok(sig) = e.sig else { continue };
         let mut mono = mono.borrow_mut();
+        for (symbol, form) in export::frees(e.symbol, &sig) {
+            let func = mono.c_entry(callback::Entry::Free(form, symbol.clone()));
+            exports.push(crate::Export { symbol, func });
+        }
         let def = mono.by_name[&key(&e.f.path, &[])];
         let to = mono.instance(&types, def)?;
         let func = mono.c_entry(callback::Entry::Export(sig, to));
