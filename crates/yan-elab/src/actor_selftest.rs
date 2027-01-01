@@ -585,3 +585,35 @@ def main() uses io:
 ";
     assert_eq!(run(src).expect("runs"), "10\n");
 }
+
+/// A policy is one of std's four types (R974): a module's own type of such a name is none (R1274), and std's is
+/// still named by its module.
+#[test]
+fn a_type_of_ones_own_is_no_policy() {
+    let src = |p: &str| {
+        format!(
+            "\
+class Reject:
+    n: int
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def main() uses io, nondet:
+    a: Actor[Log, {p}] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f\"{{e}}\")
+    print(Reject(n=3).n)
+"
+        )
+    };
+    assert_eq!(run(&src("actor.Reject")).expect("runs"), "3\n");
+    let own = src("Reject");
+    let (m, _) = yan_yag::parse("t.yag", &own, false);
+    let (_, d) =
+        elaborate("t.yag", &own, &m.expect("parses"), Options::default()).expect("supported");
+    let what: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(what, [("E201", 11)], "{d:?}");
+}

@@ -367,10 +367,12 @@ impl Lower<'_, '_, '_> {
             Some(Ty::Coll("Actor", ts)) => ts[1].clone(),
             _ => Ty::Data("Block".into()),
         };
+        // `Actor[S]` is `Actor[S, Block]` also beside a module's own `Block`; any other type of the module's own is no
+        // policy, whatever its name.
         let code = match &p {
-            Ty::Data(n) => yan_core::nondet::POLICIES.iter().position(|q| q == n),
             Ty::Err => Some(0),
-            _ => None,
+            Ty::Data(n) if n == "Block" => Some(0),
+            p => (yan_core::nondet::POLICIES.iter()).position(|q| self.g.is_std(p, q)),
         };
         let Some(code) = code else {
             let t = self.ty_text(&p);
@@ -606,8 +608,8 @@ impl Lower<'_, '_, '_> {
 fn send_reasons(g: &Globals, p: &Ty) -> Ty {
     let [stopped, timeout, cancelled, _] = crate::stdlib::ACTOR_ERROR.map(|f| g.std_ty_of(f));
     match p {
-        Ty::Data(n) if n == "Reject" => Ty::Union(vec![stopped, g.std_ty_of(crate::stdlib::FULL)]),
-        Ty::Data(n) if n == "DropOldest" || n == "DropNew" => stopped,
+        p if g.is_std(p, "Reject") => Ty::Union(vec![stopped, g.std_ty_of(crate::stdlib::FULL)]),
+        p if g.is_std(p, "DropOldest") || g.is_std(p, "DropNew") => stopped,
         _ => Ty::Union(vec![stopped, timeout, cancelled]),
     }
 }
