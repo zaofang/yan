@@ -247,6 +247,28 @@ pub struct Ctors {
 }
 
 impl Ctors {
+    /// Whether a `with` that binds a value of type `t` owns it (7.3, R1626): a handler written in
+    /// Yan, of a record or sum the module declares. A host handler is a number that the runtime
+    /// keeps.
+    pub fn with_owns(&self, t: &Type) -> bool {
+        matches!(t, Type::Named(n) if self.declared.contains(&n.path.join("."))) && !self.is_copy(t)
+    }
+
+    /// The handler of a `with` that owns it, as the local of the body it is once the drop pass
+    /// gave it a name (`yan_opt`'s `handlers`): the body drops it where it ends and on every way
+    /// out. `ty` is the type of a name.
+    pub fn with_local<'t>(
+        &self,
+        handler: &Atom,
+        ty: impl FnOnce(&str) -> Option<&'t Type>,
+    ) -> Vec<(Name, Type)> {
+        let Atom::Name(n, _) = handler else {
+            return Vec::new();
+        };
+        let owned = ty(n).filter(|t| self.with_owns(t));
+        owned.map(|t| (n.clone(), t.clone())).into_iter().collect()
+    }
+
     /// Values of a copy type are never owned resources: nothing consumes or drops them. A view
     /// is one (4.2 rule 2, 4.5), as the elaborator's `Ty::is_copy` says.
     pub fn is_copy(&self, t: &Type) -> bool {

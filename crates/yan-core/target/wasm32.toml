@@ -4,6 +4,8 @@ endian = "little"
 pointer_size = 4
 pointer_align = 4
 addr_bits = 32
+atomic_access = 16
+atomic_update = 16
 
 # `wasm32-freestanding`: a module that imports nothing (23, RFC 0242 D8). It can ask for more memory,
 # so `Global` has some to give.

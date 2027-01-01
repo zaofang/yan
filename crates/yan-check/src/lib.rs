@@ -89,6 +89,7 @@ mod linear_ty_tests;
 #[cfg(test)]
 mod lit_fit_tests;
 mod loans;
+mod lock_free;
 mod methods;
 #[cfg(test)]
 mod module_places_tests;
@@ -327,6 +328,7 @@ fn run(
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
     let dispatches: std::cell::RefCell<inst::Dispatches> = Default::default();
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
+    let handlers: std::cell::RefCell<Vec<bounds::Handler>> = Default::default();
     let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
     let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
     let changes: std::cell::RefCell<changes::Changes> = Default::default();
@@ -394,6 +396,15 @@ fn run(
             .borrow_mut()
             .extend(mem::take(&mut cx.task_calls));
         once_pending.borrow_mut().append(&mut cx.once_pending);
+        for (cap, ty, span) in mem::take(&mut cx.handlers) {
+            handlers.borrow_mut().push(bounds::Handler {
+                caller: key.clone(),
+                item: cx.item.clone(),
+                cap,
+                ty,
+                span,
+            });
+        }
         for (callee, targs, span) in mem::take(&mut cx.generic_calls) {
             generic_calls.borrow_mut().push(GenericCall {
                 caller: key.clone(),
@@ -528,7 +539,14 @@ fn run(
     }
     drop(calls);
     // The bounds step of 22.3's check order, at the calls as written (#2140 item 11).
-    bounds::check(&g, file, src, &generic_calls.borrow(), &mut diags);
+    bounds::check(
+        &g,
+        file,
+        src,
+        &generic_calls.borrow(),
+        &handlers.take(),
+        &mut diags,
+    );
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
     let mut analysis = inst::Analysis::new();
@@ -582,6 +600,13 @@ fn run(
         build.freestanding,
         &module,
     ));
+    // One that has no handler matters once the program is right otherwise.
+    if !diags
+        .iter()
+        .any(|d| d.severity == yan_diag::Severity::Error)
+    {
+        diags.extend(freestanding::unbound(&g, (file, src), &module));
+    }
     if build.freestanding {
         diags.extend(freestanding::check(
             &g,
@@ -1239,6 +1264,8 @@ struct Cx<'g, 'm> {
     /// Calls to generic bodies of the module, functions and resolved methods (#2758): the
     /// callee's key, its type arguments (`Methods::call_targs`) and the call's span.
     generic_calls: Vec<(String, Vec<Option<TArg>>, Span)>,
+    /// The values bound as handlers, with the capability each is for (7.3).
+    handlers: Vec<(Named, Type, Span)>,
     /// Calls through a bound on a receiver whose type names this body's type parameters, and
     /// coercions of such a value to `dyn`: its instantiations resolve them (#2775 item 1).
     dispatches: Vec<inst::Dispatch>,
@@ -1375,6 +1402,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             asked: Vec::new(),
             bound_calls: HashSet::new(),
             generic_calls: Vec::new(),
+            handlers: Vec::new(),
             dispatches: Vec::new(),
             has_invariant: false,
             jps: HashMap::new(),
@@ -2873,6 +2901,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.cap_type_matches(&ty, &got, *at);
                 }
+                self.handles(&ty, handler);
                 self.bind(name, Some(ty), Kind::Cap, s.span, false);
                 let main_thread = name == "sched"
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
@@ -3804,6 +3833,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         let local = c.path.len() == 1 && self.env.contains_key(&name);
         // A local or a module function of the same name is checked against its own signature.
         let own = local || self.g.function(&name).is_some();
+        if !own {
+            self.lock_free(c, &name);
+        }
         if !own && (yan_std::registry::dereferences_ptr(&name) || self.on_atomic_ptr(c)) {
             self.unsafe_op(c.span, unsafe_ops::Op::Deref(&name));
         }
@@ -4206,7 +4238,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
-        for a in &c.args {
+        // The receiver of an operation is the one that is not: the handler runs it.
+        for a in &c.args[usize::from(self.operation(c))..] {
             if let Arg::Value(_, Atom::Name(n, sp), _) = a
                 && self.env.get(n).is_some_and(|b| b.kind == Kind::Cap)
             {
@@ -4219,6 +4252,21 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         self.arity(c, f.params.len());
         misplaced
+    }
+
+    /// Whether `c` is an operation of a user capability: a function that its trait declares, called
+    /// on the capability (7.1, #4658).
+    fn operation(&self, c: &Call) -> bool {
+        let Some(Arg::Value(_, Atom::Name(n, _), _)) = c.args.first() else {
+            return false;
+        };
+        let of = self.env.get(n).filter(|b| b.kind == Kind::Cap);
+        let (Some(Type::Named(cap)), Some(op)) = (of.and_then(|b| b.ty.as_ref()), c.path.last())
+        else {
+            return false;
+        };
+        (self.g.traits.get(&cap.path.join(".")))
+            .is_some_and(|t| t.sigs.iter().any(|f| f.path.last() == Some(op)))
     }
 
     /// E201 where a value argument's known type cannot be its parameter's, as for a `let` of

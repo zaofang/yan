@@ -29,6 +29,7 @@ pub(super) const PTR_IDS: &[registry::Id] = &[
     id::STD_PTR_HEAP_ROOM,
     id::STD_PTR_HEAP_COPY,
     id::STD_PTR_HEAP_FREE,
+    id::STD_PTR_SECTION_WORD,
 ];
 
 impl<'m> Fn<'_, 'm> {
@@ -226,6 +227,13 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_DANGLING, []) => {
                 let a = self.ptr_op(PtrOp::Bare, Operand::Int(1), None);
                 set(self, vec![a]);
+            }
+            // One more block like a `Lazy` item's, which is the process's too.
+            (id::STD_PTR_SECTION_WORD, []) => {
+                let index = Operand::Int(self.mono.borrow().lazies.len() as i128);
+                let p = self.rt(RtFn::LazySlot, Ty::Ptr, vec![index, Operand::Int(1)]);
+                let p = self.ptr_op(PtrOp::Root, p, None);
+                set(self, vec![p]);
             }
             (id::STD_PTR_HEAP_ALLOC, [(_, size), (_, align)]) => {
                 let args = vec![self.scalar1(size)?, self.scalar1(align)?];

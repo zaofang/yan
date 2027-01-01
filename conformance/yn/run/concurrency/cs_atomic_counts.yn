@@ -1,0 +1,29 @@
+-- spec: 7.1, 17.1
+-- rows: R1625
+-- note: two tasks count in one `CsAtomic`, whose operations wrap as `Atomic`'s do; `compare_exchange` gives back what was there
+-- stdout:
+-- 2000
+-- False True True False True
+-- 250 4 100 255
+-- 7
+-- Ok(value=7) Err(error=9) 9
+-- 9 10
+
+count(n: CsAtomic[int]) uses critical_section =
+  for _ in range(1000)
+    let _ = n.fetch_add(1)
+
+main() uses io, nondet =
+  with critical_section = ProcessSection()
+    let n = embedded.cs_atomic(0)
+    par
+      count(n)
+      count(n)
+    io.print("\(n.load())")
+    let b = embedded.cs_atomic(False)
+    io.print("\(b.fetch_or(True)) \(b.load()) \(b.swap(False)) \(b.fetch_xor(True)) \(b.load())")
+    let u = embedded.cs_atomic(250 as u8)
+    io.print("\(u.fetch_add(10)) \(u.fetch_max(100)) \(u.fetch_sub(101)) \(u.fetch_min(7))")
+    io.print("\(u.load())")
+    io.print("\(u.compare_exchange(7, 9)) \(u.compare_exchange(7, 11)) \(u.load())")
+    io.print("\(u.fetch_update(x -> x + 1)) \(u.load())")

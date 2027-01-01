@@ -1,0 +1,9 @@
+-- spec: 6.2
+-- rows: R1623
+-- note: no CPU loads or stores a `str` whole, so `Atomic` has none
+-- expect: E418 at 8:11
+-- expect: E418 at 9:12
+
+main() uses io, nondet =
+  let a = Atomic[str]("a")
+  io.print(a.load(LoadOrdering.Relaxed()))

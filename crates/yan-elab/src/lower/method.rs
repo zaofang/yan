@@ -241,6 +241,14 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
     }
 
+    /// The function `m` that the std source of the type `t`, one written in Yan, declares for it.
+    fn std_method(&self, t: &Ty, m: &str) -> Option<String> {
+        let (Ty::Data(n) | Ty::Inst(n, _)) = t else {
+            return None;
+        };
+        crate::stdsrc::method(&self.cx.links.homes, n, m)
+    }
+
     /// The place `p` of type `t` as an atom: its root, or a temporary of its projection.
     fn place_atom(&mut self, p: Place, t: &Ty, at: Span) -> Atom {
         if p.projs.is_empty() {
@@ -408,6 +416,9 @@ impl Lower<'_, '_, '_> {
         let own_method = recv_ty.as_ref().is_some_and(|t| {
             !self.methods_of(t, m).is_empty() || self.g.std_bound(t, m, &self.sig.tparams).is_some()
         });
+        if let Some(f) = recv_ty.as_ref().and_then(|t| self.std_method(t, m)) {
+            return self.user_call(&f, Some(b), args, at);
+        }
         // The module that declares the receiver's type is searched before this module (17.2, R1028).
         if self.g.fns.contains_key(m) && recv_decl.is_none() && !own_method {
             return self.user_call(m, Some(b), args, at);
@@ -431,6 +442,18 @@ impl Lower<'_, '_, '_> {
         self.dict_places.clear();
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
+        if let Some(f) = self.std_method(&t, m) {
+            let a = self.place_atom(p, &t, b.span);
+            let Atom::Name(n, _) = a else {
+                unreachable!("a record is no literal");
+            };
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.user_call(&f, Some(&recv), args, at);
+        }
         let of = self.methods_of(&t, m);
         if let [(a, _), (b, _), ..] = of.as_slice() {
             let ty = self.ty_text(&t).to_string();

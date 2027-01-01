@@ -1,0 +1,8 @@
+count(n: Atomic[u32]) -> u32 uses nondet = n.fetch_add(1, Ordering.Relaxed())
+
+seen(n: Atomic[u32]) -> u32 uses nondet = n.load(LoadOrdering.Acquire())
+
+counted(n: CsAtomic[u32]) -> u32 uses critical_section = n.fetch_add(1)
+
+main() uses io =
+  io.print("on")

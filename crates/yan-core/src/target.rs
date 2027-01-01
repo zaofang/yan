@@ -9,12 +9,13 @@ use crate::ast::{Named, TArg, Type};
 
 const HOST: &str = include_str!("../target/host.toml");
 const WASM32: &str = include_str!("../target/wasm32.toml");
+const THUMBV6M: &str = include_str!("../target/thumbv6m.toml");
 
 /// The descriptions, the host's first. One that names a machine without an operating system is
 /// there a second time for it, as `<name>-freestanding`.
 static TARGETS: LazyLock<Vec<Target>> = LazyLock::new(|| {
     let mut out = Vec::new();
-    for src in [HOST, WASM32] {
+    for src in [HOST, WASM32, THUMBV6M] {
         let mut t = Target::parse(src).expect("a target description");
         let bare = t.freestanding.take().map(|bare| Target {
             name: format!("{}-freestanding", t.name),
@@ -46,6 +47,11 @@ pub struct Target {
     pub pointer_size: u32,
     pub pointer_align: u32,
     pub addr_bits: u32,
+    /// The widest value the CPU loads and stores whole, in bytes (6.2).
+    pub atomic_access: u32,
+    /// The widest value it reads, changes and writes in one step, in bytes: 0 without
+    /// compare-and-swap (R325).
+    pub atomic_update: u32,
     /// For a machine without an operating system, what programs for platform `freestanding` (17.1)
     /// find there.
     #[serde(default)]
@@ -137,6 +143,15 @@ mod tests {
         assert_eq!((t.pointer_size, t.addr_bits), (8, 64));
         assert_eq!(t.c_scalar("c_long"), Some("int"));
         assert_eq!(t.c_scalar("nope"), None);
+    }
+
+    /// Armv6-M has `ldr` and `str` of a word and no `ldrex` (R1623).
+    #[test]
+    fn thumbv6m_has_no_compare_and_swap() {
+        let t = Target::named("thumbv6m").unwrap();
+        assert_eq!((t.atomic_access, t.atomic_update), (4, 0));
+        assert_eq!(Target::host().atomic_update, 16);
+        assert!(t.c.keys().eq(Target::host().c.keys()));
     }
 
     #[test]

@@ -1,0 +1,28 @@
+# An Arm Cortex-M0, M0+ or M1, as clang lays C out for `--target=thumbv6m-none-eabi` (R326, tier 2).
+# The CPU has no load-linked and store-conditional pair, so no compare-and-swap (R325, #4745).
+name = "thumbv6m"
+endian = "little"
+pointer_size = 4
+pointer_align = 4
+addr_bits = 32
+atomic_access = 4
+atomic_update = 0
+
+[c]
+c_char = "u8"
+c_schar = "i8"
+c_uchar = "u8"
+c_short = "i16"
+c_ushort = "u16"
+c_int = "i32"
+c_uint = "u32"
+c_long = "i32"
+c_longlong = "int"
+c_ssize = "i32"
+c_ptrdiff = "i32"
+c_ulong = "u32"
+c_ulonglong = "u64"
+c_size = "u32"
+c_float = "f32"
+c_double = "float"
+c_void = "unit"

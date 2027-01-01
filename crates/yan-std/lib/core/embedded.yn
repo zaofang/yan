@@ -1,0 +1,180 @@
+--- State that tasks and interrupt handlers share on a CPU without compare-and-swap (17.1, R325,
+--- RFC 0252). A module that names one of its items gets a copy of what it names.
+
+--- What keeps every other section of the program away while one runs. An implementation answers for
+--- the whole program: from `enter` to the `leave` that takes its result, no other task and no
+--- interrupt handler is inside a section, whichever handler it entered through. The caller leaves
+--- on the task that entered, waits for no other task meanwhile and enters no second section.
+@capability
+@shared
+unsafe trait CriticalSection
+  --- Enters a section; the result is what `leave` goes back to.
+  unsafe enter(self) -> bool
+  --- Leaves the section whose `enter` gave `was`.
+  unsafe leave(self, was: bool)
+
+--- The handler of a program whose tasks are threads of one process, and which no interrupt enters.
+type ProcessSection = ProcessSection()
+
+unsafe impl CriticalSection for ProcessSection  -- safety: the process has one word, and a section runs from the exchange that sets it to the store that clears it (6.8: no races)
+  unsafe enter(self) -> bool =
+    -- safety: the word lives as long as the process (6.8: targets live)
+    unsafe
+      let word = ptr.section_word().cast[Atomic[u32]]()
+      while word.swap(1, Ordering.Acquire()) != 0
+        continue
+    False
+  unsafe leave(self, was: bool) =
+    let _ = was
+    -- safety: as in `enter` (6.8: targets live)
+    unsafe
+      ptr.section_word().cast[Atomic[u32]]().store(0, StoreOrdering.Release())
+
+--- A `bool` or an integer that tasks and interrupt handlers share. Every operation is one section,
+--- so all of them happen in one order; `Atomic` has those that read and write only where the CPU does.
+type CsAtomic[T] = { word: Atomic[T] }
+
+--- A type whose bits `CsAtomic` changes.
+trait CsBits
+  --- The value, in an integer that holds a sum of two.
+  wide(self) -> i128
+  --- The low bits of `bits`, as a value of the type of `self`.
+  cut(self, bits: i128) -> Self
+
+--- A type that `CsAtomic` counts with.
+trait CsInt: CsBits
+
+impl CsBits for int
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> int = wrap_as[int](bits)
+
+impl CsInt for int
+
+impl CsBits for i32
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> i32 = wrap_as[i32](bits)
+
+impl CsInt for i32
+
+impl CsBits for i16
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> i16 = wrap_as[i16](bits)
+
+impl CsInt for i16
+
+impl CsBits for i8
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> i8 = wrap_as[i8](bits)
+
+impl CsInt for i8
+
+impl CsBits for u64
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> u64 = wrap_as[u64](bits)
+
+impl CsInt for u64
+
+impl CsBits for u32
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> u32 = wrap_as[u32](bits)
+
+impl CsInt for u32
+
+impl CsBits for u16
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> u16 = wrap_as[u16](bits)
+
+impl CsInt for u16
+
+impl CsBits for u8
+  wide(self) -> i128 = self as i128
+  cut(self, bits: i128) -> u8 = wrap_as[u8](bits)
+
+impl CsInt for u8
+
+impl CsBits for bool
+  wide(self) -> i128 = if self then 1 else 0
+  cut(self, bits: i128) -> bool = bits != 0
+
+--- A `CsAtomic` that holds `v`.
+cs_atomic[T](take v: T) -> CsAtomic[T] = CsAtomic(word: Atomic[T](v))
+
+load[T](self: CsAtomic[T]) -> T = self.word.load(LoadOrdering.SeqCst())
+
+store[T](self: CsAtomic[T], take v: T) uses critical_section =
+  let _ = embedded.swap(self, v)
+
+--- Puts `v` in its place, and returns the value it had.
+swap[T](self: CsAtomic[T], take v: T) -> T uses critical_section =
+  -- safety: `leave` takes what `enter` gave, on this task, and nothing between waits or enters (6.8: no races)
+  unsafe
+    let was = critical_section.enter()
+    let old = self.word.load(LoadOrdering.Relaxed())
+    self.word.store(v, StoreOrdering.Relaxed())
+    critical_section.leave(was)
+    old
+
+--- Puts `new` in the place of `current`, and returns the value it had: in `Ok`, or in `Err` where that
+--- was another and stays.
+compare_exchange[T: Eq](self: CsAtomic[T], current: T, take new: T) -> Result[T, T] uses critical_section =
+  -- safety: as in `swap` (6.8: no races)
+  unsafe
+    let was = critical_section.enter()
+    let old = self.word.load(LoadOrdering.Relaxed())
+    let same = old == current
+    if same
+      self.word.store(new, StoreOrdering.Relaxed())
+    critical_section.leave(was)
+    if same then Ok(old) else Err(old)
+
+--- Puts `f` of the value in its place, and returns the value it had.
+fetch_update[T](self: CsAtomic[T], f: (T) -> T) -> T uses critical_section =
+  -- safety: as in `swap`: the type of `f` says that it neither waits nor enters (6.8: no races)
+  unsafe
+    let was = critical_section.enter()
+    let old = self.word.load(LoadOrdering.Relaxed())
+    self.word.store(f(old.copy()), StoreOrdering.Relaxed())
+    critical_section.leave(was)
+    old
+
+--- The sum wraps, as that of `Atomic`.
+fetch_add[T: CsInt](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 0, v)
+
+fetch_sub[T: CsInt](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 1, v)
+
+fetch_max[T: CsInt](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 2, v)
+
+fetch_min[T: CsInt](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 3, v)
+
+fetch_and[T: CsBits](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 4, v)
+
+fetch_or[T: CsBits](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 5, v)
+
+fetch_xor[T: CsBits](self: CsAtomic[T], v: T) -> T uses critical_section =
+  embedded.change(self, 6, v)
+
+--- `fetch_add` and the rest by number: a closure for each would need memory.
+change[T: CsBits](self: CsAtomic[T], op: int, v: T) -> T uses critical_section =
+  -- safety: as in `swap` (6.8: no races)
+  unsafe
+    let was = critical_section.enter()
+    let old = self.word.load(LoadOrdering.Relaxed())
+    self.word.store(old.cut(embedded.changed(op, old.wide(), v.wide())), StoreOrdering.Relaxed())
+    critical_section.leave(was)
+    old
+
+changed(op: int, a: i128, b: i128) -> i128 =
+  match op
+    0 -> a + b
+    1 -> a - b
+    2 -> if a > b then a else b
+    3 -> if a < b then a else b
+    4 -> a & b
+    5 -> a | b
+    _ -> a ^ b

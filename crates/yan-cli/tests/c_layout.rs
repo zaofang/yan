@@ -1,5 +1,6 @@
 //! The size, alignment and field offsets that `core.mem` gives a `@layout(c)` record are the C
-//! compiler's (5.2, RFC 0083 D8, #1524 item 4), for the host and for `--target wasm32` (#4697):
+//! compiler's (5.2, RFC 0083 D8, #1524 item 4), for the host, `--target wasm32` (#4697) and
+//! `--target thumbv6m` (#4745):
 //! each compiler gives them for the same generated records.
 #![cfg(unix)]
 
@@ -152,9 +153,18 @@ fn a_c_record_lies_as_the_c_compiler_lays_it_out() {
     assert_eq!(figures(&yan(&[], &src)), want);
 }
 
-/// clang evaluates the array itself, so no WebAssembly has to run.
+/// clang evaluates the array itself, so nothing has to run.
 #[test]
-fn a_c_record_lies_as_clang_lays_it_out_for_wasm32() {
+fn a_c_record_lies_as_clang_lays_it_out_for_each_target() {
+    for (target, clang) in [
+        ("wasm32", "--target=wasm32"),
+        ("thumbv6m", "--target=thumbv6m-none-eabi"),
+    ] {
+        lies_as_clang_lays_it_out(target, clang);
+    }
+}
+
+fn lies_as_clang_lays_it_out(target: &str, clang_target: &str) {
     let (y, c) = records();
     let dir = tempfile::tempdir().unwrap();
     let (src, csrc) = (
@@ -162,7 +172,7 @@ fn a_c_record_lies_as_clang_lays_it_out_for_wasm32() {
         write(dir.path(), "layouts.c", &c),
     );
     let mut clang = Command::new("clang");
-    clang.args(["--target=wasm32", "-ffreestanding", "-S", "-emit-llvm"]);
+    clang.args([clang_target, "-ffreestanding", "-S", "-emit-llvm"]);
     let ir = clang.args(["-o", "-"]).arg(&csrc).output().expect("clang");
     assert!(ir.status.success(), "{}", text(&ir.stderr));
     let ir = text(&ir.stdout);
@@ -176,8 +186,8 @@ fn a_c_record_lies_as_clang_lays_it_out_for_wasm32() {
         .0;
     let of = |v: &str| v.trim().strip_prefix("i32 ").unwrap().parse().unwrap();
     let want: Vec<u64> = values.split(',').map(of).collect();
-    let got = figures(&yan(&["--target", "wasm32"], &src));
-    assert_eq!(got, want);
+    let got = figures(&yan(&["--target", target], &src));
+    assert_eq!(got, want, "{target}");
     assert_ne!(got, figures(&yan(&[], &src)), "the target changes nothing");
 }
 

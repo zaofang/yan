@@ -1,0 +1,11 @@
+-- spec: 7.3
+-- rows: R1626
+-- note: no platform has a handler for a capability of the program
+-- expect: E301 at 10:1
+
+@capability
+trait Counter
+  bump(self) -> int
+
+main() uses io, counter =
+  io.print("\(counter.bump())")

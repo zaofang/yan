@@ -1,0 +1,27 @@
+-- spec: 7.1, 17.1
+-- rows: R1625
+-- note: a program's own `unsafe impl CriticalSection` serves its sections: one for `fetch_add` and one for `store`, and none for `load`
+-- stdout:
+-- 9 2
+
+type Bell = { rings: Ptr[int] }
+
+unsafe impl Send for Bell  -- safety: main keeps the word live (6.8: no races)
+unsafe impl Sync for Bell  -- safety: main keeps the word live and one task rings (6.8: no races)
+
+unsafe impl CriticalSection for Bell  -- safety: one task runs (6.8: no races)
+  unsafe enter(self) -> bool =
+    unsafe  -- safety: main keeps the word live (6.8: targets live)
+      self.rings.write(self.rings.read() + 1)
+    False
+  unsafe leave(self, was: bool) =
+    let _ = was
+
+main() uses io =
+  var rings = [0]
+  let p = rings.as_ptr()
+  with critical_section = Bell(rings: p)
+    let n = embedded.cs_atomic(5 as i32)
+    let _ = n.fetch_add(3)
+    n.store(9)
+    io.print("\(n.load()) \(rings[0])")

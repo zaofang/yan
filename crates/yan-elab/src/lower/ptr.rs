@@ -30,6 +30,13 @@ impl Lower<'_, '_, '_> {
         // The process's heap is `core.mem.Global`'s alone (R1286), so no other code has its name.
         let of = self.g.self_ty.borrow().as_ref().map(Ty::to_string);
         let global = of.is_some_and(|t| t == "Global" && self.cx.links.is_std(&t));
+        // As the word that every section claims is `std.embedded.ProcessSection`'s.
+        if f == "section_word"
+            && (self.g.self_ty.borrow().as_ref().map(Ty::to_string))
+                .is_some_and(|t| t == "ProcessSection" && self.cx.links.is_std(&t))
+        {
+            return self.heap_call(f, args, at);
+        }
         let copies = f == "heap_copy" && self.item == "mem.copy_block";
         if f.starts_with("heap_") && global || copies && self.cx.links.is_std(&self.item) {
             return self.heap_call(f, args, at);
@@ -147,10 +154,15 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Call(c), rt, None))
     }
 
-    /// `ptr.heap_alloc`, `ptr.heap_remap`, `ptr.heap_free` and `ptr.heap_copy`, which only std's
+    /// `ptr.heap_alloc`, `ptr.heap_remap`, `ptr.heap_free`, `ptr.heap_copy` and `ptr.section_word`, which only std's
     /// own code calls.
     fn heap_call(&mut self, f: &str, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
         let block = Ty::Foreign("Ptr", vec![Ty::Fixed("u8")]);
+        if f == "section_word" {
+            let word = Ty::Foreign("Ptr", vec![Ty::Fixed("u32")]);
+            let c = call("std.ptr.section_word", vec![], vec![], at);
+            return Ok((Rhs::Call(c), word, None));
+        }
         let (takes, ret) = match f {
             "heap_alloc" => (2, Ty::Option(Box::new(block.clone()))),
             "heap_remap" => (4, Ty::Option(Box::new(block.clone()))),

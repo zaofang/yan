@@ -4,9 +4,8 @@
 use std::collections::HashSet;
 
 use yan_callgraph::Graph;
-use yan_core::ast::{Arg, Atom, Call, Conv, FnDef, Param, Pat, Rhs, Stmt, StmtKind};
-use yan_core::path::walk_body;
-use yan_core::path::{Node, walk};
+use yan_core::ast::{Arg, Atom, Call, Conv, FnDef, Named, Param, Pat, Rhs, Stmt, StmtKind};
+use yan_core::path::{Node, walk, walk_body};
 use yan_core::sharing::built_in_type;
 use yan_core::target::Target;
 use yan_diag::{Diagnostic, message};
@@ -49,6 +48,32 @@ fn hosted(c: &Call) -> Option<&'static str> {
     (tier == Tier::Std).then_some(module)
 }
 
+/// E301 for each capability of `main` whose trait the program declares, or has a copy of from the std
+/// sources in Yan: no platform has a handler for one (7.3).
+pub(super) fn unbound(g: &Globals, (file, src): (&str, &str), module: &str) -> Vec<Diagnostic> {
+    let Some((_, main, _)) = g.body("main") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for p in &main.params {
+        if let Param::Cap { name, ty, .. } = p
+            && own(g, ty)
+        {
+            let msg = message("E301.main_binds_none", &[("cap", name)]);
+            let item = format!("{module}.main");
+            out.push(error(file, src, &item, "E301", main.name_span, msg));
+        }
+    }
+    out
+}
+
+/// Whether the module holds the trait of the capability `t`, one that the std sources in Yan Agent
+/// do not declare.
+fn own(g: &Globals, t: &Named) -> bool {
+    let name = t.path.join(".");
+    g.traits.contains_key(&name) && !g.is_std_trait(&name)
+}
+
 /// E301 for each capability of `main` that the platform would have to bind and for the first
 /// expression of a function that needs memory before `alloc` is bound, and E320 at the first
 /// call of each `std`-tier module in a function `main` reaches. A target without an operating system
@@ -69,7 +94,7 @@ pub(super) fn check(
         let Param::Cap { name, ty, .. } = p else {
             continue;
         };
-        if built_in_type(&ty.path.join(".")) && !MARKERS.contains(&name.as_str()) {
+        if built_in_type(&ty.path.join(".")) && !own(g, ty) && !MARKERS.contains(&name.as_str()) {
             out.push(error(
                 file,
                 src,

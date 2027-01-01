@@ -100,13 +100,13 @@ impl Fn<'_, '_> {
             .iter()
             .filter(|p| matches!(p, y::Param::Cap { .. }));
         for (i, p) in caps.enumerate() {
-            if matches!(handler_cap(p), Some((_, "Fs"))) {
+            if matches!(handler_cap(self.types, p), Some((_, "Fs"))) {
                 let given = given.get(i).map(|n| n.as_str());
                 out.extend(self.fs_handler_arg(given, def.path == ["main"])?);
                 continue;
             }
             let Some(n) = given.get(i) else { continue };
-            match handler_cap(p) {
+            match handler_cap(self.types, p) {
                 // These capabilities keep their existing ambient handlers.
                 Some((
                     _,

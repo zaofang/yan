@@ -1,0 +1,22 @@
+-- spec: 7.1
+-- rows: R1624
+-- note: `@shared` lets two branches of a `par` use one handler at once, where an exclusive capability is E402
+-- stdout:
+-- 30 70
+
+@capability
+@shared
+trait Scale
+  scaled(self, x: int) -> int
+
+type Times = { by: int }
+
+impl Scale for Times
+  scaled(self, x: int) -> int = self.by * x
+
+main() uses io =
+  with scale = Times(by: 10)
+    par
+      let a = scale.scaled(3)
+      let b = scale.scaled(7)
+    io.print("\(a) \(b)")

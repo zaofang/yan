@@ -974,9 +974,17 @@ impl V {
                 self.st = None;
             }
             StmtKind::Unreachable => self.st = None,
-            StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => {
+            StmtKind::With { handler, body, .. } => {
+                self.consume(&s.kind, next, at, false);
+                let held = self.copy.with_local(handler, |n| self.tys.get(n));
+                let held: Vec<Name> = held.into_iter().map(|(n, _)| n).collect();
+                self.block(body, &held);
+                // The name outside the body is the one the `with` took.
+                if let Some(st) = &mut self.st {
+                    st.extend(held.into_iter().map(|n| (n, S::Gone)));
+                }
+            }
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => {
                 self.consume(&s.kind, next, at, false);
                 self.block(body, &[]);
             }

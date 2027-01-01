@@ -31,7 +31,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         handler: &y::Atom,
         body: &'m y::Block,
     ) -> R<bool> {
-        let (v, s) = self.atom_any(handler)?;
+        let (v, s) = match self.fieldless(handler) {
+            Some(t) => {
+                let s = self.shape(&t)?;
+                (self.atom(handler, &s)?, s)
+            }
+            None => self.atom_any(handler)?,
+        };
         let (Shape::Rec(ty, _) | Shape::Sum(ty, _)) = &s else {
             return Ok(false);
         };
@@ -40,7 +46,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 "`with {name}` bound to `{ty}`, which implements no trait"
             ));
         };
-        // `with` moves the handler into the block (E401 on a later use).
+        // The block holds the words of the handler, which the body owns and drops (`yan_opt`).
         let block = self.boxed(
             std::iter::once(Operand::Int(index as i128))
                 .chain(v)
@@ -63,14 +69,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             .or_else(|| (name == "fs").then_some("Fs"));
         self.copy_to(&var.locals.clone(), vec![Operand::Local(word)]);
         let outer = self.names.insert(name.to_owned(), var);
-        self.block(body)?;
+        self.scopes.push(Scope::Handler(block.clone()));
+        let done = self.block(body);
+        self.scopes.pop();
+        done?;
         match outer {
             Some(v) => self.names.insert(name.to_owned(), v),
             None => self.names.remove(name),
         };
-        // A body that returns early leaks the block, as `with proc` leaks its dict.
-        let slots = self.read(&At::Words(block.clone(), 1), &s);
-        self.glue(&s, &slots);
         self.free(RtFn::EnvFree, block);
         Ok(true)
     }
@@ -78,21 +84,20 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Lowers the capability operation `c` so a Yan handler runs its own method; false
     /// when no type in the program implements the operation, and `c` lowers as before.
     pub(super) fn yan_handler_call(&mut self, c: &y::Call, dst: Option<Var>) -> R<bool> {
-        let cap = match registry::id(&c.path.join(".")) {
-            Some(id) => registry::entry(id).capability,
-            None => None,
-        };
-        let (Some(cap), Some(op), Some(h)) = (
-            cap,
-            c.path.last(),
-            c.args.iter().find_map(|a| match a {
+        let own = self.user_operation(c);
+        let std = || {
+            let id = registry::id(&c.path.join("."))?;
+            let h = c.args.iter().find_map(|a| match a {
                 y::Arg::Cap(n, _) => Some(n),
                 y::Arg::Value(..) | y::Arg::Place(..) => None,
-            }),
-        ) else {
+            })?;
+            Some((vec![registry::entry(id).capability?.to_owned()], h))
+        };
+        let user = own.is_some();
+        let (Some((cap, h)), Some(op)) = (own.or_else(std), c.path.last()) else {
             return Ok(false);
         };
-        let suffix = yan_core::trait_call::method_suffix(Some(&[cap.into()]), op);
+        let suffix = yan_core::trait_call::method_suffix(Some(&cap), op);
         let types = self.handler_types();
         let impls: Vec<(usize, usize)> = {
             let mono = self.mono.borrow();
@@ -106,30 +111,34 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(false);
         }
         let word = Self::ops(self.name(h)?)[0].clone();
-        let tag = self.local(I64);
-        self.emit(Inst::Scalar {
-            dst: Some(tag),
-            op: ScalarOp::And,
-            ty: I64,
-            args: vec![word.clone(), Operand::Int(TAG)],
-        });
-        let tagged = self.scalar_op(
-            ScalarOp::Ne,
-            I64,
-            vec![Operand::Local(tag), Operand::Int(0)],
-        );
-        let (yan, host, join) = (self.block_new(), self.block_new(), self.block_new());
-        self.finish(Term::Branch {
-            cond: tagged,
-            then: yan,
-            els: host,
-        });
+        let join = self.block_new();
+        // No host has a handler of a user capability.
+        if !user {
+            let tag = self.local(I64);
+            self.emit(Inst::Scalar {
+                dst: Some(tag),
+                op: ScalarOp::And,
+                ty: I64,
+                args: vec![word.clone(), Operand::Int(TAG)],
+            });
+            let tagged = self.scalar_op(
+                ScalarOp::Ne,
+                I64,
+                vec![Operand::Local(tag), Operand::Int(0)],
+            );
+            let (yan, host) = (self.block_new(), self.block_new());
+            self.finish(Term::Branch {
+                cond: tagged,
+                then: yan,
+                els: host,
+            });
 
-        self.cur = host;
-        self.call_host(c, dst.clone())?;
-        self.finish(Term::Jump(join));
+            self.cur = host;
+            self.call_host(c, dst.clone())?;
+            self.finish(Term::Jump(join));
 
-        self.cur = yan;
+            self.cur = yan;
+        }
         let addr = self.local(I64);
         self.emit(Inst::Scalar {
             dst: Some(addr),
@@ -157,11 +166,44 @@ impl<'a, 'm> Fn<'a, 'm> {
         });
         for (&(_, def), &b) in impls.iter().zip(&arms) {
             self.cur = b;
-            self.yan_method_call(def, Operand::Local(addr), c, dst.clone())?;
+            // Yan Core passes a user capability's handler as the first value (7.1).
+            let args = Self::value_args(c)?.split_off(usize::from(user));
+            self.yan_method_call(def, Operand::Local(addr), (c, args), dst.clone())?;
             self.finish(Term::Jump(join));
         }
         self.cur = join;
         Ok(true)
+    }
+
+    /// The type of `handler` where it is a variant without fields, written by its name:
+    /// `with metrics = Quiet()`.
+    fn fieldless(&self, handler: &y::Atom) -> Option<y::Type> {
+        let y::Atom::Name(n, _) = handler else {
+            return None;
+        };
+        if self.names.contains_key(n) {
+            return None;
+        }
+        let of = (self.types.sums.values())
+            .find(|s| s.tparams.is_empty() && s.variants.iter().any(|v| v.name == *n))?;
+        Some(y::Type::Named(y::Named {
+            path: of.path.clone(),
+            args: Vec::new(),
+        }))
+    }
+
+    /// The trait and the handler of `c`, if it is an operation of a capability whose trait the module
+    /// declares: a call of one of the trait's functions on the capability.
+    fn user_operation<'c>(&self, c: &'c y::Call) -> Option<(Vec<String>, &'c String)> {
+        let Some(y::Arg::Value(_, y::Atom::Name(h, _), _)) = c.args.first() else {
+            return None;
+        };
+        self.user_cap(h).then(|| (self.caps[h].path.clone(), h))
+    }
+
+    /// Whether `name` is a capability in scope whose trait the module declares.
+    pub(super) fn user_cap(&self, name: &str) -> bool {
+        (self.caps.get(name)).is_some_and(|t| self.types.traits.contains(&t.path.join(".")))
     }
 
     /// Calls the method `def` on the handler in the block at `addr`, as any call passes a value
@@ -170,12 +212,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         &mut self,
         def: usize,
         addr: Operand,
-        c: &y::Call,
+        (c, args): (&y::Call, Vec<(y::Conv, &y::Atom)>),
         dst: Option<Var>,
     ) -> R<()> {
         let func = self.mono.borrow_mut().instance(self.types, def)?;
         let sig = self.sig(func);
-        let args = Self::value_args(c)?;
         let Some(((_, me), rest)) = sig.params.split_first() else {
             return unsupported("a capability handler method without `self`");
         };

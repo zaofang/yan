@@ -1,7 +1,7 @@
 //! The sharing class of a capability (7.1, R342), as Yan Core shows it: a capability is the
 //! trait type of a `cap` parameter or `with` binding, and it is exclusive exactly when the module
-//! holds the declaration only a user capability has, its trait. A user capability is exclusive,
-//! since `@splittable` and `@shared` are not supported yet (E017). A built-in capability (7.1) is
+//! holds the declaration only a user capability has, its trait, without the mark `@shared`
+//! (`@splittable` is not supported yet, E017). A built-in capability (7.1) is
 //! split, shared or ambient, and a foreign library's (12.2) is shared: neither has a trait in the
 //! module. The trait of a user capability that another module or package declares is copied in
 //! by the package linker, under its qualified name (`counting.Counter`), wherever a function that
@@ -59,24 +59,46 @@ pub fn exclusive_name(path: &[String]) -> Option<String> {
     }
 }
 
+/// The name of a trait, without the module it is copied from.
+fn last(path: &str) -> &str {
+    path.rsplit_once('.').map_or(path, |(_, name)| name)
+}
+
+/// The Yan Core attribute of a capability trait whose capability is shared (7.1, R342).
+pub const SHARED: &str = "shared";
+
 /// The exclusive capabilities of a module, by the traits it holds.
 pub struct Sharing {
     /// The names of the capability types the module's traits make exclusive ([`exclusive_name`]);
     /// std's traits, marked `@std`, make none.
     exclusive: HashSet<String>,
+    /// Those of the traits marked [`SHARED`].
+    shared: HashSet<String>,
 }
 
 impl Sharing {
     pub fn of(items: &[Item]) -> Sharing {
-        let exclusive = (items.iter())
-            .filter_map(|it| match &it.kind {
-                ItemKind::Trait(t) if !it.attrs.iter().any(|a| a.name == STD_MARK) => {
-                    exclusive_name(&t.path)
+        let (mut exclusive, mut shared) = (HashSet::new(), HashSet::new());
+        for it in items {
+            let marked = |mark| it.attrs.iter().any(|a| a.name == mark);
+            match &it.kind {
+                ItemKind::Trait(t) if marked(SHARED) => {
+                    let path = t.path.join(".");
+                    shared.insert(last(&path).to_owned());
                 }
-                _ => None,
-            })
-            .collect();
-        Sharing { exclusive }
+                ItemKind::Trait(t) if !marked(STD_MARK) => {
+                    exclusive.extend(exclusive_name(&t.path))
+                }
+                _ => {}
+            }
+        }
+        Sharing { exclusive, shared }
+    }
+
+    /// Whether `t` is the capability of a trait of the module marked [`SHARED`]: tasks that may run
+    /// at once share its handler, which is Sync (R342).
+    pub fn shared(&self, t: &Type) -> bool {
+        matches!(t, Type::Named(n) if self.shared.contains(last(&n.path.join("."))))
     }
 
     /// Whether the capability of type `t` is exclusive (7.1, R342): its operations, and a call
@@ -85,9 +107,7 @@ impl Sharing {
         let Type::Named(n) = t else {
             return false;
         };
-        let name = n.path.join(".");
-        let own = name.rsplit_once('.').map_or(name.as_str(), |(_, own)| own);
-        self.exclusive.contains(own)
+        self.exclusive.contains(last(&n.path.join(".")))
     }
 }
 
@@ -126,6 +146,17 @@ mod tests {
         ] {
             assert!(!s.exclusive(&named(t)), "{t}");
         }
+    }
+
+    #[test]
+    fn the_mark_makes_a_held_trait_s_capability_shared() {
+        let kv = "trait Kv {\n    fn get(let self: Self) -> i64\n}\n";
+        let s = sharing(&format!("module t\n@shared\n{kv}"));
+        assert!(s.shared(&named("Kv")) && !s.exclusive(&named("Kv")));
+        assert!(!s.shared(&named("Io")));
+        // A copy of another module's trait is named with that module.
+        let copy = kv.replace("Kv", "store.Kv");
+        assert!(sharing(&format!("module t\n@shared\n{copy}")).shared(&named("Kv")));
     }
 
     #[test]

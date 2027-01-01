@@ -95,6 +95,10 @@ pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
         Bind::Plain(|_| crate::unsupported("`heap_free` outside the raw-memory machine")),
     ),
     (
+        STD_PTR_SECTION_WORD,
+        Bind::Plain(|_| crate::unsupported("`section_word` outside the raw-memory machine")),
+    ),
+    (
         STD_PTR_ADDR,
         Bind::Plain(|a| match &*a {
             [Ptr(p)] => Ok(Int(p.addr.into())),
