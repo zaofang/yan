@@ -9,7 +9,9 @@ class Box:
     n: int
 
 trait Bump:
-    def bump(self: Self, k: int) -> int: ...
+    def bump(self: Self, k: int) -> int:
+        pre k >= 0
+        ...
 
 impl Bump for Box:
     @prove

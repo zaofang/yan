@@ -9,14 +9,12 @@ trait Bump:
 impl Bump for Box:
     @prove
     def bump(self: Self, k: int) -> int:
-        pre k >= 0
         post out > k
         return k + 1
     @inline
     @prove
     def twice(self: Self, k: int) -> int:
-        pre k >= 0
-        post out >= k
+        post out == k + k
         return k + k
 
 @prove
