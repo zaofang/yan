@@ -22,9 +22,13 @@ pub(crate) fn method(
     cx: &mut Cx,
 ) -> R<y::FnDef> {
     let bare = lower::signature::signature(n, s, false, at);
-    let Some((_, f)) = (t.sigs.iter()).find(|(_, f)| f.name == n && kept(f)) else {
+    let Some((_, f)) = (t.sigs.iter()).find(|(_, f)| f.name == n) else {
         return Ok(bare);
     };
+    let default = kept(f);
+    if !default && !contracted(f) {
+        return Ok(bare);
+    }
     let params = &g.trait_params[&t.name];
     let this = (
         "Self".to_owned(),
@@ -39,13 +43,34 @@ pub(crate) fn method(
         .chain(s.tparams.iter().cloned())
         .collect();
     let at = cx.diags.len();
-    let def = lower::function(g, f, &sig, false, cx)?;
+    let prove = cx.prove;
+    if !default {
+        // It has no body to prove a `post` of.
+        cx.prove = None;
+    }
+    cx.stated = !default;
+    let def = lower::function(g, f, &sig, false, cx);
+    cx.stated = false;
+    cx.prove = prove;
+    let mut def = def?;
     once(cx, at);
+    if !default {
+        def.body = None;
+        (def.contracts).retain(|c| matches!(c, y::Contract::Requires(_) | y::Contract::Ensures(_)));
+    }
     Ok(y::FnDef {
         contracts: def.contracts,
         body: def.body,
         ..bare
     })
+}
+
+/// Whether the trait states a `pre` or a `post` of `f`, which every impl keeps (8.5 rule 5).
+fn contracted(f: &j::FuncDef) -> bool {
+    let clause = |c: &j::Contract| matches!(c, j::Contract::Pre(_) | j::Contract::Post(_));
+    f.body
+        .as_ref()
+        .is_some_and(|b| b.contracts.iter().any(clause))
 }
 
 /// Whether the trait keeps `f`'s body as its default in Yan Core: it has one, and it is not a

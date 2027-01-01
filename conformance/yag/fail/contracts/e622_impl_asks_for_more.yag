@@ -1,0 +1,40 @@
+# spec: 8.5
+# rows: R1633
+# expect: E622 at 26:13
+# expect: E622 at 29:13
+# expect: E622 at 35:13
+# note: an impl's `pre` that its trait's does not imply is an error, whether the trait states a weaker one or none; one the solver of 8.6 proves from the trait's, or the same clause, is not (#4827)
+
+trait Read:
+    def at(self: Self, i: int) -> int:
+        pre i >= 0
+        pre odd(i)
+        ...
+    def all(self: Self, n: int) -> int: ...
+
+def odd(n: int) -> bool:
+    return n % 2 == 1
+
+class A:
+    n: int
+
+class B:
+    n: int
+
+impl Read for A:
+    def at(self: Self, i: int) -> int:
+        pre i >= 2
+        return i
+    def all(self: Self, n: int) -> int:
+        pre n > 0
+        return n
+
+impl Read for B:
+    def at(self: Self, i: int) -> int:
+        pre i > -3
+        pre odd(i + 2)
+        pre odd(i)
+        return i
+    def all(self: Self, n: int) -> int:
+        pre True
+        return n

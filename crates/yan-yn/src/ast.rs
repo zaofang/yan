@@ -237,6 +237,8 @@ pub struct TraitMethod {
     pub attrs: Vec<Attr>,
     pub unsafe_: Option<Span>,
     pub sig: Sig,
+    /// The `pre` and `post` of a method without a default body (8.5 rule 5); a body holds its own.
+    pub contracts: Vec<Contract>,
     pub default: Option<Body>,
 }
 

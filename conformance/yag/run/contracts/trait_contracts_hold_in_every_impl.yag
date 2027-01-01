@@ -1,0 +1,58 @@
+# spec: 8.5, 10.2
+# rows: R1633
+# note: an impl keeps the `pre` and `post` its trait states, for a trait with a parameter, an impl of a generic type and a default body it replaces; a clause may call a method of the trait, a weaker `pre` stands in place of the trait's, and calls that meet the clauses run as before (#4827)
+# stdout:
+# 6
+# 3
+# 12
+# 0
+# 2 ab
+
+trait Store[K]:
+    def size(self: Self) -> int: ...
+    def at(self: Self, i: int, key: K) -> int:
+        pre 0 <= i and i < self.size()
+        post out >= 0
+        ...
+    def twice(self: Self, n: int) -> int:
+        pre n > 0
+        post out == 2 * old(n)
+        return n + n
+
+trait Pick:
+    def pick(self: Self, n: int) -> int:
+        pre n > 0
+        ...
+
+class Row:
+    xs: list[int]
+
+class Pair[T]:
+    a: T
+    b: T
+
+impl Store[str] for Row:
+    def size(self: Self) -> int:
+        return len(self.xs)
+    def at(self: Self, i: int, key: str) -> int:
+        return self.xs[i] + key.char_count()
+    def twice(self: Self, n: int) -> int:
+        pre n >= 0
+        post out % 2 == 0
+        return n * 2
+
+impl[T] Pick for Pair[T]:
+    def pick(self: Self, n: int) -> int:
+        return n * 2
+
+def through[S: Store[str]](s: S, i: int) -> int:
+    return s.at(i, "ab")
+
+pub def main() uses io:
+    r = Row(xs=[4, 1])
+    io.print(f"{through(r, 0)}")
+    io.print(f"{r.at(1, 'ab')}")
+    io.print(f"{r.twice(6)}")
+    io.print(f"{r.twice(0)}")
+    p = Pair(a="a", b="b")
+    io.print(f"{p.pick(1)} {p.a}{p.b}")

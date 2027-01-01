@@ -1260,6 +1260,8 @@ impl Lower<'_, '_, '_> {
         let kept = self.cx.spelling();
         let mut sig = crate::sig(self.g, &h, self.cx)?;
         sig.cond_ret = ret == "bool";
+        // Those of the enclosing one with their bounds: `Self` too in a trait's method.
+        sig.tparams.clone_from(&self.sig.tparams);
         // The helper takes the enclosing function's type parameters, and the call passes them on.
         let targs = sig
             .tparams

@@ -1016,16 +1016,24 @@ impl<'a> Parser<'a> {
                 let attrs = self.attrs()?;
                 let unsafe_ = self.unsafe_method();
                 let sig = self.sig()?;
+                let mut contracts = Vec::new();
                 let default = if self.eat_p("=") {
                     Some(self.body(Clauses::No)?)
                 } else {
-                    self.newline()?;
+                    if self.at_block() {
+                        self.open_block()?;
+                        contracts = self.contracts(&["pre", "post"])?;
+                        self.close_block()?;
+                    } else {
+                        self.newline()?;
+                    }
                     None
                 };
                 def.methods.push(TraitMethod {
                     attrs,
                     unsafe_,
                     sig,
+                    contracts,
                     default,
                 });
             }

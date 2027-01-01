@@ -1,0 +1,41 @@
+-- spec: 8.5, 8.4
+-- rows: R1633
+-- note: a method that states a `requires` of its own owes its trait's `ensures` where the trait's `requires` held on entry, which takes a snapshot of each parameter it reads that is not `let`; a `@linear` one has none (#4827)
+-- expect: E428 at 35:8
+
+module conf.e428_trait_pre
+
+@linear
+record Handle { fd: i64 }
+
+fn is_open(let h: Handle) -> bool {
+    let fd: i64 = h.fd
+    let b: bool = ge_i64(let fd, let 0)
+    ret b
+}
+
+trait Closer {
+    fn close(let self: Self, sink h: Handle) -> i64
+        requires is_open(let h)
+        ensures eq_i64(let out, let 0)
+}
+
+record Plain { k: i64 }
+
+record Twice { k: i64 }
+
+impl Closer for Plain {
+    fn close(let self: Plain, sink h: Handle) -> i64 {
+        let Handle { fd: n }: Handle = h
+        ret 0
+    }
+}
+
+impl Closer for Twice {
+    fn close(let self: Twice, sink h: Handle) -> i64
+        requires true
+    {
+        let Handle { fd: n }: Handle = h
+        ret 0
+    }
+}

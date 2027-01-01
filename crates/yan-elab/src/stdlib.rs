@@ -1297,6 +1297,8 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         release: false,
         prove: None,
         pres: Default::default(),
+        inherited: Default::default(),
+        stated: false,
         yn: false,
         // `core.ptr` names `Ptr`, a `core.ffi` type.
         ffi: module.ends_with("ptr"),

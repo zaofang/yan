@@ -1267,6 +1267,9 @@ impl Lower<'_, '_, '_> {
     /// A hole in statement position (21.2): H701 with the expected type, or E702 under
     /// release. It runs as `unreachable`, so a call to an unwritten body panics.
     fn hole(&mut self, at: Span) {
+        if self.cx.stated {
+            return self.emit(StmtKind::Unreachable, at);
+        }
         let item = self.item.clone();
         let msg = yan_diag::message("lower.hole_type", &[("ret", &self.sig.ret.to_string())]);
         if self.cx.release {

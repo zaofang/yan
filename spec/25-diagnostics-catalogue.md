@@ -264,6 +264,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E619 | the arguments of an `ex` line break the function's `pre` (R621) new | 21.1 |
 | E620 | the kind of an `ex ... panics` line is not a panic kind of 8.3 (R1338) new | 8.4 |
 | E621 | a contract clause passes a capability other than `alloc`, or a place `inout`, or what it reaches may change something shared (R1600 to R1604) new | 8.4 |
+| E622 | an impl's method states a `pre` that the trait's do not imply, so a caller that knows only the trait cannot meet it (R1633) new | 8.5 |
 | V402 | proof certificate rejected by the toolchain's checker (R608) new | 8.7 |
 
 ### 25.9 Holes and concurrency

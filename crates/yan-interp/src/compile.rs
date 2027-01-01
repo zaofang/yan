@@ -671,7 +671,7 @@ pub(crate) fn compile_for(
     // A failing check names its item by the hash `written` gives it (R796, #3673).
     let ids = yan_core::hash::Identities::of(written).map_err(|e| e.to_string())?;
     // What a caller did not make of the checks of R340 is made here, so no run is without them.
-    let refined = yan_opt::check_refined(m).map_err(|e| match e {
+    let refined = yan_opt::with_checks(m).map_err(|e| match e {
         yan_opt::Error::Unsupported(what) => what,
         yan_opt::Error::Diag(d) => d.message.clone(),
     })?;

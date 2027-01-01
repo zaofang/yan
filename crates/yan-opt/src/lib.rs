@@ -9,6 +9,7 @@ mod failinst;
 mod generated;
 mod handlers;
 mod impls;
+mod inherit;
 mod joins;
 mod mono;
 mod owned;
@@ -53,10 +54,12 @@ pub fn has_instance_impls(m: &Module) -> bool {
     })
 }
 
-/// `m` with the checks of R340 where a value enters a refined type, or `None` when it has no such
-/// type. [`optimize`] makes them itself.
-pub fn check_refined(m: &Module) -> Result<Option<Module>, Error> {
-    refined::checked(m)
+/// `m` with the checks its types and traits ask for, or `None` when they ask for none: those of
+/// R340 where a value enters a refined type, and a trait's contracts in each impl of it (8.5).
+/// [`optimize`] makes them itself.
+pub fn with_checks(m: &Module) -> Result<Option<Module>, Error> {
+    let inherited = inherit::clauses(m);
+    Ok(refined::checked(inherited.as_ref().unwrap_or(m))?.or(inherited))
 }
 
 /// Whether a type of `m` has its own `Drop`, whose body its drops run (5.4).
@@ -71,7 +74,7 @@ pub fn has_drop_bodies(m: &Module) -> bool {
 /// comparison at a type parameter, whose message shows each side as its instance type says
 /// (R1492), and a dict indexed at a type parameter, whose missing key is shown the same way.
 pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
-    let refined = check_refined(module)?;
+    let refined = with_checks(module)?;
     let module = refined.as_ref().unwrap_or(module);
     if has_instance_impls(module)
         || has_typed_generic_sums(module)
@@ -88,8 +91,8 @@ pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
-    let refined = refined::checked(m)?;
-    let m = refined.as_ref().unwrap_or(m);
+    let checked = with_checks(m)?;
+    let m = checked.as_ref().unwrap_or(m);
     // The backends pass a place argument by value-result through a variable (RFC 0191).
     let (m, unlent) = yan_core::lent::unlend(m);
     if let Some(u) = unlent.first() {

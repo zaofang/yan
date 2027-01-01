@@ -14,6 +14,8 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         release: false,
         prove: None,
         pres: Default::default(),
+        inherited: Default::default(),
+        stated: false,
         yn: false,
         ffi: false,
         library: false,

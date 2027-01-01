@@ -537,6 +537,10 @@ pub(crate) struct Cx<'s> {
     /// `@@prove` module, W420 under `--level prove` (8.5).
     pub(crate) prove: Option<&'static str>,
     pub(crate) pres: bounds::Pres,
+    /// The clauses each method of an impl takes from its trait (8.5 rule 5), by its name's place.
+    pub(crate) inherited: HashMap<Span, bounds::Inherited>,
+    /// The function being lowered is a trait's signature with its clauses, whose hole is no body.
+    pub(crate) stated: bool,
     pub yn: bool,
     pub ffi: bool,
     pub library: bool,
@@ -1322,6 +1326,8 @@ fn elaborate_linked_in(
             opts.prove.then_some("W420")
         },
         pres: bounds::pres(m),
+        inherited: HashMap::new(),
+        stated: false,
         yn: opts.yn,
         ffi: opts.ffi,
         library: opts.library,
@@ -3092,6 +3098,8 @@ mod global_selftest;
 mod std_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
+#[cfg(test)]
+mod trait_contracts_selftest;
 
 #[cfg(test)]
 mod lints_selftest;
