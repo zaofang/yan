@@ -58661,6 +58661,35 @@
    }
   },
   {
+   "path": "cli/test-native",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1653"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1653"
+    ],
+    "note": "`yan --backend cranelift test` runs each test as native code in a process of its own: a `bounds` panic fails its test and the next test still runs, what a test prints never passes for its verdict, a returned failure fails, an hour of `time.sleep` passes on the test clock, a property test shrinks to its least failing argument, `ex` lines hold or panic as written, a test that uses `net` is an E017 that leaves the others running, and each repro names the backend",
+    "commands": [
+     [
+      "--backend",
+      "cranelift",
+      "test"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-pre-post-panics-contract",
    "kind": "cli",
    "milestone": "M2a",

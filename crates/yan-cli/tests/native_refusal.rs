@@ -76,3 +76,37 @@ fn a_refusal_in_an_imported_module_names_its_own_line() {
     assert!(said.starts_with(&want), "{said}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// What a native test run does not take, and the machine backend, are refused rather than left to
+/// the interpreter unsaid (R1653, #4193).
+#[test]
+fn a_native_test_run_refuses_what_runs_on_the_interpreter() {
+    let dir = common::TempDir::new("yan-native-refusal-test");
+    std::fs::write(dir.join("m.yag"), "def test_one():\n    assert 1 == 1\n").unwrap();
+    for (backend, flags, want) in [
+        ("machine", &[][..], "`yan test` on the machine backend"),
+        ("machine", &["--sim"], "`yan test` on the machine backend"),
+        ("cranelift", &["--sim", "3"], "`yan test --sim` on a native"),
+        (
+            "cranelift",
+            &["--coverage"],
+            "`yan test --coverage` on a native",
+        ),
+        (
+            "cranelift",
+            &["--update"],
+            "`yan test --update` on a native",
+        ),
+    ] {
+        let out = Command::new(common::yan())
+            .args(["--backend", backend, "test"])
+            .args(flags)
+            .current_dir(&*dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains(want), "{backend} {flags:?}: {err}");
+        assert_eq!(out.status.code(), Some(2), "{backend} {flags:?}");
+        assert!(out.stdout.is_empty(), "{backend} {flags:?}");
+    }
+}

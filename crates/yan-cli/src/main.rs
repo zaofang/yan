@@ -28,6 +28,7 @@ mod lock;
 mod mcp;
 mod metadata;
 mod mv;
+mod nativetest;
 mod new;
 mod own_main;
 mod patch;
@@ -1089,6 +1090,30 @@ fn run(cli: Cli) -> ExitCode {
                      the interpreter, or with `--ub` on the checked interpreter, until native \
                      fuzzing lands (R303, #4093)",
                 );
+            }
+            if cli.backend == Backend::Machine {
+                return tool_failure(
+                    "not supported yet: `yan test` on the machine backend: tests run on the \
+                     checked interpreter with `--ub`",
+                );
+            }
+            if cli.backend == Backend::Cranelift {
+                let flag = [
+                    (sim.is_some(), "--sim"),
+                    (coverage, "--coverage"),
+                    (update, "--update"),
+                ];
+                if let Some((_, flag)) = flag.iter().find(|(given, _)| *given) {
+                    return tool_failure(&format!(
+                        "not supported yet: `yan test {flag}` on a native backend: it runs on \
+                         the interpreter"
+                    ));
+                }
+                if let Err(code) = lock_gate((locked, offline), Some(format)) {
+                    return code;
+                }
+                let report = test::run_native(Path::new("."), only.as_deref(), gate, cases);
+                return test_report(format, report, gate);
             }
             if let Some(name) = fuzz {
                 let opts = fuzz::Opts {

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2197, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620), R1346 (the Yan Core spelling of D1); D2, D4 and D6 are open (#4897, #4844)
+- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620), R1346 (the Yan Core spelling of D1), R1653 (D6); D2 and D4 are open (#4897)
 
 ## Summary
 
@@ -149,7 +149,7 @@ multithreaded process until it calls `exec`, and Yan's runtime runs worker threa
 and native report the same verdict and the same message for the same program.
 
 - Decision: accepted as recommended, 2026-11-30 (same instruction).
-- Row: pending (gap #2681 item 3). The same message on every backend (item 4) needs no row: each
+- Row: R1653; D4's captured values wait for D4. The same message on every backend (item 4) needs no row: each
   message has one text, `yan_rt::panic_text`, and `tools/difftest` compares messages as well as kinds.
 
 ## Spec changes

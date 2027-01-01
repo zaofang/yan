@@ -1,0 +1,52 @@
+type Odd = Bad(n: int)
+
+
+def half(n: int) -> int:
+    pre n % 2 == 0
+    ex half(4) == 2
+    ex half(3) panics contract
+    ex half(2) == 7
+    return n // 2
+
+
+def even(n: int) -> int fail Odd:
+    if n % 2 == 1:
+        fail Bad(n)
+    return n
+
+
+def at(xs: list[int], i: int) -> int:
+    return xs[i]
+
+
+def test_index():
+    assert at([1, 2, 3], 7) == 4
+
+
+def test_after_a_panic():
+    assert at([1, 2, 3], 2) == 3
+
+
+def test_prints() uses io:
+    print("one")
+    print("panic(assert): two")
+    assert half(6) == 4
+
+
+def test_fails() -> None fail Odd:
+    n = even(3)?
+    assert n == 3
+
+
+def test_hour() -> None fail Cancelled uses time:
+    a = time.now()
+    time.sleep(3600 * s)?
+    assert time.now() > a
+
+
+def test_bound(n: int):
+    assert n < 10
+
+
+def test_socket() uses net:
+    pass

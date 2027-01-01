@@ -353,6 +353,7 @@ pub(crate) fn run(
             snapshots: Vec::new(),
             trace: None,
             repro,
+            backend: None,
         });
     }
     Ok((records, fuzzed, diags))

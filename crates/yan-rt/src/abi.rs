@@ -1795,22 +1795,23 @@ pub extern "C-unwind" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
 }
 
 /// `prop_choice(kind, bound)`: the choice primitive of the derived property-test generators
-/// (#4092). Native code runs no property test case yet, so a call is refused (#4093).
+/// (#4092), and how the entry of a test program asks for its test ([`crate::testhost::TEST`]).
+#[cfg(feature = "hosted")]
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_prop_choice(_kind: u64, _bound: u64) -> u64 {
-    crate::actor::unsupported("`prop_choice` outside the checked machine")
+pub extern "C" fn yan_rt_prop_choice(kind: u64, bound: u64) -> u64 {
+    crate::testhost::choice(kind, bound)
 }
 
-/// `target(score)` of a property test case lowered for the checked machine (#4092); refused in
-/// native code, which runs no property test case yet (#4093).
+/// `target(score)` of a property test case (#4092).
+#[cfg(feature = "hosted")]
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_prop_target(_score: f64) {
-    crate::actor::unsupported("a property test case's `target` outside the checked machine")
+pub extern "C" fn yan_rt_prop_target(score: f64) {
+    crate::testhost::target(score);
 }
 
-/// `assume(holds)` of a property test case lowered for the checked machine (#4092); refused in
-/// native code, which runs no property test case yet (#4093).
+/// `assume(holds)` of a property test case (#4092).
+#[cfg(feature = "hosted")]
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_prop_assume(_holds: u8) {
-    crate::actor::unsupported("a property test case's `assume` outside the checked machine")
+pub extern "C" fn yan_rt_prop_assume(holds: u8) {
+    crate::testhost::assume(holds != 0);
 }

@@ -57,6 +57,10 @@ pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
     crate::held::release_all();
     crate::os::flush();
     let Some((call, context)) = HANDLER.get() else {
+        #[cfg(feature = "hosted")]
+        if crate::testhost::panicked(kind, message) {
+            crate::os::exit(code)
+        }
         crate::os::eprintln!("panic({kind}): {message}");
         crate::os::exit(code)
     };
@@ -71,16 +75,18 @@ pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
     if kind != NO_STACK {
         // The handler may keep the text for as long as the program runs.
         let text = |s: &str| Box::into_raw(Box::new(s.to_owned())).expose_provenance() as u64;
-        let (kind, message, context) = (text(kind), text(message), *context as u64);
+        let (k, m, context) = (text(kind), text(message), *context as u64);
         crate::abi::end_costs();
         crate::bound::host(|| {
             // SAFETY: `yan_rt_abort_bind`'s caller gave the entry and its closure, and neither
             // `String` is ever freed.
-            unsafe { call(kind, message, context) };
+            unsafe { call(k, m, context) };
         });
         crate::held::release_all();
         crate::os::flush();
     }
+    #[cfg(feature = "hosted")]
+    crate::testhost::panicked(kind, message);
     crate::os::exit(code)
 }
 

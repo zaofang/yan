@@ -136,6 +136,9 @@ pub mod stamp;
 pub mod strindex;
 #[allow(unsafe_code)]
 pub mod strview;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+pub mod testhost;
 pub mod text;
 pub mod time;
 #[allow(unsafe_code)]

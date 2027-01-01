@@ -222,12 +222,17 @@ mod imp {
         usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).unwrap_or(4096)
     }
 
-    /// Write `parts` to stderr with `write(2)`, which is async-signal-safe.
+    /// Write `parts` to stderr.
     fn write_err(parts: &[&[u8]]) {
+        write_to(2, parts);
+    }
+
+    /// Write `parts` to `fd` with `write(2)`, which is async-signal-safe.
+    fn write_to(fd: libc::c_int, parts: &[&[u8]]) {
         for p in parts {
             // SAFETY: `p` is valid for its length.
             unsafe {
-                libc::write(2, p.as_ptr().cast(), p.len());
+                libc::write(fd, p.as_ptr().cast(), p.len());
             }
         }
     }
@@ -245,11 +250,22 @@ mod imp {
         {
             let (lo, hi) = GUARD.with(Cell::get);
             if fault_addr(info).is_some_and(|addr| lo <= addr && addr < hi) {
+                let text = crate::panic_text::generic(KIND);
+                if let Some(host) = crate::testhost::descriptor() {
+                    let sizes = [KIND, text].map(|t| (t.len() as u64).to_le_bytes());
+                    let [kind, message] = &sizes;
+                    // A `testhost::Message::Panic`.
+                    write_to(
+                        host,
+                        &[b"p", kind, KIND.as_bytes(), message, text.as_bytes()],
+                    );
+                    // SAFETY: as below.
+                    unsafe { libc::_exit(EXIT) }
+                }
                 if crate::abort::bound() {
                     // SAFETY: as below.
                     unsafe { libc::_exit(EXIT) }
                 }
-                let text = crate::panic_text::generic(KIND);
                 // The line of 8.3, `panic(stack): message`.
                 write_err(&[
                     b"panic",
