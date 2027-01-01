@@ -60,10 +60,10 @@ fn expected(t: &S) -> String {
         S::String(s) => s.clone(),
         S::Object(o) => match o.iter().next() {
             Some((k, S::String(n))) if k == "named" => n.clone(),
+            Some((k, S::Array(kv))) if k == "dict" && kv[0] == "str" => "object".into(),
+            // A dict of any other key is an array of `[key, value]` pairs (R875).
             Some((k, _)) => match k.as_str() {
-                "opt" | "list" | "set" => "array".into(),
-                "dict" => "object".into(),
-                "tuple" => "array".into(),
+                "opt" | "list" | "set" | "tuple" | "dict" => "array".into(),
                 _ => k.clone(),
             },
             None => String::new(),
