@@ -1,5 +1,6 @@
 use super::consume::method_path;
 use super::*;
+use crate::package::Declared;
 use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
@@ -1234,6 +1235,9 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             })
             .collect();
+        // It is code of the module that wrote `e`, so it may read what that module may.
+        let home = self.code_home(e.span);
+        (self.cx.links.homes).insert(prefix.to_owned(), Declared::private(home));
         let h = j::FuncDef {
             unsafe_at: None,
             name: prefix.to_owned(),

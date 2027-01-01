@@ -1,0 +1,4 @@
+spec = "4.4, 18.1"
+rows = "R1672"
+note = "the body of a subscript is inlined in another module and its `pre` is checked there, and both still name the private fields and functions of the module that declares it (issues 4836 and 5156)"
+command = ["check"]

@@ -31384,6 +31384,25 @@
    ]
   },
   {
+   "path": "yn/fail/types/e201_handle_of_another_pool.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.6"
+   ],
+   "rows": [
+    "R1671"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 23
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e201_index_iter_call.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -32368,6 +32387,38 @@
    "expect": [],
    "stdout": "50 1 True False\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/collections/pool_handles.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.6"
+   ],
+   "rows": [
+    "R1671"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 True\na: b c\nb:\nc: a\nCity(name='b', roads=[]) 2\nNone False None\nFalse 3 None\na: gone c\nd:\nc: a\n2 None\nx! None y z\nz\ny\nz False\ny True\n42\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/collections/pool_stale_handle_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.6",
+    "8.4"
+   ],
+   "rows": [
+    "R1671"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "new\n",
+   "exit": 101,
+   "panic": "contract"
   },
   {
    "path": "yn/run/collections/ref_temp_method.yn",
@@ -50201,6 +50252,28 @@
     "command": [
      "test",
      "--sim=8"
+    ]
+   }
+  },
+  {
+   "path": "pkg/subscript_names_its_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "4.4",
+    "18.1"
+   ],
+   "rows": [
+    "R1672"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "4.4, 18.1",
+    "rows": "R1672",
+    "note": "the body of a subscript is inlined in another module and its `pre` is checked there, and both still name the private fields and functions of the module that declares it (issues 4836 and 5156)",
+    "command": [
+     "check"
     ]
    }
   },

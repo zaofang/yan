@@ -1,0 +1,15 @@
+-- spec: 5.6, 8.4
+-- rows: R1671
+-- note: `at` takes only a handle that names a value: once the slot holds another value, the old handle panics and the new one reads it (issue 4836)
+-- stdout:
+-- new
+-- exit: 101
+-- panic: contract
+
+main() uses io =
+  var words: DensePool[str] = collections.dense_pool()
+  let old = words.insert("old")
+  let _ = words.remove(old)
+  let new = words.insert("new")
+  io.print(words.at(new))
+  io.print(words.at(old))
