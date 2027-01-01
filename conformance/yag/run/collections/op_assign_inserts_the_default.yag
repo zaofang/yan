@@ -1,0 +1,46 @@
+# spec: 17.2
+# rows: R911, R438
+# note: `m[k] op= v` on a sorted dict puts the value type's default in first when `k` is missing, as on a dict; a present key keeps its value, the key expression runs once, and a map in a field works as a local does (#4829)
+# stdout:
+# sorted_dict({'a': 11, 'b': 1, 'k5': 5})
+# asked 1 time
+# sorted_dict({'x': 'one two', 'y': 'three'})
+# sorted_dict({1: [1, 2], 2: [3]})
+# sorted_dict({1: 1.5, 2: -2.0})
+# sorted_dict({'p': 2, 'q': -3})
+# {'p': 7}
+
+class R:
+    ordered: sorted_dict[str, int]
+    plain: dict[str, int]
+
+def key(n: int, var asked: list[int]) -> str:
+    asked.append(n)
+    return f"k{n}"
+
+pub def main() uses io:
+    counts: sorted_dict[str, int] = sorted_dict({"a": 1})
+    counts["b"] += 1
+    counts["a"] += 10
+    asked: list[int] = []
+    counts[key(5, &asked)] += 5
+    io.print(f"{counts}")
+    io.print(f"asked {asked.len()} time")
+    words: sorted_dict[str, str] = sorted_dict({"x": "one "})
+    words["y"] += "three"
+    words["x"] += "two"
+    io.print(f"{words}")
+    lists: sorted_dict[int, list[int]] = sorted_dict({1: [1]})
+    lists[2] += [3]
+    lists[1] += [2]
+    io.print(f"{lists}")
+    sums: sorted_dict[int, float] = sorted_dict({1: 1.0})
+    sums[1] += 0.5
+    sums[2] -= 2.0
+    io.print(f"{sums}")
+    r = R(ordered=sorted_dict({"p": 1}), plain={})
+    r.ordered["p"] += 1
+    r.ordered["q"] -= 3
+    r.plain["p"] += 7
+    io.print(f"{r.ordered}")
+    io.print(f"{r.plain}")

@@ -14130,6 +14130,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/collections/op_assign_inserts_the_default.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R911",
+    "R438"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "sorted_dict({'a': 11, 'b': 1, 'k5': 5})\nasked 1 time\nsorted_dict({'x': 'one two', 'y': 'three'})\nsorted_dict({1: [1, 2], 2: [3]})\nsorted_dict({1: 1.5, 2: -2.0})\nsorted_dict({'p': 2, 'q': -3})\n{'p': 7}\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/collections/sorted_dict_iterates_ascending.yag",
    "kind": "run",
    "milestone": "M1",
