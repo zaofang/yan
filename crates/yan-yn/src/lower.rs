@@ -935,7 +935,13 @@ impl Lower<'_> {
             },
             TypeKind::Ptr(t) => named(&["Ptr"], vec![h::TArg::Type(self.ty(t)?)]),
             TypeKind::Ref(t) => named(&["Ref"], vec![h::TArg::Type(self.ty(t)?)]),
-            TypeKind::Vec { .. } => return unsupported("Vec types"),
+            TypeKind::Vec { lanes, elem } => {
+                let elem = named(&[yan_type(elem, 0).unwrap_or(elem.as_str())], Vec::new());
+                named(
+                    &["Vec"],
+                    vec![h::TArg::Int(lanes.clone()), h::TArg::Type(elem)],
+                )
+            }
             TypeKind::Record(_) => {
                 return unsupported(yan_diag::message("E017.anonymous_record_types", &[]));
             }

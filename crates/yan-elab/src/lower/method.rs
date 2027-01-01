@@ -335,6 +335,9 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.lazy_force(b, m, args, at)? {
             return Ok(r);
         }
+        if let Some(r) = self.vector_method(b, m, args, at)? {
+            return Ok(r);
+        }
         if let Some(Ty::MutView(_)) = self.ty_of_local(b)
             && crate::stdlib::decl(&format!("std.mut_slices.{m}")).is_none()
             && (m == "copy" || crate::stdlib::decl(&format!("std.slices.{m}")).is_some())

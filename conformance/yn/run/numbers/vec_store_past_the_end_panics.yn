@@ -1,0 +1,15 @@
+-- spec: 11.3
+-- rows: R1675
+-- note: a store that does not fit panics, and the loads before it are whole (issue 4834)
+-- exit: 101
+-- panic: bounds
+-- stdout:
+-- [1, 10, 20, 30, 40]
+
+main() uses io =
+  var xs = [1, 2, 3, 4, 5]
+  let v: Vec[4, int] = [10, 20, 30, 40]
+  simd.store(&xs, 1, v)
+  io.print("\(xs)")
+  simd.store(&xs, 2, v)
+  io.print("\(xs)")

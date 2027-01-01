@@ -1,0 +1,45 @@
+-- spec: 11.3
+-- rows: R1673, R1674, R1675
+-- note: a dot product over `Vec[8, float]` and a scaling loop, both with loads, and the float sum of the lanes is the `sum` of their list, by the fixed tree and not from left to right (issue 4834)
+-- stdout:
+-- 1240.0
+-- [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 16.0]
+-- (4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 16.0)
+-- 2.0 2.0 3.0
+-- (inf, nan) False (True, False) (False, True)
+
+dot(xs: View[float], ys: View[float]) -> float =
+  var acc: Vec[8, float] = simd.splat(0.0)
+  var i = 0
+  while i + 8 <= xs.len()
+    let x: Vec[8, float] = simd.load(xs, i)
+    acc = acc + x * simd.load(ys, i)
+    i += 8
+  acc.reduce_sum()
+
+halve(var xs: List[float]) =
+  let half: Vec[8, float] = simd.splat(0.5)
+  var i = 0
+  while i + 8 <= xs.len()
+    let v: Vec[8, float] = simd.load(xs, i)
+    simd.store(&xs, i, v * half)
+    i += 8
+
+main() uses io =
+  var xs: List[float] = []
+  for i in range(17)
+    xs.append(i as float)
+  io.print("\(dot(xs, xs))")
+  halve(&xs)
+  io.print("\(xs)")
+  let last: Vec[8, float] = simd.load(xs, 9)
+  io.print("\(last)")
+  let ys = [1.0e16, 1.0, -1.0e16, 1.0, 0.5, 0.5, 0.5, 0.5]
+  let v: Vec[8, float] = simd.load(ys, 0)
+  var left = 0.0
+  for y in ys
+    left += y
+  io.print("\(v.reduce_sum()) \(ys.sum()) \(left)")
+  let one: Vec[2, float] = [1.0, 0.0]
+  let q = one / [0.0, 0.0]
+  io.print("\(q) \(q == q) \(q.eq(q)) \(q.ne(q))")

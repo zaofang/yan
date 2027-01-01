@@ -31462,6 +31462,25 @@
    ]
   },
   {
+   "path": "yn/fail/types/e201_vec_lane.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1673"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e201_view_of_newtype_with_where.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -31745,6 +31764,25 @@
      "code": "E221",
      "line": 35,
      "col": 60
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e221_vec_order.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1674"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 9,
+     "col": 15
     }
    ]
   },
@@ -34811,6 +34849,71 @@
    "expect": [],
    "stdout": "200 0 0\n1 200\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/numbers/vec_lane_overflow_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1674"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "(127, 2)\n",
+   "exit": 101,
+   "panic": "overflow"
+  },
+  {
+   "path": "yn/run/numbers/vec_lanes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1673",
+    "R1674"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "(11, 12, 13, 14) (9, 8, 7, 6) (10, 20, 30, 40)\n(10, 5, 3, 2) (0, 0, 1, 2) (-4, -3, -3, -3)\n(0, 2, 2, 0) (11, 10, 11, 14) (11, 8, 9, 14)\n(-1, -2, -3, -4) (-2, -3, -4, -5) (1, 2, 3, 4)\nTrue False True\n(False, False, True, True) (True, True, False, True)\nTrue False (1, 2, 10, 10)\n(False, False, False, True) (True, True, True, True) (True, True, True, False) (True, True, False, False)\n(3, 3, 3, 4) (1, 2, 3, 3)\n10 24 1 4\n3 (1, 2, 9, 4) (4, 4, 1, 2) (1, 2, 3, 4, 10, 10, 10, 10)\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/numbers/vec_load_store.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1673",
+    "R1674",
+    "R1675"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1240.0\n[0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 16.0]\n(4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 16.0)\n2.0 2.0 3.0\n(inf, nan) False (True, False) (False, True)\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/numbers/vec_store_past_the_end_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "11.3"
+   ],
+   "rows": [
+    "R1675"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 10, 20, 30, 40]\n",
+   "exit": 101,
+   "panic": "bounds"
   },
   {
    "path": "yn/run/ownership/a_call_takes_what_it_refills.yn",

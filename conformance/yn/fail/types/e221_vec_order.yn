@@ -1,0 +1,9 @@
+-- spec: 11.3
+-- rows: R1674
+-- note: a vector has no order; `lt` compares lane by lane (issue 4834)
+-- expect: E221 at 9:15
+
+main() uses io =
+  let v: Vec[4, int] = [1, 2, 3, 4]
+  io.print("\(v.lt([2, 2, 2, 2]))")
+  io.print("\(v < [2, 2, 2, 2])")

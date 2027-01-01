@@ -278,3 +278,4 @@ conformance case in the same PR set.
 | [0261](0261-where-a-subscript-runs.md) | Where a subscript runs, and its `pre` | accepted | R1667, R1668 |
 | [0262](0262-a-name-for-a-part-is-a-loan.md) | A name for a part of a value is a loan | accepted | R1669, R1670 |
 | [0263](0263-pools-and-handles.md) | Pools and handles | accepted | R1671, R1672 |
+| [0264](0264-vectors.md) | `Vec[N, S]` and `std.simd` | accepted | R1673, R1674, R1675 |

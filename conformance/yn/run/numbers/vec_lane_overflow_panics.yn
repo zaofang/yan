@@ -1,0 +1,13 @@
+-- spec: 11.3
+-- rows: R1674
+-- note: the lanes of a vector keep the overflow check of their type (issue 4834)
+-- exit: 101
+-- panic: overflow
+-- stdout:
+-- (127, 2)
+
+main() uses io =
+  let a: Vec[2, i8] = [126, 1]
+  let b = a + [1, 1]
+  io.print("\(b)")
+  io.print("\(b + [1, 1])")

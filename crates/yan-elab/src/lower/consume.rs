@@ -419,6 +419,9 @@ impl Lower<'_, '_, '_> {
         } else {
             self.widen_atom(y_, ty, &tx, b.span)?
         };
+        if let Some(r) = self.vector_equal(op, (&x, &tx), (&y_, &ty), at) {
+            return r;
+        }
         if !ty.fits(&tx) && !tx.fits(&ty) {
             self.err(
                 "E201",

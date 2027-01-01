@@ -311,6 +311,9 @@ impl Lower<'_, '_, '_> {
             K::List(xs) if let Some(w @ Ty::Array(..)) = unoption(want) => {
                 self.array_literal(xs, &w.clone(), at)?
             }
+            K::List(xs) if let Some(w @ Ty::Coll("Vec", _)) = unoption(want) => {
+                self.vector_literal(xs, &w.clone(), at)?
+            }
             K::List(xs) => {
                 let mut et = match unoption(want) {
                     Some(Ty::List(t)) => Some((**t).clone()),
@@ -741,6 +744,9 @@ impl Lower<'_, '_, '_> {
                 }
                 ("-", _) => {
                     let (a, t) = self.atom(x, want)?;
+                    if let Some(r) = self.vector_unary("-", &a, &t, at) {
+                        return r;
+                    }
                     let c = match t {
                         // `0 - x`, checked: the minimum of a signed type has no negation and
                         // panics with kind `overflow` (3.4, #2935).
@@ -782,6 +788,9 @@ impl Lower<'_, '_, '_> {
                 }
                 ("~", _) => {
                     let (a, t) = self.atom(x, want)?;
+                    if let Some(r) = self.vector_unary("~", &a, &t, at) {
+                        return r;
+                    }
                     match t {
                         Ty::Int | Ty::BigInt => {}
                         Ty::Fixed(n) if !n.starts_with('f') => {}
