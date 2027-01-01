@@ -34,7 +34,6 @@ programs = [
     "conformance/yir/run/module_constant_projection.yir",
     "conformance/yir/run/module_constant_projection_shadowed.yir",
     "conformance/yir/run/range_pattern_at_uint128_and_char.yir",
-    "conformance/yn/run/traits/impl_array_sizes.yn",
 ]
 
 [[refused]]
