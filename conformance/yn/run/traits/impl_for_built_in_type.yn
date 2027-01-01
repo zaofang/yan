@@ -1,0 +1,55 @@
+-- spec: 10.2
+-- rows: R1230, R1343
+-- note: an impl of the module's own trait for a built-in type meets a bound, and the call through the bound runs that impl, by the whole type: `List[int]` and `List[str]` have one each (#3296)
+-- stdout:
+-- bytes of 3, bytes of 3
+-- a duration, a duration
+-- an index, an index
+-- maybe int, maybe int
+-- ints, ints
+-- strs, strs
+-- a pair, a pair
+-- bytes of 2, bytes of 2
+
+trait Shown
+  shown(self) -> str
+  again(self) -> str = self.shown()
+
+impl Shown for Bytes
+  shown(self) -> str = "bytes of \(self.len())"
+
+impl Shown for Duration
+  shown(self) -> str = "a duration"
+
+impl Shown for StrIndex
+  shown(self) -> str = "an index"
+
+impl Shown for Option[int]
+  shown(self) -> str = "maybe int"
+
+impl Shown for List[int]
+  shown(self) -> str = "ints"
+
+impl Shown for List[str]
+  shown(self) -> str = "strs"
+
+impl Shown for (int, str)
+  shown(self) -> str = "a pair"
+
+type Box[T: Shown] = { item: T }
+
+both[T: Shown](x: T) -> str = "\(x.shown()), \(x.again())"
+
+inside[T: Shown](b: Box[T]) -> str = both(b.item)
+
+main() uses io =
+  io.print(both(b"abc"))
+  io.print(both(Duration.seconds(2)))
+  match "ab".find("b")
+    Some(at) -> io.print(both(at))
+    None -> io.print("not found")
+  io.print(both(Some(1)))
+  io.print(both([1]))
+  io.print(both(["a"]))
+  io.print(both((1, "a")))
+  io.print(inside(Box(item: b"ab")))

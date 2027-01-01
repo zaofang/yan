@@ -36175,6 +36175,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/traits/impl_for_built_in_type.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1230",
+    "R1343"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "bytes of 3, bytes of 3\na duration, a duration\nan index, an index\nmaybe int, maybe int\nints, ints\nstrs, strs\na pair, a pair\nbytes of 2, bytes of 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/traits/method_attributes.yn",
    "kind": "run",
    "milestone": "M3",
