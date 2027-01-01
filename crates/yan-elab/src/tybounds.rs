@@ -188,20 +188,18 @@ impl Globals {
             Ty::Coll("Vec", ts) if matches!(b, "Eq" | "Hash") => self.implements(&ts[1], b, scope),
             Ty::List(t) | Ty::View(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b, scope),
             // A `StrView` compares by its chars, as a `str` does; a view is no key (4.5).
-            Ty::StrView => matches!(b, "Eq" | "Ord"),
-            Ty::Coll("bytes", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("bytearray", _) => b == "Eq",
+            Ty::StrView if matches!(b, "Eq" | "Ord") => true,
+            Ty::Coll("bytearray", _) if b == "Eq" => true,
             Ty::Coll("Secret", ts) if b == "Eq" => self.implements(&ts[0], b, scope),
-            Ty::Coll("Path" | "WindowsPath", _) if matches!(b, "Eq" | "Ord" | "Hash") => true,
             Ty::Str | Ty::Coll("Path", _) if b == "AsPath" => true,
-            Ty::Coll("Duration" | "Instant", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("MonoInstant", _) => matches!(b, "Eq" | "Ord"),
-            // RFC 0175 D1: no `Num`, so no arithmetic.
-            Ty::Coll("StrIndex", _) => matches!(b, "Eq" | "Ord" | "Hash"),
-            Ty::Coll("PlainDate" | "PlainTime" | "PlainDateTime", _) => {
-                matches!(b, "Eq" | "Ord" | "Hash")
-            }
-            Ty::Coll("Period" | "TimeZone", _) => matches!(b, "Eq" | "Hash"),
+            Ty::Coll("MonoInstant", _) if matches!(b, "Eq" | "Ord") => true,
+            Ty::Coll("Period" | "TimeZone", _) if matches!(b, "Eq" | "Hash") => true,
+            // RFC 0175 D1: no `Num` for a `StrIndex`, so no arithmetic.
+            Ty::Coll(
+                "bytes" | "Path" | "WindowsPath" | "Duration" | "Instant" | "StrIndex"
+                | "PlainDate" | "PlainTime" | "PlainDateTime",
+                _,
+            ) if matches!(b, "Eq" | "Ord" | "Hash") => true,
             // A derived impl holds at an instance whose fields meet what its body asks of them
             // (R1183); a written generic impl, where its bounds hold (10.2, RFC 0114).
             t => {
