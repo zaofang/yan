@@ -1,0 +1,32 @@
+--- Values that others name by a handle (5.6, 17.3; RFC 0261): the handle, and what makes a pool. The
+--- pools are in `collections.dense_pool` and `collections.pool`, since their methods share names. A
+--- module that names an item gets a copy of it and of what it names.
+
+--- The name of a value in a `DensePool[T]` or a `Pool[_, T]`: its slot, and how often that slot had
+--- been emptied when the value went in. The handle of a removed value names nothing, also once its
+--- slot holds another value.
+@since("1.0")
+@derive(Eq, Hash)
+pub type Handle[T] = { pkg index: u32, pkg generation: u32 }
+
+--- The end of the empty slots, and where the value of a retired one is.
+pkg no_slot() -> u32 = 4294967295
+
+--- How often a slot is emptied before it holds no value again.
+pkg last_generation() -> u32 = 4294967295
+
+--- A pool without values.
+@since("1.0")
+pub dense_pool[T]() -> DensePool[T] =
+  DensePool(slots: [], unused: collections.no_slot(), items: [], owners: [])
+
+--- A pool without values, whose handles carry `Tag`.
+@since("1.0")
+pub pool[T, Tag]() -> Pool[T, Tag] =
+  Pool(dense: collections.dense_pool())
+
+--- `v` in the place of what was there, which is the result.
+pkg exchange[T](var place: T, take v: T) -> T =
+  let old = place
+  place = v
+  old

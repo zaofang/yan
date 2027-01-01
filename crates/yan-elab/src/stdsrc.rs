@@ -45,9 +45,10 @@ fn receiver(f: &j::FuncDef) -> Option<&str> {
 fn module_of(name: &str) -> Option<&'static str> {
     (SRC.iter())
         .find(|(_, m)| {
-            m.items
-                .iter()
-                .any(|it| it.kind.name() == name && !matches!(it.kind, j::ItemKind::Func(_)))
+            m.items.iter().any(|it| {
+                it.kind.name() == name
+                    && !matches!(it.kind, j::ItemKind::Func(_) | j::ItemKind::Sub(_))
+            })
         })
         .map(|(module, _)| *module)
 }
@@ -70,7 +71,7 @@ pub(crate) fn members(module: &str) -> impl Iterator<Item = &'static str> {
     (SRC.iter().filter(move |(m, _)| *m == module))
         .flat_map(|(_, m)| &m.items)
         .filter_map(|it| match &it.kind {
-            j::ItemKind::Func(f) if it.vis.is_pub() => Some(f.name.as_str()),
+            j::ItemKind::Func(f) | j::ItemKind::Sub(f) if it.vis.is_pub() => Some(f.name.as_str()),
             _ => None,
         })
 }
@@ -103,13 +104,13 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
             for it in &sm.items {
                 let name = it.kind.name();
                 let copy = match &it.kind {
-                    j::ItemKind::Func(_) => format!("{module}.{name}"),
+                    j::ItemKind::Func(_) | j::ItemKind::Sub(_) => format!("{module}.{name}"),
                     j::ItemKind::Impl(i) => crate::package::impl_key(i),
                     _ => name.to_owned(),
                 };
                 let named = match &it.kind {
                     // A function that takes a value of a copied type first is a method of it.
-                    j::ItemKind::Func(f) => {
+                    j::ItemKind::Func(f) | j::ItemKind::Sub(f) => {
                         words.contains(name)
                             && (words.contains(*module)
                                 || receiver(f).is_some_and(|t| done.contains(t)))
@@ -133,7 +134,7 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
                     // `@since` says something of the std item, not of a copy.
                     it.decorators
                         .retain(|d| d.path.last().is_none_or(|n| n != "since"));
-                    if let j::ItemKind::Func(f) = &mut it.kind {
+                    if let j::ItemKind::Func(f) | j::ItemKind::Sub(f) = &mut it.kind {
                         f.name = copy.clone();
                     }
                     homes.insert(
@@ -191,6 +192,46 @@ mod tests {
 
     /// A use of each item of a std source, so every body is lowered.
     const USES: &[(&str, &str)] = &[
+        (
+            "collections",
+            "
+type Mark = Mark()
+
+main() =
+  var p: DensePool[int] = collections.dense_pool()
+  var q: Pool[int, Mark] = collections.pool()
+  let h = p.insert(1)
+  let k = q.insert(1)
+  let _ = p.remove(h)
+  let _ = q.remove(k)
+",
+        ),
+        (
+            "collections.dense_pool",
+            "
+main() =
+  var p: DensePool[int] = collections.dense_pool()
+  let h = p.insert(1)
+  p.at(h) = p.len()
+  let _ = p.get(h)
+  let _ = p.values().len() + p.handles().len()
+  let _ = p.remove(h)
+",
+        ),
+        (
+            "collections.pool",
+            "
+type Mark = Mark()
+
+main() =
+  var p: Pool[int, Mark] = collections.pool()
+  let h = p.insert(1)
+  p.at(h) = p.len()
+  let _ = p.get(h)
+  let _ = p.handles()
+  let _ = p.remove(h)
+",
+        ),
         (
             "embedded",
             "
@@ -282,7 +323,7 @@ test_draws(p: Point = gen.any[Point](), b: bool = gen.just(True), k: int = gen.i
             include(&mut m.clone(), &mut copied);
             for it in &std.items {
                 let n = match &it.kind {
-                    j::ItemKind::Func(f) => format!("{module}.{}", f.name),
+                    j::ItemKind::Func(f) | j::ItemKind::Sub(f) => format!("{module}.{}", f.name),
                     j::ItemKind::Impl(i) => crate::package::impl_key(i),
                     k => k.name().to_owned(),
                 };

@@ -77,6 +77,17 @@ pub(crate) struct Declared {
     pub newtype: bool,
 }
 
+impl Declared {
+    /// Of a generated function: nothing names it.
+    pub(crate) fn private(home: Home) -> Self {
+        Self {
+            home,
+            vis: j::Vis::Private,
+            newtype: false,
+        }
+    }
+}
+
 pub(crate) type Homes = HashMap<String, Declared>;
 
 /// Whether a thing declared `vis` in `decl` may be named from `from` (R1069). The one visibility

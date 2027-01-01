@@ -1,0 +1,6 @@
+pub main() uses io =
+  var s = shelf.shelf([1, 2, 3, 4])
+  s[1] += 10
+  io.print("\(s[0]) \(s[1])")
+  let ks = [1, 0]
+  io.print("\(ks.map(k -> s[k]))")

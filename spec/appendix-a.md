@@ -992,6 +992,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1668 | each use of a subscript checks its `pre` clauses, after its arguments and before its body, with panic kind `contract`; another clause on a subscript is refused (RFC 0261 D2, #5151) | 4.4, 8.5 |
 | R1669 | a name for a part of a value (a `let` of a field or an element, a binder, a loop element, an operand read before a later one runs) whose type is not trivially copyable is a shared loan (R1462) on that part until its last read: a write, move or `inout` of an overlapping place before then is E402, in the source and in Yan Core; two elements at different literal positions do not overlap (RFC 0262, #5161) | 4.5 |
 | R1670 | a `var` of a part of a value takes the part out, as one put in a tuple leaves (4.2): E401 where a field is read again, E413 for a list element, a copy out of a borrowed parameter; in Yan Core `var x: T = p` is the part itself changed in place: put back by `p = x` on every path (E413), and before that not written otherwise, nor read once changed (E402) (RFC 0262 D4, #5161) | 4.5 |
+| R1671 | `DensePool[T]`, `Pool[T, Tag]` and `Handle`: `insert`, `remove`, `get`, `has`, `at`, `len`, `handles` and `values`; a handle names nothing once its value is removed, also when its slot holds another, `at` panics there, and a slot at the last generation holds no value again (RFC 0263 D1 to D5, #4836) | 5.6 |
+| R1672 | the body of a subscript and each contract clause name what the module that declares them names, its private fields too, in every module that uses or calls them (RFC 0263 D6, #4836, #5156) | 4.4, 8.5 |
 
 <!-- /rows -->
 

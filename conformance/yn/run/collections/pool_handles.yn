@@ -1,0 +1,65 @@
+-- spec: 5.6
+-- rows: R1671
+-- note: the handle of a removed value names nothing, also once its slot holds another value. A removal keeps the order of a `Pool` and moves the last value of a `DensePool` into the hole (issue 4836). Roads are handles inside the values that they name, and a handle is a map key
+-- stdout:
+-- 3 True
+-- a: b c
+-- b:
+-- c: a
+-- City(name='b', roads=[]) 2
+-- None False None
+-- False 3 None
+-- a: gone c
+-- d:
+-- c: a
+-- 2 None
+-- x! None y z
+-- z
+-- y
+-- z False
+-- y True
+-- 42
+
+type City = { name: str, roads: List[Handle[City]] }
+
+type Word = Word()
+
+show(map: Pool[City, City]) uses io =
+  for h in map.handles()
+    var line = "\(map.at(h).name):"
+    for r in map.at(h).roads
+      line += if map.has(r) then " \(map.at(r).name)" else " gone"
+    io.print(line)
+
+main() uses io =
+  var map: Pool[City, City] = collections.pool()
+  let a = map.insert(City(name: "a", roads: []))
+  let b = map.insert(City(name: "b", roads: []))
+  let c = map.insert(City(name: "c", roads: []))
+  map.at(a).roads = [b.copy(), c.copy()]
+  map.at(c).roads.append(a.copy())
+  io.print("\(map.len()) \(map.has(b))")
+  show(map)
+  io.print("\(map.remove(b)) \(map.len())")
+  io.print("\(map.get(b)) \(map.has(b)) \(map.remove(b))")
+  let d = map.insert(City(name: "d", roads: []))
+  io.print("\(d == b) \(map.len()) \(map.get(b))")
+  show(map)
+  let seen: Map[Handle[City], int] = {a.copy(): 1, d.copy(): 2}
+  io.print("\(seen.get(d)) \(seen.get(b))")
+
+  var words: DensePool[str] = collections.dense_pool()
+  let x = words.insert("x")
+  let y = words.insert("y")
+  let z = words.insert("z")
+  words.at(x) += "!"
+  io.print("\(words.remove(x)) \(words.get(x)) \(words.at(y)) \(words.at(z))")
+  for w in words.values()
+    io.print(w)
+  for h in words.handles()
+    io.print("\(words.at(h)) \(h == y)")
+
+  var marks: Pool[int, Word] = collections.pool()
+  let m = marks.insert(7)
+  marks.at(m) *= 6
+  io.print("\(marks.get(m))")

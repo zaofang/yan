@@ -64,7 +64,7 @@ impl Lower<'_, '_, '_> {
         };
         let d = declared(&self.cx.links.homes, r, self.g.std_records.contains(r));
         let own = if d.newtype { j::Vis::Pub } else { fd.vis };
-        let from = self.cx.links.body_home(&self.item, self.cx.std);
+        let from = self.code_home(at);
         if visible(field_vis(fd.vis, &d), &d.home, &from) {
             return;
         }

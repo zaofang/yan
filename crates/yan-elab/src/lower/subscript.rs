@@ -10,6 +10,7 @@
 //! `if` or the right side of an `and` that holds it, or in a closure's body.
 
 use super::*;
+use crate::package::Home;
 use j::{ExprKind as E, StmtKind as K};
 
 const ZERO: u8 = 1;
@@ -469,12 +470,23 @@ fn select(stmts: &[j::Stmt]) -> Option<j::Expr> {
     }
 }
 
+/// The name of the record or sum `t`.
+fn type_name(t: &Ty) -> Option<&str> {
+    match t {
+        Ty::Data(n) | Ty::Inst(n, _) => Some(n),
+        _ => None,
+    }
+}
+
 /// A subscript whose body stands in place of a use.
 pub(super) struct Inlined {
     /// It, after each subscript whose body holds the use of the next, by name and place.
     chain: Vec<(String, Span)>,
     /// Where its body has an expression that can be a subscript's use.
     uses: HashSet<Span>,
+    /// The module that declares it, whose fields its body names, and the lines of the body.
+    home: Home,
+    lines: std::ops::RangeInclusive<u32>,
 }
 
 fn has_pre(f: &j::FuncDef) -> bool {
@@ -512,7 +524,7 @@ fn check_call<'a>(f: &str, args: impl Iterator<Item = (String, &'a j::Expr)>, at
 pub(super) enum Head {
     /// The expression with the place in the subscript's stead, its statements lowered, and the
     /// subscript around it.
-    Place(j::Expr, Inlined),
+    Place(Box<j::Expr>, Inlined),
     /// The subscript has no end (R1635), which is reported.
     Endless,
 }
@@ -555,9 +567,14 @@ impl Lower<'_, '_, '_> {
                 let E::Attr(b, name, _) = &f.kind else {
                     return None;
                 };
-                let def = self.g.free_subs.get(name)?.clone();
+                let std = || {
+                    let t = self.ty_of_local(b)?;
+                    crate::stdsrc::method(&self.cx.links.homes, type_name(&t)?, name)
+                };
+                let name = std().unwrap_or_else(|| name.clone());
+                let def = self.g.free_subs.get(&name)?.clone();
                 Some(Use {
-                    check: has_pre(&def).then(|| crate::subpre::check_name(None, name)),
+                    check: has_pre(&def).then(|| crate::subpre::check_name(None, &name)),
                     def,
                     base: (**b).clone(),
                     args: args.clone(),
@@ -709,7 +726,7 @@ impl Lower<'_, '_, '_> {
         done?;
         let mut out = e.clone();
         replace_first(&mut out, &mut |x| *x == used, &place);
-        Ok(Some(Head::Place(out, sub)))
+        Ok(Some(Head::Place(Box::new(out), sub)))
     }
 
     /// Lowers what `e` is with the place of its first subscript use, by `f`.
@@ -731,7 +748,34 @@ impl Lower<'_, '_, '_> {
         if let Some(b) = &at.body {
             uses_in(&b.stmts, &mut uses);
         }
-        Inlined { chain, uses }
+        let end = (at.body.iter()).flat_map(|b| b.stmts.iter().map(|s| s.span.end_line));
+        Inlined {
+            chain,
+            uses,
+            home: self.sub_home(at, used),
+            lines: at.name_span.line..=end.max().unwrap_or(at.name_span.line),
+        }
+    }
+
+    /// The module that declares the subscript `at`, which `used` uses: that of `Index` for a type
+    /// is where the type is (10.2).
+    fn sub_home(&self, at: &j::FuncDef, used: &j::Expr) -> Home {
+        let homes = &self.cx.links.homes;
+        let of = match &used.kind {
+            E::Index(b, _) => self.ty_of_local(b).and_then(|t| homes.get(type_name(&t)?)),
+            _ => homes.get(&at.name),
+        };
+        of.map(|d| d.home.clone()).unwrap_or_default()
+    }
+
+    /// The module whose code stands at `at` in this function: that of a subscript whose body holds
+    /// it, or the function's own.
+    pub(super) fn code_home(&self, at: Span) -> Home {
+        let sub = self.inlined.iter().rfind(|i| i.lines.contains(&at.line));
+        sub.map_or_else(
+            || self.cx.links.body_home(&self.item, self.cx.std),
+            |i| i.home.clone(),
+        )
     }
 
     /// Whether `e` is a place, where a use of a subscript is the one it yields.

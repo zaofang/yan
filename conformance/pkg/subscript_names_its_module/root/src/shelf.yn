@@ -1,0 +1,11 @@
+pkg type Shelf = { items: List[int], wide: int }
+
+pkg shelf(items: List[int]) -> Shelf = Shelf(items: items.copy(), wide: 2)
+
+place(s: Shelf, row: int) -> int = row * s.wide
+
+impl Index[int] for Shelf
+  sub at(self, row: int) -> int =
+    pre row >= 0 and place(self, row) < self.items.len()
+    let at = place(self, row)
+    yield self.items[at]

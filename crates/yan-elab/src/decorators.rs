@@ -1182,8 +1182,14 @@ fn fields(g: &Globals, it: &j::Item, item: &str, tr: &str, cx: &mut Cx) {
     }
 }
 
+/// Whether `t` names the type parameter `p`.
+fn names(t: &Ty, p: &str) -> bool {
+    t.subst(&[(p.to_owned(), Ty::Unit)]) != *t
+}
+
 /// E282 for a type argument of generic sum `sum` that a derived trait of the sum cannot hold:
-/// a capability, a callable, a type without the derive (design D6).
+/// a capability, a callable, a type without the derive (design D6). What the trait needs of a
+/// parameter it needs of the fields that name it (R1183), so nothing of one that no field names.
 pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut Cx) {
     let Some(ps) = g.type_params.get(sum) else {
         return;
@@ -1193,6 +1199,11 @@ pub(crate) fn instance(g: &Globals, sum: &str, args: &[Ty], span: Span, cx: &mut
             continue;
         }
         for (p, t) in ps.iter().zip(args) {
+            let record = g.records.get(sum).into_iter().flatten();
+            let variants = g.sums.get(sum).into_iter().flatten().flat_map(|(_, fs)| fs);
+            if !record.chain(variants).any(|f| names(&f.ty, p)) {
+                continue;
+            }
             let f = crate::Field {
                 vis: j::Vis::Private,
                 name: p.clone(),
