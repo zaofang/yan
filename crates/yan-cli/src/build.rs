@@ -166,7 +166,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
                 match emit {
                     Emit::Staticlib => archive(&rt, root, &exe)?,
                     Emit::Cdylib => {
-                        let shared = shared_with(&program.exports, root)?;
+                        let shared = shared_with(&program, root)?;
                         link(&rt, &shared, root, &exe)?;
                     }
                     Emit::Exe | Emit::Mir => {
@@ -395,10 +395,19 @@ fn link_board(rt: &Path, root: &Path, out: &Path) -> Result<(), String> {
     said(&mut cc, "cc")
 }
 
-/// What `cc` takes to link a shared library that has the names of `exports` and no other: the
-/// runtime is this library's own, and a process may load two.
-fn shared_with(exports: &[yan_mir::Export], root: &Path) -> Result<Vec<OsString>, String> {
-    let names = exports.iter().map(|e| e.symbol.as_str());
+/// What `cc` takes to link a shared library that has the C names of `program` and no other: the
+/// runtime is this library's own, and a process may load two. C makes the world of an export that
+/// takes one with functions of the runtime.
+fn shared_with(program: &yan_mir::Program, root: &Path) -> Result<Vec<OsString>, String> {
+    let world: &[&str] = match program.takes_world() {
+        true => &yan_rt::world::SYMBOLS,
+        false => &[],
+    };
+    let names = program
+        .exports
+        .iter()
+        .map(|e| e.symbol.as_str())
+        .chain(world.iter().copied());
     let (text, list) = if cfg!(target_os = "macos") {
         let names: String = names.map(|n| format!("_{n}\n")).collect();
         (names, "-Wl,-exported_symbols_list,exports")
@@ -409,7 +418,11 @@ fn shared_with(exports: &[yan_mir::Export], root: &Path) -> Result<Vec<OsString>
     };
     let file = root.join("exports");
     std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
-    Ok(vec!["-shared".into(), list.into()])
+    let mut with: Vec<OsString> = vec!["-shared".into(), list.into()];
+    // Nothing in the program names them, so the linker would leave them in the archive.
+    let prefix = if cfg!(target_os = "macos") { "_" } else { "" };
+    with.extend(world.iter().map(|n| format!("-Wl,-u,{prefix}{n}").into()));
+    Ok(with)
 }
 
 /// Writes `program.o` and the runtime as one archive, so that C links a single file.

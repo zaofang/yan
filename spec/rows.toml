@@ -4970,6 +4970,21 @@ topic = "an export `f` whose result or error holds a text or a list has `f_free`
 sections = "12.7"
 
 [[entry]]
+rows = "R1679"
+topic = "a C program makes the `yan_world` that an export with capabilities takes first: `yan_world_new` grants nothing, `yan_world_allow` one capability whole, `yan_world_allow_read` `fs` for reading a directory and nothing else, `yan_world_allow_var` `env` for a variable; the library has these functions when an export takes a world, and no export is named so (E907) (RFC 0266 D1, D3, D5, #4841)"
+sections = "12.7"
+
+[[entry]]
+rows = "R1680"
+topic = "each capability of an export's `uses` has a grant in the world when C calls it, else a `contract` panic that names the capability, before an argument is read; `nondet`, `shield` and `alloc` need none (RFC 0266 D2, #4841)"
+sections = "12.7"
+
+[[entry]]
+rows = "R1681"
+topic = "an export whose `uses` has a capability of the program is E301: no world has a handler for it (RFC 0266 D4, #4841)"
+sections = "7.3, 12.7"
+
+[[entry]]
 rows = "R1682"
 topic = "a value stands in a trace by what it is, never by its type or layout: an integer of any width as that integer, a path and a zone as text, a `heap` as its array, a `deque` with its `maxlen`, a sorted collection as its lists, a date as ISO 8601 text, a record and a variant by name and fields, a secret as a hash; the same entry on both backends; a function and a capability have no recorded form, and an operation that needs one stops the run (RFC 0267 D1, D3, #2489)"
 sections = "7.6"

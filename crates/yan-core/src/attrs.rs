@@ -63,7 +63,7 @@ const C_LIBRARY: &str = include_str!("c_names.txt");
 
 /// What starts the names that C leaves to its implementation, and those of Yan's runtime and of two
 /// libraries in it.
-const TAKEN: [&str; 4] = ["_", "yan_rt_", "blake3_", "cr_"];
+const TAKEN: [&str; 5] = ["_", "yan_rt_", "yan_world_", "blake3_", "cr_"];
 
 /// Whether C can call a function of a program by the name `s`: a C identifier that no C program
 /// has already, nor the name of what frees its result. A program or library with a `free` or a

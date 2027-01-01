@@ -26688,6 +26688,31 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e301_export_own_capability.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "7.3",
+    "12.7"
+   ],
+   "rows": [
+    "R1681"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "W813",
+     "line": 15,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e301_extern_call_without_uses.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -55165,6 +55190,44 @@
       "src/main.yn"
      ]
     ]
+   }
+  },
+  {
+   "path": "cli/export-takes-a-world",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1679",
+    "R1680"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.7",
+    "rows": [
+     "R1679",
+     "R1680"
+    ],
+    "note": "a world reaches one directory, another every file; an export whose capability the world lacks is a contract panic before it runs",
+    "commands": [
+     [
+      "build",
+      "--emit",
+      "cdylib",
+      "-o",
+      "libp.so",
+      "p/src/lib.yn"
+     ],
+     [
+      "run",
+      "ffi/host.yn"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2"
    }
   },
   {

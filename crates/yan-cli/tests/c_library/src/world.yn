@@ -1,0 +1,26 @@
+--- Prints `n`.
+@export
+pub w_say(n: int) -> () uses io =
+  io.print("\(n)")
+
+--- How many bytes the file at `path` has, or -1 when it cannot be read.
+@export
+pub w_size(path: StrView) -> int uses fs =
+  let text = fs.read(path.copy()) else return -1
+  text.byte_len()
+
+--- How many bytes the variable `name` has, or -1 when there is none. `bump` shows that it ran.
+@export
+pub w_var(name: StrView, bump: MutView[int]) -> int uses env, io, nondet =
+  bump[0] = bump[0] + 1
+  match env.var(name.copy())
+    Some(v) -> v.byte_len()
+    None ->
+      io.print("none")
+      return -1
+
+--- Needs nobody's leave.
+@export
+pub w_plain(n: int) -> int =
+  ex w_plain(2) == 3
+  n + 1

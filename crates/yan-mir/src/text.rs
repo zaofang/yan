@@ -439,7 +439,7 @@ impl Display for Program {
         for e in &self.exports {
             f.write_str("export ")?;
             quoted(f, &e.symbol)?;
-            writeln!(f, " fn{}", e.func)?;
+            writeln!(f, " fn{}{}", e.func, if e.world { " world" } else { "" })?;
         }
         for (i, s) in self.strings.iter().enumerate() {
             write!(f, "str {i} ")?;

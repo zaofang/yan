@@ -1,0 +1,18 @@
+-- spec: 7.3, 12.7
+-- rows: R1681
+-- note: a world grants what the host has, so no export takes a capability of the program
+-- expect: E301 at 15:5
+-- expect: W813 at 15:5
+-- milestone: M2
+
+--- Where counts go.
+@capability
+pub trait Counter
+  add(self, n: int) -> ()
+
+--- Adds `n` to the count.
+@export
+pub count(n: int) -> () uses counter =
+  counter.add(n)
+
+main() = ()

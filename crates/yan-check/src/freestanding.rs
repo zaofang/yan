@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 
 use yan_callgraph::Graph;
-use yan_core::ast::{Arg, Atom, Call, Conv, FnDef, Named, Param, Pat, Rhs, Stmt, StmtKind};
+use yan_core::ast::{
+    Arg, Atom, Call, Conv, FnDef, ItemKind, Named, Param, Pat, Rhs, Stmt, StmtKind,
+};
 use yan_core::path::{Node, walk, walk_body};
 use yan_core::sharing::built_in_type;
 use yan_core::target::Target;
@@ -48,20 +50,27 @@ fn hosted(c: &Call) -> Option<&'static str> {
     (tier == Tier::Std).then_some(module)
 }
 
-/// E301 for each capability of `main` whose trait the program declares, or has a copy of from the std
-/// sources in Yan: no platform has a handler for one (7.3).
+/// E301 for each capability of `main` or of an `@export` function whose trait the program declares, or
+/// has a copy of from the std sources in Yan: no platform and no `yan_world` has a handler for one
+/// (7.3, 12.7).
 pub(super) fn unbound(g: &Globals, (file, src): (&str, &str), module: &str) -> Vec<Diagnostic> {
-    let Some((_, main, _)) = g.body("main") else {
-        return Vec::new();
-    };
+    let main = g.body("main").map(|(_, f, _)| (f, "E301.main_binds_none"));
+    let exports = g.ast.items.iter().filter_map(|it| match &it.kind {
+        ItemKind::Fn(f) if yan_core::attrs::exported(it).is_some() => {
+            Some((f, "E301.export_binds_none"))
+        }
+        _ => None,
+    });
     let mut out = Vec::new();
-    for p in &main.params {
-        if let Param::Cap { name, ty, .. } = p
-            && own(g, ty)
-        {
-            let msg = message("E301.main_binds_none", &[("cap", name)]);
-            let item = format!("{module}.main");
-            out.push(error(file, src, &item, "E301", main.name_span, msg));
+    for (f, why) in main.into_iter().chain(exports) {
+        for p in &f.params {
+            if let Param::Cap { name, ty, .. } = p
+                && own(g, ty)
+            {
+                let msg = message(why, &[("cap", name)]);
+                let item = format!("{module}.{}", f.path.join("."));
+                out.push(error(file, src, &item, "E301", f.name_span, msg));
+            }
         }
     }
     out

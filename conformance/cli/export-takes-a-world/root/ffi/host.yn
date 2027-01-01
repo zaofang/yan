@@ -1,0 +1,53 @@
+unsafe extern "C" lib c link "c"
+  safe dlopen(path: CStr, flags: c_int) -> u64
+  safe dlsym(of: u64, name: CStr) -> u64
+  safe bsearch(a: u64, b: u64, n: u64, size: u64, f: u64) -> u64
+  safe pthread_create(id: MutView[u64], attr: u64, start: u64, arg: u64) -> c_int
+  safe pthread_join(id: u64, out: MutView[u64]) -> c_int
+  safe malloc(n: u64) -> u64
+  safe memcpy(to: u64, from: View[u64], n: u64) -> u64
+  safe strdup(s: CStr) -> u64
+  safe strlen(s: CStr) -> u64
+
+-- Whether `int f(a, b)` gives 0: `bsearch` in an array of one element calls it once.
+zero(f: u64, a: u64, b: u64) -> bool uses c = bsearch(a, b, 1, 1, f) == b
+
+-- What `f()` gives.
+made(f: u64) -> u64 uses c =
+  var id: List[u64] = [0]
+  var out: List[u64] = [0]
+  let start = pthread_create(&id, 0, f, 0)
+  let end = pthread_join(id[0], &out)
+  assert start == 0 and end == 0
+  out[0]
+
+-- `void f(a, s)`.
+give(f: u64, a: u64, s: CStr) -> () uses c =
+  let _ = bsearch(a, strdup(s), 1, 1, f)
+
+-- A record with the text `s`.
+query(s: CStr) -> u64 uses c =
+  let p = malloc(24)
+  let _ = memcpy(p, [strdup(s), strlen(s), 0], 24)
+  p
+
+main() uses io, c =
+  let lib = dlopen(c"./libp.so", 2)
+  let world = made(dlsym(lib, c"yan_world_new"))
+  let say = dlsym(lib, c"say")
+  let reads = dlsym(lib, c"reads")
+
+  give(f: dlsym(lib, c"yan_world_allow_read"), a: world, s: c"in")
+  io.print("\(zero(f: reads, a: world, b: query(c"in/a.txt")))")
+  io.print("\(zero(f: reads, a: world, b: query(c"out.txt")))")
+  io.print("\(zero(f: reads, a: world, b: query(c"in/../out.txt")))")
+
+  let allow = dlsym(lib, c"yan_world_allow")
+  let all = made(dlsym(lib, c"yan_world_new"))
+  give(f: allow, a: all, s: c"fs")
+  io.print("\(zero(f: reads, a: all, b: query(c"out.txt")))")
+
+  give(f: allow, a: world, s: c"io")
+  io.print("\(zero(f: say, a: world, b: 42))")
+  -- `all` has no `io`, so this is a `contract` panic.
+  io.print("\(zero(f: say, a: all, b: 43))")

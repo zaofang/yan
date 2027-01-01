@@ -169,3 +169,6 @@ pub mod wide;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+pub mod world;

@@ -1,6 +1,6 @@
 //! The `@export` functions of a program (12.7): C calls each through an entry with its C signature
-//! (`callback.rs`), which has the C name. Capabilities, closures and arguments changed in place are
-//! refused until they cross.
+//! (`callback.rs`), which has the C name. Closures and arguments changed in place are refused until
+//! they cross.
 
 use super::refusal::Refusal;
 use super::y;

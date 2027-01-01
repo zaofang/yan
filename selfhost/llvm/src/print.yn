@@ -5,7 +5,8 @@ pkg program(m: mir.Program) -> str uses none =
   if m.main is Some(main)
     out.append("main fn\(main)\n")
   for e in m.exports
-    out.append("export \(quoted(e.symbol)) fn\(e.id)\n")
+    let world = if e.world then " world" else ""
+    out.append("export \(quoted(e.symbol)) fn\(e.id)\(world)\n")
   for i in range(len(m.strings))
     out.append("str \(i) \(quoted(m.strings[i]))\n")
   for i in range(len(m.funcs))

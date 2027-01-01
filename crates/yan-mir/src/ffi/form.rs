@@ -197,6 +197,9 @@ pub enum Passed {
     View(Option<Form>),
     /// The address of it. C gives up what it holds where `taken`.
     Address { of: Form, taken: bool },
+    /// Nothing: a capability, which has a handler in native code where `served`. The `yan_world` must
+    /// grant it under the name `cap`, which one that reaches nothing of the host's does not have.
+    Granted { cap: Option<String>, served: bool },
 }
 
 /// The C function that calls an export.
@@ -218,14 +221,20 @@ impl Export {
         ret.into_iter().chain(err)
     }
 
+    /// Whether C passes a `yan_world` first.
+    pub fn takes_world(&self) -> bool {
+        (self.params.iter()).any(|p| matches!(p, Passed::Granted { .. }))
+    }
+
     /// The integer and the floating registers that C passes.
     pub fn registers(&self) -> (usize, usize) {
-        let mut ints = self.by_address().count();
+        let mut ints = self.by_address().count() + usize::from(self.takes_world());
         let mut floats = 0;
         for p in &self.params {
             match p {
                 Passed::Register(Form::Scalar(Scalar::F64)) => floats += 1,
                 Passed::View(_) => ints += 2,
+                Passed::Granted { .. } => {}
                 _ => ints += 1,
             }
         }
