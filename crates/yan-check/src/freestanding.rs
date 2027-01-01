@@ -74,22 +74,34 @@ fn own(g: &Globals, t: &Named) -> bool {
     g.traits.contains_key(&name) && !g.is_std_trait(&name)
 }
 
-/// E301 for each capability of `main` that the platform would have to bind and for the first
-/// expression of a function that needs memory before `alloc` is bound, and E320 at the first
-/// call of each `std`-tier module in a function `main` reaches. A target without an operating system
-/// has no library to load, so a call of a foreign function is E320 there too, one per function.
+/// E301 for a `main` whose manifest names no function for a panic to call (`no_abort`), for each
+/// capability of `main` that the platform would have to bind and for the first expression of a
+/// function that needs memory before `alloc` is bound, and E320 at the first call of each
+/// `std`-tier module in a function `main` reaches. A target without an operating system has no
+/// library to load, so a call of a foreign function is E320 there too, one per function.
 pub(super) fn check(
     g: &Globals,
     (file, src): (&str, &str),
     graph: &Graph,
     unserved: &heap_use::Bodies,
     module: &str,
+    no_abort: bool,
 ) -> Vec<Diagnostic> {
     let Some((_, main, _)) = g.body("main") else {
         return Vec::new();
     };
     let item = |f: &FnDef| format!("{module}.{}", f.path.join("."));
     let mut out = Vec::new();
+    if no_abort {
+        out.push(error(
+            file,
+            src,
+            &item(main),
+            "E301",
+            main.name_span,
+            message("E301.freestanding_no_abort", &[]),
+        ));
+    }
     for p in &main.params {
         let Param::Cap { name, ty, .. } = p else {
             continue;

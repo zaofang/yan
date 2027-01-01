@@ -46693,6 +46693,29 @@
    }
   },
   {
+   "path": "pkg/e301_freestanding_no_abort",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1645"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1645",
+    "note": "a main for platform freestanding needs a function for its panics, named by `abort` in the manifest",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "src/main.yn:1:1"
+   }
+  },
+  {
    "path": "pkg/e301_freestanding_no_heap",
    "kind": "pkg",
    "milestone": "M1",

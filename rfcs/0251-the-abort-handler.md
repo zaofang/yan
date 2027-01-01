@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-31, under standing acceptance #2437)
 - Research: no study (no Claude Doc). The evidence is what Rust, Zig, Ada and C++ do, 7.1, 8.3 and 17.1,
   and `yan-rt` as it stands.
-- Rows: R1617 to R1619
+- Rows: R1617 to R1619, R1645
 
 ## Summary
 
@@ -68,9 +68,8 @@ its extern block.
 
 ### D5: a program without one
 
-R324 says that the program binds one, so a `main` for `freestanding` whose manifest names none is an error.
-That needs a change of the existing cases for `freestanding`, which name none, so it is a step of its own
-(#4743).
+R324 says that the program binds one, so a `main` for `freestanding` whose manifest names none is an error,
+E301 at `main` (R1645). A library names none: the program that uses it does.
 
 ## Consequences
 
@@ -81,4 +80,4 @@ That needs a change of the existing cases for `freestanding`, which name none, s
 
 ## Spec changes
 
-17.1 (R1617 to R1619), 19.1 (the field `abort`).
+17.1 (R1617 to R1619, R1645), 19.1 (the field `abort`).

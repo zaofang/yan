@@ -714,6 +714,7 @@
 "E301.closure_captures_uses_none" = "the closure captures capability `{cap}`, and {path} has a function type with `uses none`, which forbids every capability"
 "E301.freestanding_binds_none" = "platform `freestanding` binds no handler for `{cap}`; bind one with `with {cap} = ...`"
 "E301.freestanding_needs_heap" = "this needs memory, and platform `freestanding` binds no handler for `alloc`; bind one around it with `with alloc = ...`"
+"E301.freestanding_no_abort" = "nothing says what a panic does on platform `freestanding`; name a function `(kind: str, message: str)` with `abort=` in `package.yag`"
 "E301.main_binds_none" = "nothing binds a handler for `{cap}` before `main`; bind one with `with {cap} = ...`"
 "E301.opens_shield_declare" = "`{item}` opens a shield; declare `uses shield` (R812)"
 "E301.sent_through_remote" = "`{m}` is sent through `Remote`; declare `uses cluster` (R400)"
