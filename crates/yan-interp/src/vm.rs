@@ -109,6 +109,13 @@ struct Task {
     hold: yan_rt::held::Hold,
 }
 
+impl Task {
+    /// Whether a shield of the task holds the cancellation of the block at `level` (R811).
+    fn holds(&self, level: usize) -> bool {
+        !self.done && self.chain.iter().any(|s| s.floor >= level)
+    }
+}
+
 /// A `par concurrent` block that yielded mid-run.
 struct Suspended {
     tasks: Vec<Task>,
@@ -700,7 +707,9 @@ impl<'o> Vm<'o> {
         };
         let outer = self.task_base.replace(base);
         // Only the outermost block forces a deadlock (R396); a nested one yields to its task.
-        let can_yield = outer == Some(base) && !self.it.force;
+        // So does one in a function that the task called, unless a native frame is in between,
+        // whose state no park keeps.
+        let can_yield = outer.is_some() && self.chain && !self.it.force;
         self.it.in_par += 1;
         self.it.cancel.push(cancel);
         let outer_scope = self.it.scope;
@@ -721,8 +730,9 @@ impl<'o> Vm<'o> {
             let level = self.it.cancel.len();
             let runnable: Vec<bool> = tasks
                 .iter()
-                .map(|t| {
-                    let held = t.chain.iter().any(|s| s.floor >= level);
+                .enumerate()
+                .map(|(i, t)| {
+                    let held = cancelled && (t.holds(level) || self.nested_holds(i, level));
                     let wakes_for_cancel = cancelled
                         && !held
                         && !matches!(t.park, Some((false, key)) if super::sync::is_mutex_wait(key));
@@ -914,6 +924,15 @@ impl<'o> Vm<'o> {
         Ok(match out? {
             Some(r) => Flow::Exit(r),
             None => Flow::Done,
+        })
+    }
+
+    /// Whether task `i` of the block being run has a block of its own, suspended, in which a task
+    /// holds the cancellation of the block at `level` in a shield.
+    fn nested_holds(&self, i: usize, level: usize) -> bool {
+        self.suspended.iter().any(|((path, _), s)| {
+            let under = path.strip_prefix(self.task_path.as_slice());
+            under.is_some_and(|p| p.first() == Some(&i)) && s.tasks.iter().any(|t| t.holds(level))
         })
     }
 

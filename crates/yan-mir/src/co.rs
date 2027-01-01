@@ -102,7 +102,7 @@ pub fn run(p: &mut Program) {
     }
     for f in &mut p.funcs[..n] {
         let ret = f.ret.clone();
-        tasks::split(f, false, &ret);
+        tasks::split(f, false, f.params, &ret);
     }
 }
 
@@ -457,7 +457,8 @@ impl Cx {
         }
         self.co_calls(&mut f, at, reach.iter().map(|b| *b as BlockId).collect());
         // What `Suspend`s remain suspend the variant.
-        tasks::split(&mut f, true, &g.ret);
+        let given = f.params + g.params;
+        tasks::split(&mut f, true, given, &g.ret);
 
         let me = self
             .co_id
