@@ -23234,6 +23234,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/wire/json_error_names_the_kind_of_a_dict.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "17.4"
+   ],
+   "rows": [
+    "R875",
+    "R877"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "line 1, col 1: $: expected object, found array\nline 1, col 1: $: expected array, found object\nline 1, col 1: $: expected array, found object\nline 1, col 6: $.m: expected array, found object\nline 1, col 13: $.s: expected array, found object\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/json_item_names_record.yag",
    "kind": "run",
    "milestone": "M1",

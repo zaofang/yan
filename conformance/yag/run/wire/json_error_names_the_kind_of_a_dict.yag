@@ -1,0 +1,36 @@
+# spec: 17.3, 17.4
+# rows: R875, R877
+# note: a `dict[str, V]` is a json object and a dict of any other key an array of pairs, so the error at another kind says which was expected (#5086)
+# stdout:
+# line 1, col 1: $: expected object, found array
+# line 1, col 1: $: expected array, found object
+# line 1, col 1: $: expected array, found object
+# line 1, col 6: $.m: expected array, found object
+# line 1, col 13: $.s: expected array, found object
+
+@derive(Wire, Show, Eq, Hash)
+type Name = newtype[str]
+
+@derive(Wire, Show)
+class Both:
+    m: dict[int, int]
+    s: set[int]
+
+def words(t: str) -> str fail JsonError:
+    return f"{json.parse[dict[str, int]](t)?}"
+
+def ids(t: str) -> str fail JsonError:
+    return f"{json.parse[dict[int, int]](t)?}"
+
+def names(t: str) -> str fail JsonError:
+    return f"{json.parse[dict[Name, int]](t)?}"
+
+def both(t: str) -> str fail JsonError:
+    return f"{json.parse[Both](t)?}"
+
+pub def main() uses io:
+    io.print(words("[[1,2]]") else e -> f"{e}")
+    io.print(ids("{\"1\":2}") else e -> f"{e}")
+    io.print(names("{\"a\":2}") else e -> f"{e}")
+    io.print(both("{\"m\":{},\"s\":[]}") else e -> f"{e}")
+    io.print(both("{\"m\":[],\"s\":{}}") else e -> f"{e}")
