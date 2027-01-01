@@ -45,6 +45,7 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_SYNC_MUTEX_LOCK, [(_, m)]) => {
                 let p = self.scalar1(m)?;
+                self.wait_for_lock(&p);
                 let old = self.local(I64);
                 self.emit(Inst::Atomic {
                     dst: Some(old),
@@ -144,9 +145,10 @@ impl<'m> Fn<'_, 'm> {
             ty: I64,
             order: MemOrder::Release,
             failure: MemOrder::SeqCst,
-            ptr: block,
+            ptr: block.clone(),
             args: vec![Operand::Int(0)],
         });
+        self.lock_released(&block);
     }
 
     /// Drop glue of a mutex: the value's blocks, then the mutex's own.

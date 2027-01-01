@@ -45,6 +45,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "the machine checks the sender end and its layout before the call (`RtFn::ClusterMonitor`), \
          and its delivery is `actor::settle`",
     ),
+    (
+        "explore::entered",
+        "it speaks to the explorer of a native test's process, and the machine runs in none",
+    ),
 ];
 
 /// The source with its `#[cfg(test)]` modules, comments, string and char literals cut, so only

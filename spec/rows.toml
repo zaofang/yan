@@ -3530,12 +3530,22 @@ sections = "6.9, 18.4"
 
 [[entry]]
 rows = "R1381"
-topic = "`yan test --ub` does not run a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log` (its test handler of 7.3 is not the checked interpreter's, and the set binds no `net`, R792; `rand` runs under `seeded(0)`, R1488, `time` and `env` under `virtual` and `fake_env()`, R1489, `proc` under `fake_proc()`, R1490, and `fs` and `log` under `fake_fs({})` and `log_stdout(DebugLevel())`, R1494), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run (a property test runs its cases there, R1496); `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627, #4092)"
+topic = "`yan test --ub` does not run a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log` (its test handler of 7.3 is not the checked interpreter's, and the set binds no `net`, R792; `rand` runs under `seeded(0)`, R1488, `time` and `env` under `virtual` and `fake_env()`, R1489, `proc` under `fake_proc()`, R1490, and `fs` and `log` under `fake_fs({})` and `log_stdout(DebugLevel())`, R1494), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run (a property test runs its cases there, R1496); `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627, #4092)"
 sections = "18.4"
 
 [[entry]]
 rows = "R1653"
 topic = "`yan --backend cranelift test` runs every selected `test_` function, `ex` line and doc fence as native code under the test handlers of 7.3, none from the cache, each test and each case of a property test in a process of its own started by exec, with the interpreter's verdicts, messages, output and counterexamples; a process that ends before it says how its test ended fails the test, whatever its status, and the processes that a test leaves behind end with it, a wall-clock limit of 60 s stands in for the step budget, a test native code cannot run is an E017 while the others run, and the repro and the JSON record name the backend (RFC 0128 D6, #4844)"
+sections = "18.4"
+
+[[entry]]
+rows = "R1657"
+topic = "`yan --backend cranelift test --explore` runs each schedule of an explored test as native code in a process of its own: a task yields before the same operations as on the interpreter, whose explorer chooses each next task, so the schedules, their count, the verdicts, the shrunk counterexample and the trace in `.yan/found/` are the interpreter's, and the repro names the backend (RFC 0255 D1, #4840)"
+sections = "18.4"
+
+[[entry]]
+rows = "R1658"
+topic = "`yan test --ub`, with `--fuzz` too, means one thing under every `--backend`: the checked interpreter on the MIR that native code is made of, with the output and the repro of the run without `--backend` (RFC 0255 D2, #4840)"
 sections = "18.4"
 
 [[entry]]

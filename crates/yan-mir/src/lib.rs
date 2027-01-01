@@ -22,7 +22,7 @@ mod validate;
 
 pub use layout::{Layout, SumLayout, atomic_cell};
 pub use lower::export::refused_exports;
-pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
+pub use lower::refusal::{Refusal, lower_explored, lower_located, lower_property_case, lower_test};
 pub use lower::shape::default_layout;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
@@ -982,6 +982,10 @@ pub enum RtFn {
     /// `(Ptr word, expected, order, in_task) -> i64`: `Atomic.wait` on a 32-bit word (RFC 0089);
     /// 1 when it parked the task, 2 when the task is cancelled, as for `ChanRecv`.
     FutexWait,
+    /// `(op, word, in_task) -> i64`, in a build for `yan test --explore` alone (18.4): 1 when it
+    /// parked the task, as for `ChanRecv`. Op 0 yields before a synchronizing operation, op 1
+    /// waits while the lock flag at `word` is taken, and op 2 says that a lock was released.
+    Explore,
     /// `(Ptr word, count)`: release up to `count` tasks parked on the word.
     FutexNotify,
     /// `(Ptr keys, Ptr at, Ptr out, in_task) -> i64`: `select_wait`'s ready arm into `out`; 1, 2

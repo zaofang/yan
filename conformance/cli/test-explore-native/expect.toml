@@ -1,0 +1,10 @@
+spec = "18.4"
+rows = ["R1657", "R304", "R300"]
+note = "`--explore` with `--backend cranelift` runs each schedule as native code and says of each test what the interpreter says (`test-explore-lost-update`, `-deadlock`, `-pct-pinned` and `-every-schedule` hold the same tests): the same number of executions and estimate, the same shrunk schedule in the output and in .yan/found/, and a repro that names the backend"
+commands = [["--backend", "cranelift", "test", "--explore"]]
+exit = 1
+files = [
+    ".yan/found/365e8766e8e245a79d97183e23f223aa220ba3c6f48082f6e567d70330e67031-dc29475d83cd7df0.toml",
+    ".yan/found/6677d6063db7af757ff8fcd113208f55a31d9d3a148f3afc33d6af9ca0e8962c-dc29475d83cd7df0.toml",
+    ".yan/found/c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f-4d8a3eb1849b9fef.toml",
+]

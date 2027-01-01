@@ -1232,6 +1232,7 @@ const RT: &[RtFn] = &[
     RtFn::ChanTrySend,
     RtFn::ChanTryRecv,
     RtFn::FutexWait,
+    RtFn::Explore,
     RtFn::FutexNotify,
     RtFn::SelectWait,
     RtFn::ChanDrain,
@@ -3077,6 +3078,12 @@ fn rt_fn(
             "yan_rt_futex_wait",
             futex::yan_rt_futex_wait as *const u8,
             &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::Explore => (
+            "yan_rt_explore",
+            yan_rt::explore::yan_rt_explore as *const u8,
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::FutexNotify => (

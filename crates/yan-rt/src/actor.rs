@@ -465,6 +465,13 @@ pub extern "C" fn yan_rt_actor_ran() {
     sched::progressed();
 }
 
+/// Whether the running task runs a queued message, which no other task's step interrupts.
+#[cfg(feature = "hosted")]
+pub(crate) fn in_message() -> bool {
+    let me = sched::path();
+    with(|st| st.messages.iter().any(|(p, _)| *p == me))
+}
+
 /// A new actor with the `words` slots at `state`, a child of the innermost supervisor, with
 /// overflow `policy` 0 `Block`, 1 `DropOldest`, 2 `DropNew` or 3 `Reject` (R974): `restart` 0
 /// permanent, 1 transient, 2 temporary, restarted by calling `thunk(code, env, actor)`. `drop`

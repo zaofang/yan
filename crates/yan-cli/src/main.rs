@@ -1035,11 +1035,10 @@ fn run(cli: Cli) -> ExitCode {
             explore,
             estimate,
         } => {
-            if explore.is_some() && cli.backend != Backend::Interp {
+            if explore.is_some() && cli.backend == Backend::Machine {
                 return tool_failure(
-                    "not supported yet: `yan test --explore` on a native backend: schedule \
-                     exploration runs on the interpreter in M1, and native builds in M2 (R304, \
-                     R378)",
+                    "not supported yet: `yan test --explore` on the checked machine: schedules are \
+                     explored on the interpreter or as native code (R304)",
                 );
             }
             if explore.is_some() && ub {
@@ -1065,7 +1064,6 @@ fn run(cli: Cli) -> ExitCode {
             // `--ub` checks its flags and seed first, for `--fuzz NAME --ub` too (R1381).
             let ub_seed = if ub {
                 let with = UbWith {
-                    native: cli.backend != Backend::Interp,
                     sim: sim.is_some(),
                     cases: cases.is_some(),
                     bench,
@@ -1092,13 +1090,13 @@ fn run(cli: Cli) -> ExitCode {
                      fuzzing lands (R303, #4093)",
                 );
             }
-            if cli.backend == Backend::Machine {
+            if cli.backend == Backend::Machine && ub_seed.is_none() {
                 return tool_failure(
                     "not supported yet: `yan test` on the machine backend: tests run on the \
                      checked interpreter with `--ub`",
                 );
             }
-            if cli.backend == Backend::Cranelift {
+            if cli.backend == Backend::Cranelift && explore.is_none() && ub_seed.is_none() {
                 let flag = [
                     (sim.is_some(), "--sim"),
                     (coverage, "--coverage"),
@@ -1130,6 +1128,7 @@ fn run(cli: Cli) -> ExitCode {
                 let opts = explore::Opts {
                     budget,
                     estimate_only: estimate,
+                    native: cli.backend == Backend::Cranelift,
                 };
                 return explore_tests(
                     format,
@@ -1634,8 +1633,6 @@ fn explore_tests(
 /// The flags given with `yan test --ub` that it refuses.
 #[derive(Clone, Copy, Default)]
 struct UbWith {
-    /// `--backend` other than the interpreter.
-    native: bool,
     sim: bool,
     cases: bool,
     bench: bool,
@@ -1647,7 +1644,6 @@ struct UbWith {
 /// benches and snapshot updates run on the interpreter (6.7, R1104).
 fn ub_refused(with: UbWith) -> Option<String> {
     let flag = [
-        (with.native, "--backend"),
         (with.sim, "--sim"),
         (with.cases, "--cases"),
         (with.bench, "--bench"),
@@ -2980,13 +2976,6 @@ print_module(m: str) -> str uses none =
     fn test_ub_refuses_each_flag_it_cannot_honour_and_names_it() {
         assert_eq!(ub_refused(UbWith::default()), None);
         let cases = [
-            (
-                UbWith {
-                    native: true,
-                    ..UbWith::default()
-                },
-                "--backend",
-            ),
             (
                 UbWith {
                     sim: true,

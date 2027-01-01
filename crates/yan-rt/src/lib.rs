@@ -53,6 +53,9 @@ pub mod dynslots;
 pub mod elem;
 #[allow(unsafe_code)]
 pub mod envhandler;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+pub mod explore;
 #[allow(unsafe_code)]
 pub mod fault;
 #[allow(unsafe_code)]

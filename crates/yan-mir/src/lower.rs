@@ -33,6 +33,7 @@ mod entry;
 mod env;
 mod error;
 mod exits;
+mod explore;
 pub mod export;
 mod extern_call;
 mod fault;

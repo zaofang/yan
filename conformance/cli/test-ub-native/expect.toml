@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R1658", "R1380"]
+note = "`yan test --ub` is the same run under every backend, since the checked interpreter runs the MIR that native code is made of: with `--backend cranelift` it finds the read through a freed allocation of `test-ub-report`, warns of the live one, and prints the same repro"
+commands = [["--backend", "cranelift", "test", "--ub"]]
+exit = 1

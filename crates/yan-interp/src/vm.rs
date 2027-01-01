@@ -2106,6 +2106,13 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
+                    _ if self.it.park_ok
+                        && crate::explore::active()
+                        && yan_std::registry::synchronizes(id)
+                        && super::sync::preempt(&mut self.it) =>
+                    {
+                        Ok(Value::Unit)
+                    }
                     Bind::Process => {
                         let grants = crate::proc::scoped_ceiling(
                             &self.it.ceiling,

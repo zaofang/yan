@@ -78,13 +78,11 @@ fn fuzz_with_ub_runs_on_the_checked_interpreter_and_for_needs_fuzz() {
         "{out}"
     );
     assert!(lines[1].starts_with("fuzz m.test_rare: ") && lines[1].ends_with(" edges"));
-    // `--ub` refuses a native backend with `--fuzz` too (R1381).
-    let (code, _, err) = yan(
-        &dir,
-        &["--backend", "cranelift", "test", "--fuzz", "all", "--ub"],
-    );
-    assert_eq!(code, Some(2), "{err}");
-    assert!(err.contains("`yan test --ub --backend`"), "{err}");
+    // The checked interpreter runs the MIR of every backend (R1658).
+    let native = ["--backend", "cranelift", "test", "--fuzz", "all", "--ub"];
+    let (code, again, err) = yan(&dir, &native);
+    assert_eq!(code, Some(1), "{err}");
+    assert_eq!(again.lines().next(), Some(lines[0]));
     let (code, _, err) = yan(&dir, &["test", "--for", "5s"]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--fuzz"), "{err}");

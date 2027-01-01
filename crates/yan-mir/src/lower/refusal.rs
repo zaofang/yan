@@ -92,6 +92,15 @@ pub fn lower_property_case(
     super::prop::in_case(|| lower_test(m, written, mode))
 }
 
+/// [`lower_property_case`] with the scheduling points of `yan test --explore` (18.4).
+pub fn lower_explored(
+    m: &y::Module,
+    written: &y::Module,
+    mode: yan_core::build_mode::BuildMode,
+) -> Result<(Program, Vec<Inline>), Refusal> {
+    super::explore::in_explored(|| lower_property_case(m, written, mode))
+}
+
 /// `r`, noting `at` as the refused construct's span when `r` is the first refusal out.
 pub(super) fn at<T>(r: R<T>, at: Span) -> R<T> {
     if r.is_err() {
