@@ -4738,3 +4738,13 @@ sections = "6.7, 9.1"
 rows = "R1632"
 topic = "the operations of `std.net` that wait, `tcp_connect`, `accept`, `send` and `recv`, declare `Cancelled | Timeout` beside `NetError` and fail `Cancelled` in a cancelled task; `accept` declares `Draining` too and fails with it at once in a draining scope, with a connection queued or not, while `recv` and `send` on a stream it has work until the grace ends (corrects R789, #4831)"
 sections = "17.3, 9.4"
+
+[[entry]]
+rows = "R1635"
+topic = "a subscript that a use finds again in its own body, or in the body of a subscript that it uses, is E431 at the subscript's name, once; no number of uses in a module makes one of a subscript that does not do so an error (#4832)"
+sections = "4.4"
+
+[[entry]]
+rows = "R1636"
+topic = "each name that a subscript's body binds, with `let`, in a pattern or as the name of a loop or a case, is the body's own at each use: it hides no name of the caller and is not the name of another use in the same function; a place that a subscript yields may be one that another subscript yields, for a write too (#4832)"
+sections = "4.4"

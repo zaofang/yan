@@ -86,10 +86,11 @@ impl Lower<'_, '_, '_> {
             self.learn(s);
         }
         if let Some(inlined) = self.inline_sub(s) {
-            for t in inlined? {
-                self.stmt(&t)?;
-            }
-            return Ok(());
+            let (stmts, sub) = inlined?;
+            self.inlined.push(sub);
+            let done = stmts.iter().try_for_each(|t| self.stmt(t));
+            self.inlined.pop();
+            return done;
         }
         match &s.kind {
             // A jump out of a streaming `par for` body (RFC 0145 D4, `par_each.rs`).
