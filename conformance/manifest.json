@@ -18073,6 +18073,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/else_binders_are_their_own.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "8.1"
+   ],
+   "rows": [
+    "R961",
+    "R962"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x1 x2\nok\nx1\nx2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/else_results_in_inner_block.yag",
    "kind": "run",
    "milestone": "M1",
@@ -31799,6 +31816,21 @@
    "flags": [],
    "expect": [],
    "stdout": "4\nhi!\nTrue\n1.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/std_generics_beside_a_type_t.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 1, 2, 3] 4\n[T(n=5)]\n2\n",
    "exit": 0
   },
   {
