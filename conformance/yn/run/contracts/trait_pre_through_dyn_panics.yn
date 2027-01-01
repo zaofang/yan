@@ -1,0 +1,27 @@
+-- spec: 8.5
+-- rows: R1633, R1634
+-- note: a call through `dyn` checks the `pre` of the trait in the impl it reaches (#4827)
+-- panic: contract: precondition failed
+-- stdout:
+-- 10
+-- exit: 101
+
+trait Scale
+  by(self, k: int) -> int
+    pre k > 0 and k % 2 == 0
+
+type Ten = { n: int }
+
+type Two = { n: int }
+
+impl Scale for Ten
+  by(self, k: int) -> int = self.n * k
+
+impl Scale for Two
+  by(self, k: int) -> int = self.n + k
+
+run(s: dyn Scale, k: int) -> int = s.by(k)
+
+main() uses io =
+  io.print("\(run(Ten(n: 5) as dyn Scale, 2))")
+  io.print("\(run(Two(n: 5) as dyn Scale, 3))")

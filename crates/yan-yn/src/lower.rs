@@ -658,6 +658,22 @@ impl Lower<'_> {
             let decs = m.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?;
             self.doc = self.doc_above(m.sig.span.line);
             let mut def = self.fn_def(&m.sig, m.default.as_ref(), false)?;
+            if !m.contracts.is_empty() {
+                // As Yan Agent has it, whose `...` states no body (21.2).
+                let hole = h::Expr {
+                    kind: h::ExprKind::Hole,
+                    span: m.sig.span,
+                    paren: false,
+                };
+                def.body = Some(h::Body {
+                    doc: None,
+                    contracts: self.contracts(&m.contracts)?,
+                    stmts: vec![h::Stmt {
+                        kind: h::StmtKind::Expr(hole),
+                        span: m.sig.span,
+                    }],
+                });
+            }
             def.unsafe_at = m.unsafe_;
             sigs.push((decs, def));
         }

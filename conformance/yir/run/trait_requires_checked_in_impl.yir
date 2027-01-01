@@ -1,0 +1,59 @@
+-- spec: 8.5, 10.2
+-- rows: R1633
+-- note: `requires` and `ensures` on a trait's signature in Yan Core hold in every impl; one that states a `requires` of its own has it in place of the trait's (#4827)
+-- panic: contract: precondition failed
+-- stdout:
+-- 4
+-- 0
+-- exit: 101
+
+module conf.traitreq
+
+trait Half {
+    fn half(let self: Self, let n: i64) -> i64
+        requires gt_i64(let n, let 0)
+        ensures ge_i64(let out, let 0)
+}
+
+record A { k: i64 }
+
+record B { k: i64 }
+
+impl Half for A {
+    fn half(let self: A, let n: i64) -> i64 {
+        let h: i64 = floordiv_i64(let n, let 2)
+        ret h
+    }
+}
+
+impl Half for B {
+    fn half(let self: B, let n: i64) -> i64
+        requires ge_i64(let n, let 0)
+    {
+        let h: i64 = floordiv_i64(let n, let 2)
+        ret h
+    }
+}
+
+fn of[T: Type is Half](let t: T, let n: i64) -> i64 {
+    let h: i64 = Half.half(let t, let n)
+    ret h
+}
+
+fn show(cap io: Io, let n: i64) -> Unit {
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let a: A = A { k: 0 }
+    let b: B = B { k: 0 }
+    let x: i64 = of[A](let a, let 8)
+    show(cap io, let x)
+    let y: i64 = of[B](let b, let 0)
+    show(cap io, let y)
+    let z: i64 = of[A](let a, let 0)
+    show(cap io, let z)
+    ret ()
+}

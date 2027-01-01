@@ -3347,6 +3347,35 @@
    ]
   },
   {
+   "path": "yag/fail/contracts/e622_impl_asks_for_more.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E622",
+     "line": 26,
+     "col": 13
+    },
+    {
+     "code": "E622",
+     "line": 29,
+     "col": 13
+    },
+    {
+     "code": "E622",
+     "line": 35,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yag/fail/contracts/n05_inferred_decreases.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15622,6 +15651,70 @@
    "expect": [],
    "stdout": "2\n",
    "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/trait_contracts_hold_in_every_impl.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6\n3\n12\n0\n2 ab\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/contracts/trait_post_owed_where_its_pre_held.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n0\n-4\n6 left\n0 left\n4\n0\n",
+   "exit": 101,
+   "panic": "contract: postcondition failed"
+  },
+  {
+   "path": "yag/run/contracts/trait_post_through_bound_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 101,
+   "panic": "contract: postcondition failed"
+  },
+  {
+   "path": "yag/run/contracts/trait_pre_by_name_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101,
+   "panic": "contract: precondition failed"
   },
   {
    "path": "yag/run/contracts/unreachable_panics.yag",
@@ -31715,6 +31808,41 @@
    "exit": 0
   },
   {
+   "path": "yn/run/contracts/trait_contracts_below_a_signature.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3",
+    "8.5"
+   ],
+   "rows": [
+    "R1634",
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8\n3\n",
+   "exit": 101,
+   "panic": "contract: precondition failed"
+  },
+  {
+   "path": "yn/run/contracts/trait_pre_through_dyn_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1633",
+    "R1634"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "10\n",
+   "exit": 101,
+   "panic": "contract: precondition failed"
+  },
+  {
    "path": "yn/run/contracts/while_invariant_panics.yn",
    "kind": "run",
    "milestone": "M3",
@@ -40810,6 +40938,26 @@
    ]
   },
   {
+   "path": "yir/fail/e428_trait_pre_reads_a_linear_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.5",
+    "8.4"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 35,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e429_contract_calls_once.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -43307,6 +43455,23 @@
    "expect": [],
    "stdout": "A~\u00e9\n",
    "exit": 0
+  },
+  {
+   "path": "yir/run/trait_requires_checked_in_impl.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5",
+    "10.2"
+   ],
+   "rows": [
+    "R1633"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n0\n",
+   "exit": 101,
+   "panic": "contract: precondition failed"
   },
   {
    "path": "yir/run/try_failing_closure_call.yir",

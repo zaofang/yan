@@ -75,6 +75,7 @@ mod impl_head_tests;
 mod impls;
 #[cfg(test)]
 mod impls_tests;
+mod inherited;
 mod inst;
 mod intrinsic_args;
 #[cfg(test)]
@@ -144,6 +145,7 @@ mod written_impls_tests;
 pub use flags::{
     closure_drop_flags, drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at,
 };
+pub use inherited::on_entry;
 pub use loans::is_temporary;
 pub use post::check_optimized;
 pub use views::par_exports;
@@ -209,6 +211,17 @@ fn generic_bound_calls(
             diags.push(error(file, src, &c.item, "E017", c.span, msg));
         }
     }
+}
+
+/// What the names of trait `t` stand for in its impl `i` (R1216): `Self`, the associated types
+/// and the trait's type parameters.
+pub fn impl_env(i: &Impl, t: &Trait) -> yan_core::subst::Env {
+    let (own, _) = methods::assoc_env(i);
+    let mut args = i.trait_.args.clone();
+    yan_core::subst::targs(&mut args, &own, &mut |_| {});
+    let mut env = own;
+    env.extend(yan_core::subst::env(&t.tparams, &args));
+    env
 }
 
 pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
@@ -363,6 +376,9 @@ fn run(
         cx.outer = outer;
         cx.key = key.clone();
         cx.contracts(&def.contracts);
+        if let Some(sig) = g.methods.stated(&key) {
+            cx.inherits(def, sig);
+        }
         if let Some(b) = &def.body {
             let entry = cx.flow.cur;
             cx.block(b);
@@ -476,14 +492,16 @@ fn run(
                 }
             }
             (ItemKind::Trait(t), ItemKind::Trait(ot)) => {
-                for (f, o) in (t.sigs.iter().zip(&ot.sigs)).filter(|(f, _)| f.body.is_some()) {
+                let own = methods::implicit(t);
+                let stated = |f: &FnDef| f.body.is_some() || !f.contracts.is_empty();
+                for (f, o) in (t.sigs.iter().zip(&ot.sigs)).filter(|(f, _)| stated(f)) {
                     let key = format!("{}.{}", t.path.join("."), f.path.join("."));
-                    // A default body's `Self` and the trait's parameters are its own (#2793
-                    // item 2).
+                    // The `Self` of a default body or a clause and the trait's parameters are
+                    // its own (#2793 item 2).
                     let c = body(
                         key.clone(),
                         (f, o),
-                        g.methods.outer(&key),
+                        &own,
                         false,
                         false,
                         format!("{module}.{}", f.path.join(".")),

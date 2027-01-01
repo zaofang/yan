@@ -1242,7 +1242,7 @@ pub fn tool(
     spent: &mut u64,
 ) -> R<Result<String, String>> {
     // The checks of R340, and the one of the arguments, are functions of the module that runs.
-    let refined = yan_opt::check_refined(m).map_err(|e| match e {
+    let refined = yan_opt::with_checks(m).map_err(|e| match e {
         yan_opt::Error::Unsupported(what) => Stop::Unsupported(what),
         yan_opt::Error::Diag(d) => Stop::Unsupported(d.message.clone()),
     })?;

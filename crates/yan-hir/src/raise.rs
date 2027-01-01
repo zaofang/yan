@@ -1074,7 +1074,17 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         contracts.insert((examples + k).min(contracts.len()), c);
     }
     let body = match &f.body {
-        None => None,
+        None if contracts.is_empty() => None,
+        // A trait's method that states its contracts and no default body.
+        None => Some(Body {
+            doc: None,
+            contracts,
+            stmts: vec![stmt(StmtKind::Expr(crate::Expr {
+                kind: ExprKind::Hole,
+                span: f.name_span,
+                paren: false,
+            }))],
+        }),
         Some(blk) => {
             let mut b = Fold::new(std, marks, locals, &blk.stmts);
             let mut stmts = b.stmts(&blk.stmts)?;

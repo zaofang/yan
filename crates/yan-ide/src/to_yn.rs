@@ -329,12 +329,25 @@ impl Conv {
                         .sigs
                         .iter()
                         .map(|(decs, f)| {
-                            let d = self.func(f, FnKind::Plain)?;
+                            let mut d = self.func(f, FnKind::Plain)?;
+                            // A body that is one hole states the signature (21.2).
+                            let hole = f.body.as_ref().is_some_and(|b| {
+                                matches!(b.stmts.as_slice(), [h::Stmt { kind: h::StmtKind::Expr(e), .. }]
+                                    if matches!(e.kind, h::ExprKind::Hole))
+                            });
+                            let mut stated = Vec::new();
+                            if let Body::Block { contracts, .. } = &mut d.body
+                                && hole
+                                && !contracts.is_empty()
+                            {
+                                stated = std::mem::take(contracts);
+                            }
                             Ok(TraitMethod {
                                 attrs: decs.iter().map(attr).collect::<R<_>>()?,
                                 unsafe_: d.unsafe_,
                                 sig: d.sig,
                                 default: match d.body {
+                                    _ if !stated.is_empty() => None,
                                     Body::Block { contracts, stmts }
                                         if f.body.is_some()
                                             && (!stmts.is_empty() || !contracts.is_empty()) =>
@@ -344,6 +357,7 @@ impl Conv {
                                     b if f.body.is_some() => Some(b),
                                     _ => None,
                                 },
+                                contracts: stated,
                             })
                         })
                         .collect::<R<_>>()?,

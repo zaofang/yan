@@ -1,0 +1,30 @@
+-- spec: 15.3, 8.5
+-- rows: R1634, R1633
+-- note: a trait's signature takes `pre` and `post` lines below it without a default body, and beside one in a default's block; every impl keeps them (#4827)
+-- panic: contract: precondition failed
+-- stdout:
+-- 8
+-- 3
+-- exit: 101
+
+trait Step
+  next(self, by: int) -> int
+    pre by > 0
+    post out > old(by)
+  back(self, by: int) -> int =
+    pre by >= 0
+    0 - by
+
+type At = { n: int }
+
+impl Step for At
+  next(self, by: int) -> int = self.n + by
+  back(self, by: int) -> int = self.n - by
+
+go[S: Step](s: S, by: int) -> int = s.next(by)
+
+main() uses io =
+  let a = At(n: 5)
+  io.print("\(go(a, 3))")
+  io.print("\(a.back(2))")
+  io.print("\(go(a, 0))")

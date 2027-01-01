@@ -1,0 +1,26 @@
+# spec: 8.5
+# rows: R1633
+# note: a caller that knows only the trait gets what its `post` says or a panic: an impl that breaks it panics on return (#4827)
+# stdout:
+# 3
+# exit: 101
+# panic: contract: postcondition failed
+
+trait Gap:
+    def gap(self: Self, n: int) -> int:
+        post out >= 0
+        ...
+
+class From:
+    n: int
+
+impl Gap for From:
+    def gap(self: Self, n: int) -> int:
+        return self.n - n
+
+def far[G: Gap](g: G, n: int) -> int:
+    return g.gap(n)
+
+pub def main() uses io:
+    io.print(f"{far(From(n=4), 1)}")
+    io.print(f"{far(From(n=1), 4)}")

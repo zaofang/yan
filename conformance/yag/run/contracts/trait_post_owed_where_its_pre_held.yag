@@ -1,0 +1,63 @@
+# spec: 8.5
+# rows: R1633
+# note: an impl that takes more calls than its trait owes the trait's `post` for those the trait takes, by the values on entry (#4827)
+# stdout:
+# 3
+# 0
+# -4
+# 6 left
+# 0 left
+# 4
+# 0
+# exit: 101
+# panic: contract: postcondition failed
+
+trait Step:
+    def step(self: Self, n: int) -> int:
+        pre n > 0
+        post out > n
+        ...
+    def spend(self: Self, var budget: int, n: int) -> int:
+        pre budget >= n
+        pre n > 0
+        post out == old(budget) - n
+        ...
+
+class Any:
+    k: int
+
+class Off:
+    k: int
+
+impl Step for Any:
+    def step(self: Self, n: int) -> int:
+        pre n > -10
+        return n + n - self.k
+    def spend(self: Self, var budget: int, n: int) -> int:
+        pre True
+        budget = budget - n if budget >= n else 0
+        return budget
+
+impl Step for Off:
+    def step(self: Self, n: int) -> int:
+        pre n >= 0
+        return n
+    def spend(self: Self, var budget: int, n: int) -> int:
+        return budget - n
+
+def up[S: Step](s: S, n: int) -> int:
+    return s.step(n)
+
+def main() uses io:
+    io.print(str(up(Any(k=1), 2)))
+    io.print(str(up(Any(k=0), 0)))
+    io.print(str(Any(k=0).step(-2)))
+    budget = 8
+    left = Any(k=0).spend(&budget, 2)
+    io.print(f"{left} left")
+    less = Any(k=0).spend(&budget, 7)
+    io.print(f"{less} left")
+    budget = 5
+    io.print(str(Off(k=0).spend(&budget, 1)))
+    io.print(str(Off(k=0).step(0)))
+    io.print(str(Off(k=0).step(5)))

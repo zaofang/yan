@@ -153,16 +153,18 @@ impl Cx<'_, '_> {
                 continue;
             }
             let p = p.to_owned();
-            let param = self
-                .env
-                .get(&p)
-                .filter(|b| matches!(b.kind, Kind::Param(_)));
-            let once = param.is_some_and(|b| b.ty.as_ref().is_some_and(crate::is_once_fn));
-            if param.is_some() && (once || self.copies_linear(&p)) {
+            if self.no_snapshot(&p) {
                 let msg = yan_diag::message("E428.snapshot", &[("n", &n.to_string()), ("p", &p)]);
                 self.err("E428", sp, msg);
             }
         }
+    }
+
+    /// Whether `p` is a parameter that has no snapshot.
+    pub(crate) fn no_snapshot(&self, p: &Name) -> bool {
+        let param = (self.env.get(p)).filter(|b| matches!(b.kind, Kind::Param(_)));
+        let once = param.is_some_and(|b| b.ty.as_ref().is_some_and(crate::is_once_fn));
+        param.is_some() && (once || self.copies_linear(p))
     }
 
     /// E429 (R1518): a clause that calls a `once` parameter, or the result `out` of `once`

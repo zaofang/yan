@@ -74,6 +74,7 @@ pub(crate) struct Prove<'a> {
     pres: &'a Pres,
     /// Of the function being checked.
     contracts: &'a [j::Contract],
+    inherited: Option<&'a Inherited>,
     name: String,
     params: Vec<String>,
     positional: usize,
@@ -109,6 +110,7 @@ impl<'a> Prove<'a> {
             code: cx.prove?,
             pres: &cx.pres,
             contracts: &body.contracts,
+            inherited: cx.inherited.get(&f.name_span),
             name: f.name.clone(),
             params: names(&f.params),
             positional: positional(&f.params),
@@ -116,15 +118,24 @@ impl<'a> Prove<'a> {
     }
 }
 
+/// What a method has from its trait (8.5 rule 5).
+pub(crate) struct Inherited {
+    /// The clauses that are checked as its own.
+    pub clauses: Vec<j::Contract>,
+    /// The trait's `pre` where the method states its own: what the trait's `post` is owed under.
+    pub given: Vec<j::Expr>,
+}
+
 impl Solver<'_> {
     /// The function's own `requires` hold in its body (R340), and `old_p` is `p` on entry.
     pub(super) fn entry(&mut self, f: &mut Facts) {
-        let Some((contracts, params)) =
-            self.prove.as_ref().map(|p| (p.contracts, p.params.clone()))
+        let Some((contracts, inherited, params)) =
+            (self.prove.as_ref()).map(|p| (p.contracts, p.inherited, p.params.clone()))
         else {
             return;
         };
-        for c in contracts {
+        let inherited = inherited.iter().flat_map(|i| &i.clauses);
+        for c in contracts.iter().chain(inherited) {
             if let j::Contract::Pre(e) = c {
                 self.assume(e, true, f);
             }
@@ -215,7 +226,9 @@ impl Solver<'_> {
 
     /// Each `ensures` where the function returns `value`, bound to `out`.
     pub(super) fn returns(&mut self, at: Span, value: Option<&j::Expr>, f: &Facts) {
-        let Some(contracts) = self.prove.as_ref().map(|p| p.contracts) else {
+        let Some((contracts, inherited, params)) =
+            (self.prove.as_ref()).map(|p| (p.contracts, p.inherited, p.params.clone()))
+        else {
             return;
         };
         let mut f = f.clone();
@@ -230,14 +243,37 @@ impl Solver<'_> {
                 f.lin.extend(eq(&Lin::term(len("out")), &Lin::term(len(n))));
             }
         }
-        let posts = contracts.iter().filter_map(|c| match c {
-            j::Contract::Post(e) => Some(e),
-            _ => None,
-        });
-        for (k, e) in posts.enumerate() {
+        fn post(c: &j::Contract) -> Option<&j::Expr> {
+            match c {
+                j::Contract::Post(e) => Some(e),
+                _ => None,
+            }
+        }
+        for (k, e) in contracts.iter().filter_map(post).enumerate() {
             let mut neg = Facts::default();
             self.assume(e, false, &mut neg);
             self.decide(at, &f, neg, &format!("`ensures` {}", k + 1));
+        }
+        let Some(inherited) = inherited else {
+            return;
+        };
+        let mut entry = Facts::default();
+        for e in &inherited.given {
+            self.assume(e, true, &mut entry);
+        }
+        for p in &params {
+            entry.subst(&var(p), &Lin::term(var(&format!("old_{p}"))));
+            entry
+                .ors
+                .retain(|d| !d.iter().flatten().any(|c| c.mentions(&len(p))));
+            entry.lin.retain(|c| !c.mentions(&len(p)));
+        }
+        f.lin.extend(entry.lin);
+        f.ors.extend(entry.ors);
+        for (k, e) in inherited.clauses.iter().filter_map(post).enumerate() {
+            let mut neg = Facts::default();
+            self.assume(e, false, &mut neg);
+            self.decide(at, &f, neg, &format!("`ensures` {} of its trait", k + 1));
         }
     }
 

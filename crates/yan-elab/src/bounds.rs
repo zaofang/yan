@@ -335,7 +335,8 @@ fn eq(a: &Lin, b: &Lin) -> Vec<Lin> {
 
 mod prove;
 mod refined;
-pub(crate) use prove::{Pres, Prove, pres};
+mod weaker;
+pub(crate) use prove::{Inherited, Pres, Prove, pres};
 
 struct Solver<'a> {
     sites: &'a HashMap<Span, Site>,
@@ -355,6 +356,8 @@ struct Edges {
     /// A labelled `continue` may target the loop; its facts are not tracked.
     unknown: bool,
 }
+
+pub(crate) use weaker::stricter;
 
 pub(crate) fn check(
     stmts: &[j::Stmt],

@@ -248,6 +248,15 @@ fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool 
     derived::same_signature(&want, f)
 }
 
+fn pres(f: &j::FuncDef) -> Vec<&j::Expr> {
+    (f.body.iter().flat_map(|b| &b.contracts))
+        .filter_map(|c| match c {
+            j::Contract::Pre(e) => Some(e),
+            _ => None,
+        })
+        .collect()
+}
+
 /// `local`: `t` is declared in the package, so its signatures are labelled where they are written,
 /// in its own module's file for a trait copied from another (R290).
 fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &mut Cx) {
@@ -313,6 +322,37 @@ fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &
                     &yan_diag::message("E298.label_declared", &[]),
                     &module,
                 );
+            }
+        } else {
+            let own = pres(f);
+            let taken = (sig.body.iter().flat_map(|b| &b.contracts))
+                .filter(|c| match c {
+                    j::Contract::Pre(_) => own.is_empty(),
+                    j::Contract::Post(_) => true,
+                    _ => false,
+                })
+                .cloned()
+                .collect();
+            let given = match own.is_empty() {
+                true => Vec::new(),
+                false => pres(sig).into_iter().cloned().collect(),
+            };
+            let inherited = crate::bounds::Inherited {
+                clauses: taken,
+                given,
+            };
+            cx.inherited.insert(f.name_span, inherited);
+            for e in crate::bounds::stricter(&own, &pres(sig)) {
+                let msg = yan_diag::message("E622", &[("name", &f.name), ("tr", tr)]);
+                cx.err("E622", e.span, tr, msg);
+                if local {
+                    let module = cx.module_of(&t.name);
+                    cx.label_in(
+                        sig.name_span,
+                        &yan_diag::message("E298.label_declared", &[]),
+                        &module,
+                    );
+                }
             }
         }
     }

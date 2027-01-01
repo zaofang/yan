@@ -4675,6 +4675,16 @@ topic = "a type may get a method of one name from two traits: a call `x.f()` tha
 sections = "17.2"
 
 [[entry]]
+rows = "R1633"
+topic = "each impl's method has the `pre` and `post` clauses that its trait states on the method's signature, with or without a default body, checked as its own at every call: by name, through a bound and through `dyn`; a `pre` of its own stands in place of the trait's and is proved from them by the solver of 8.6, else E622, unless the trait writes the same clause, and a `post` of its own is checked besides the trait's, which beside a `pre` of its own is owed where the trait's `pre` held on entry, a parameter with no snapshot there being E428 (#4827)"
+sections = "8.5, 10.2"
+
+[[entry]]
+rows = "R1634"
+topic = "in Yan, a trait's signature with no default body takes the `pre` and `post` lines that every impl keeps in an indented block below it; Yan Agent writes them above `...` (#4827)"
+sections = "15.3, 8.5"
+
+[[entry]]
 rows = "R1612"
 topic = "`with alloc = h` binds any value that implements `Allocator`, `Send` and `Sync` (E221 at the handler), in every module; in Yan Core `h` is the function value that the runtime asks for a block (E201), which `mem.serving` makes of an allocator, and binding it is an unsafe operation (E903) (RFC 0249 D3)"
 sections = "5.5, 7.3"

@@ -189,7 +189,12 @@ impl Printer {
                         );
                         match &m.default {
                             Some(body) => p.with_body(&head, body),
-                            None => p.line(&head),
+                            None => {
+                                p.line(&head);
+                                if !m.contracts.is_empty() {
+                                    p.nested(|p| p.contracts(&m.contracts));
+                                }
+                            }
                         }
                     }
                     if let Some(items) = &t.derived {

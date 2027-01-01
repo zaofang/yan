@@ -31,6 +31,8 @@ pub(crate) struct Methods<'m> {
     defaults: HashMap<String, (&'m Trait, Vec<TParam>)>,
     /// A method's name to its bodies: the trait it belongs to, if any, and the body's key.
     by_name: HashMap<String, Vec<(Option<String>, String)>>,
+    /// The signature, with its clauses, that an impl body's trait states for it, by the body's key.
+    stated: HashMap<String, &'m FnDef>,
 }
 
 /// A method call as the checks see it.
@@ -80,6 +82,11 @@ fn this() -> TParam {
     }
 }
 
+/// The type parameters a signature of `t` has besides its own: `Self`, then the trait's.
+pub(crate) fn implicit(t: &Trait) -> Vec<TParam> {
+    (std::iter::once(this()).chain(t.tparams.iter().cloned())).collect()
+}
+
 impl<'m> Methods<'m> {
     pub(crate) fn new(items: &'m [Item]) -> Self {
         let mut m = Methods::default();
@@ -89,6 +96,14 @@ impl<'m> Methods<'m> {
                 _ => None,
             })
             .collect();
+        let sigs: HashMap<(&Vec<Name>, &Vec<Name>), &FnDef> = (items.iter())
+            .filter_map(|it| match &it.kind {
+                ItemKind::Trait(t) => Some(t),
+                _ => None,
+            })
+            .flat_map(|t| t.sigs.iter().map(move |f| ((&t.path, &f.path), f)))
+            .filter(|(_, f)| !f.contracts.is_empty())
+            .collect();
         for (k, i) in impls.iter().enumerate() {
             let tr = i.trait_.path.join(".");
             let mut keys = HashMap::new();
@@ -96,6 +111,9 @@ impl<'m> Methods<'m> {
                 let name = f.path.join(".");
                 let key = impl_key(&impls, k, &name);
                 m.impls.insert(key.clone(), i);
+                if let Some(sig) = sigs.get(&(&i.trait_.path, &f.path)) {
+                    m.stated.insert(key.clone(), sig);
+                }
                 keys.insert(name, key.clone());
                 m.add((!tr.is_empty()).then(|| tr.clone()), key, f);
             }
@@ -104,9 +122,7 @@ impl<'m> Methods<'m> {
         for it in items {
             if let ItemKind::Trait(t) = &it.kind {
                 let tr = t.path.join(".");
-                let implicit: Vec<TParam> = std::iter::once(this())
-                    .chain(t.tparams.iter().cloned())
-                    .collect();
+                let implicit = implicit(t);
                 for f in t.sigs.iter().filter(|f| f.body.is_some()) {
                     let key = format!("{tr}.{}", f.path.join("."));
                     m.defaults.insert(key.clone(), (t, implicit.clone()));
@@ -301,6 +317,11 @@ impl<'m> Methods<'m> {
     /// The impl that holds body `key`, if it is an impl's.
     pub(crate) fn impl_of(&self, key: &str) -> Option<&'m Impl> {
         self.impls.get(key).copied()
+    }
+
+    /// The signature, with its clauses, that the trait of impl body `key` states for it.
+    pub(crate) fn stated(&self, key: &str) -> Option<&'m FnDef> {
+        self.stated.get(key).copied()
     }
 
     /// The trait whose default body `key` is (R1358), if it is one.
