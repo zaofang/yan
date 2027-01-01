@@ -2953,6 +2953,32 @@
    ]
   },
   {
+   "path": "yag/fail/concurrency/w863_accept_narrows_draining.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "9.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1632",
+    "R1111"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 8,
+     "col": 9
+    },
+    {
+     "code": "W863",
+     "line": 12,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/concurrency/w863_recv_narrows_timeout.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14582,6 +14608,24 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n2\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/net_accept_fails_draining.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.4",
+    "17.3"
+   ],
+   "rows": [
+    "R1632",
+    "R789",
+    "R1111"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "accepted ping\naccept: Draining()\naccept: Draining()\nin grace: more\nrecv: Cancelled()\naccept: Cancelled()\nconnect: Cancelled()\nsend: Cancelled()\n",
    "exit": 0
   },
   {

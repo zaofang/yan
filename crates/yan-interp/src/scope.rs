@@ -6,6 +6,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::Value::{self, Bool, Data, Int, Unit};
 use super::bind::{Bind, bad_args};
+use super::{Interp, R};
 
 fn handle(id: u64) -> Value {
     Data {
@@ -22,6 +23,17 @@ fn id_of(v: &Value) -> Option<u64> {
         },
         _ => None,
     }
+}
+
+/// Whether scope `s` drains (9.4). A trace holds each reading that found it so.
+pub(super) fn draining(it: &mut Interp, s: u64) -> R<bool> {
+    let poll = it.poll(Op::Draining);
+    let replayed = it.replaying() && it.taken(Op::Draining, Some(poll))?.is_some();
+    let draining = replayed || super::time::scopes(it).draining(s);
+    if draining && !it.replaying() {
+        it.ended(Op::Draining, End::Draining)?;
+    }
+    Ok(draining)
 }
 
 pub(crate) static BINDS: &[(Id, Bind)] = &[
@@ -45,15 +57,7 @@ pub(crate) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SCOPE_IS_DRAINING,
         Bind::Cap(|it, a| match a.first().and_then(id_of) {
-            Some(s) => {
-                let poll = it.poll(Op::Draining);
-                let replayed = it.replaying() && it.taken(Op::Draining, Some(poll))?.is_some();
-                let draining = replayed || super::time::scopes(it).draining(s);
-                if draining && !it.replaying() {
-                    it.ended(Op::Draining, End::Draining)?;
-                }
-                Ok(Bool(draining))
-            }
+            Some(s) => draining(it, s).map(Bool),
             None => bad_args(STD_SCOPE_IS_DRAINING),
         }),
     ),

@@ -2,7 +2,7 @@
 
 @intrinsic
 @since("1.0")
-pub def accept(var self: TcpListener) -> TcpStream fail NetError | Timeout: ...
+pub def accept(var self: TcpListener) -> TcpStream fail NetError | Draining | Cancelled | Timeout: ...
 
 @intrinsic
 @since("1.0")

@@ -953,6 +953,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1627 | a `where` clause on an alias, a record or a sum is E147, since a refinement predicate is checked only where a newtype is built (#4821) | 14.1, 15.2 |
 | R1628 | the predicate of a newtype's `where` clause reads its value as `value` and is checked, in every build mode, where the constructor is called, where the value or a part of it is assigned and after a call takes one of them `inout`; a decoder checks it of each value that it makes, in `json` and in the arguments of a served tool, where a refused value is `Invalid` at its path; a writable view of either is E201, and at a constructor call the solver of 8.6 gives E501 or W820 (#4821) | 14.1, 8.5, 17.3 |
 | R1631 | an arm of a native plain `par` that still runs does not keep the block from ending: once an arm before it left, it stops at its next loop iteration or recursive call and what it made is freed, and once an arm panicked and every arm before that one has settled the program ends (#4828) | 6.7, 9.1 |
+| R1632 | the operations of `std.net` that wait, `tcp_connect`, `accept`, `send` and `recv`, declare `Cancelled | Timeout` beside `NetError` and fail `Cancelled` in a cancelled task; `accept` declares `Draining` too and fails with it at once in a draining scope, with a connection queued or not, while `recv` and `send` on a stream it has work until the grace ends (corrects R789, #4831) | 17.3, 9.4 |
 
 <!-- /rows -->
 

@@ -90,3 +90,10 @@ programs = [
     "conformance/yn/run/items/dyn_field.yn",
     "conformance/yn/run/items/dyn_std_trait.yn",
 ]
+
+[[refused]]
+issue = "#4845"
+what = "`mem_net`"
+programs = [
+    "conformance/yag/run/concurrency/net_accept_fails_draining.yag",
+]

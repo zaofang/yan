@@ -1,0 +1,12 @@
+# spec: 9.4, 17.3
+# rows: R1632, R1111
+# expect: W863 at 8:9
+# expect: W863 at 12:5
+# note: `accept` can fail `Draining` and `Cancelled`, and `send` `Cancelled` and `Timeout`, so `?` on one in a function that declares fewer is W863 (#4831)
+
+def next_client(var l: TcpListener) -> str fail NetError | Timeout:
+    c = l.accept()?
+    return c.peer()
+
+def write(var c: TcpStream) -> None fail NetError:
+    c.send(b"x")?

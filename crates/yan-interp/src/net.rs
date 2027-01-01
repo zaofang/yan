@@ -2,10 +2,12 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use yan_rt::waits::Op;
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::time::wait_out;
+use super::scope::draining;
+use super::sync::{cancelled, cut_wait, std_failure};
 use super::{Interp, R, Value, unsupported};
 
 use HandleKind::{Listener as LISTENER, Stream as STREAM};
@@ -180,14 +182,36 @@ fn connect(it: &mut Interp, h: &Value, addr: &str) -> R<Result<Value, Value>> {
     Ok(Ok(handle(STREAM, c)))
 }
 
-/// Branches run one after another here, so a wait nothing has ended yet never ends: under a
-/// deadline it fails with `Timeout` at the deadline (9.4), and otherwise the run stops.
+/// Branches run one after another here, so a wait nothing has ended yet never ends: it fails at
+/// the deadline or at the grace end of a drain (9.4), and with neither the run stops.
 fn blocked(it: &mut Interp, op: &str) -> R<Result<Value, Value>> {
-    match wait_out(it)? {
+    match cut_wait(it)? {
         Some(t) => Ok(Err(t)),
         None => unsupported(format!(
             "`{op}` waiting on another task, in the interpreter"
         )),
+    }
+}
+
+/// An operation that may wait: in a cancelled task it fails `Cancelled` and does nothing (9.4).
+fn waits(
+    it: &mut Interp,
+    f: impl FnOnce(&mut Interp) -> R<Result<Value, Value>>,
+) -> R<Result<Value, Value>> {
+    match cancelled(it, Op::Point)? {
+        Some(e) => Ok(Err(e)),
+        None => f(it),
+    }
+}
+
+/// The next queued connection of listener `l`. A draining scope takes no new one in (R1632).
+fn accept(it: &mut Interp, l: usize) -> R<Result<Value, Value>> {
+    if draining(it, it.scope)? {
+        return Ok(Err(std_failure("error", "Draining")));
+    }
+    match it.net.listeners[l].queued.pop_front() {
+        Some(s) => Ok(Ok(handle(STREAM, s))),
+        None => blocked(it, "accept"),
     }
 }
 
@@ -258,17 +282,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_NET_TCP_CONNECT,
         Bind::CapFallible(|it, a| match a {
-            [h, addr] => connect(it, h, text(addr)),
+            [h, addr] => waits(it, |it| connect(it, h, text(addr))),
             _ => bad_args(STD_NET_TCP_CONNECT),
         }),
     ),
     (
         STD_NET_LISTENER_ACCEPT,
         Bind::CapFallible(|it, a| {
-            match it.net.listeners[index(&a[0], LISTENER)?].queued.pop_front() {
-                Some(s) => Ok(Ok(handle(STREAM, s))),
-                None => blocked(it, "accept"),
-            }
+            let l = index(&a[0], LISTENER)?;
+            waits(it, |it| accept(it, l))
         }),
     ),
     (
@@ -285,14 +307,20 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_NET_STREAM_SEND,
         Bind::CapFallible(|it, a| match a {
-            [s, Value::Bytes(b)] => Ok(send(it, index(s, STREAM)?, b)),
+            [s, Value::Bytes(b)] => {
+                let s = index(s, STREAM)?;
+                waits(it, |it| Ok(send(it, s, b)))
+            }
             _ => bad_args(STD_NET_STREAM_SEND),
         }),
     ),
     (
         STD_NET_STREAM_RECV,
         Bind::CapFallible(|it, a| match a {
-            [s, Value::Int(max)] => recv(it, index(s, STREAM)?, *max),
+            [s, Value::Int(max)] => {
+                let s = index(s, STREAM)?;
+                waits(it, |it| recv(it, s, *max))
+            }
             _ => bad_args(STD_NET_STREAM_RECV),
         }),
     ),

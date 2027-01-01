@@ -2,11 +2,11 @@
 
 @intrinsic
 @since("1.0")
-pub def send(var self: TcpStream, b: bytes) -> None fail NetError: ...
+pub def send(var self: TcpStream, b: bytes) -> None fail NetError | Cancelled | Timeout: ...
 
 @intrinsic
 @since("1.0")
-pub def recv(var self: TcpStream, max: int) -> bytes fail NetError | Timeout: ...
+pub def recv(var self: TcpStream, max: int) -> bytes fail NetError | Cancelled | Timeout: ...
 
 @intrinsic
 @since("1.0")
