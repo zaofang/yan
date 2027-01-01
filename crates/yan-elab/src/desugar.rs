@@ -250,8 +250,12 @@ pub struct Manifest {
 impl Manifest {
     /// Whether its programs run on platform `freestanding`, which profile `embedded` implies (17.1).
     pub fn freestanding(&self) -> bool {
-        self.platform.as_deref() == Some("freestanding")
-            || self.profile.as_deref() == Some("embedded")
+        self.platform.as_deref() == Some("freestanding") || self.embedded()
+    }
+
+    /// Whether the whole program has the profile `embedded` (17.1, R320).
+    pub fn embedded(&self) -> bool {
+        self.profile.as_deref() == Some("embedded")
     }
 }
 

@@ -1,0 +1,6 @@
+unsafe extern "C" lib c link "c"
+  @stack(64)
+  safe abs(n: c_int) -> c_int uses none
+
+--- The distance of `n` from zero.
+pkg size(n: c_int) -> c_int = abs(n)

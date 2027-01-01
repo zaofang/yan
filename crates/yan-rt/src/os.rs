@@ -109,6 +109,7 @@ mod imp {
     use alloc::string::String;
     use alloc::vec::Vec;
     use core::cell::{Cell, RefCell, RefMut, UnsafeCell};
+    use core::marker::PhantomData;
     use core::ops::{Deref, DerefMut};
     use once::Once;
 
@@ -142,17 +143,28 @@ mod imp {
 
     pub(crate) type OnceLock<T> = Once<T>;
 
-    /// The heap of the module: the memory after its data, which grows by an instruction. It serves
-    /// what the runtime keeps for itself; a program for `freestanding` binds a handler of `alloc`
+    /// The heap of a WebAssembly module is the memory after its data, which grows by an instruction,
+    /// and elsewhere what the board gives ([`crate::board::Pages`]). It serves what the runtime
+    /// keeps for itself; a program for `freestanding` binds a handler of `alloc`
     /// for its own values (R1616).
     pub(crate) struct System;
 
-    struct Heap(UnsafeCell<dlmalloc::Dlmalloc>);
+    #[cfg(target_arch = "wasm32")]
+    type Dlmalloc = dlmalloc::Dlmalloc;
+    #[cfg(not(target_arch = "wasm32"))]
+    type Dlmalloc = dlmalloc::Dlmalloc<crate::board::Pages>;
+
+    struct Heap(UnsafeCell<Dlmalloc>);
 
     // SAFETY: the program has one thread.
     unsafe impl Sync for Heap {}
 
-    static HEAP: Heap = Heap(UnsafeCell::new(dlmalloc::Dlmalloc::new()));
+    #[cfg(target_arch = "wasm32")]
+    static HEAP: Heap = Heap(UnsafeCell::new(Dlmalloc::new()));
+    #[cfg(not(target_arch = "wasm32"))]
+    static HEAP: Heap = Heap(UnsafeCell::new(Dlmalloc::new_with_allocator(
+        crate::board::Pages,
+    )));
 
     // SAFETY: `dlmalloc` keeps the contract, and no call of it is inside another.
     unsafe impl GlobalAlloc for System {
@@ -255,16 +267,22 @@ mod imp {
         }
     }
 
-    /// `std::thread::LocalKey` of a program with one thread.
-    pub(crate) struct Local<T>(Once<T>, fn() -> T);
+    /// How a [`Local`] starts. A type for each keeps its first use a plain call, whose stack the
+    /// bound of 17.1 can see.
+    pub(crate) trait Start<T> {
+        fn start() -> T;
+    }
 
-    impl<T> Local<T> {
-        pub(crate) const fn new(init: fn() -> T) -> Self {
-            Self(Once::new(), init)
+    /// `std::thread::LocalKey` of a program with one thread.
+    pub(crate) struct Local<T, S>(Once<T>, PhantomData<fn() -> S>);
+
+    impl<T, S: Start<T>> Local<T, S> {
+        pub(crate) const fn new() -> Self {
+            Self(Once::new(), PhantomData)
         }
 
         pub(crate) fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-            f(self.0.get_or_init(self.1))
+            f(self.0.get_or_init(S::start))
         }
 
         pub(crate) fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Result<R, ()> {
@@ -272,7 +290,7 @@ mod imp {
         }
     }
 
-    impl<T> Local<Cell<T>> {
+    impl<T, S: Start<Cell<T>>> Local<Cell<T>, S> {
         pub(crate) fn get(&self) -> T
         where
             T: Copy,
@@ -289,7 +307,7 @@ mod imp {
         }
     }
 
-    impl<T> Local<RefCell<T>> {
+    impl<T, S: Start<RefCell<T>>> Local<RefCell<T>, S> {
         pub(crate) fn with_borrow_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
             self.with(|c| f(&mut c.borrow_mut()))
         }
@@ -305,7 +323,16 @@ mod imp {
     /// `std::thread_local!` of a program with one thread.
     macro_rules! per_thread {
         ($($(#[$m:meta])* $v:vis static $n:ident: $t:ty = $e:expr;)*) => {
-            $($(#[$m])* $v static $n: crate::os::Local<$t> = crate::os::Local::new(|| $e);)*
+            $(
+                #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+                $v struct $n {}
+                impl crate::os::Start<$t> for $n {
+                    fn start() -> $t {
+                        $e
+                    }
+                }
+                $(#[$m])* $v static $n: crate::os::Local<$t, $n> = crate::os::Local::new();
+            )*
         };
     }
     pub(crate) use per_thread;
@@ -318,13 +345,14 @@ mod imp {
     }
 
     /// The machine stops: no code of the program runs again.
-    pub(crate) fn exit(_status: i32) -> ! {
+    pub(crate) fn exit(status: i32) -> ! {
         #[cfg(target_arch = "wasm32")]
-        core::arch::wasm32::unreachable();
-        #[cfg(not(target_arch = "wasm32"))]
-        loop {
-            core::hint::spin_loop();
+        {
+            let _ = status;
+            core::arch::wasm32::unreachable()
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::board::exit(status)
     }
 
     /// A line of the runtime's own has nowhere to go.

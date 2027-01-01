@@ -4590,6 +4590,11 @@ topic = "the C name of an `@export` function, its `name` or its own, has ASCII l
 sections = "3.5, 12.7, 12.8, 25"
 
 [[entry]]
+rows = "R1659"
+topic = "on an x86-64 Linux host `yan build` of a package with profile `embedded` makes an executable without a library, a loader or a symbol left over, which reads and writes no file: its board has 256 MiB of zeroed memory at `0x20000000`, the program's alone, and it ends with the status of R1619; a call of a foreign function is refused there, and so is the build on any other host (RFC 0256, #4746)"
+sections = "17.1"
+
+[[entry]]
 rows = "R1586"
 topic = "a capability, and an address of one or of a value that holds one (`Ptr`, `Owned`, `View`, `MutView`, an `Option` of these), is no C type: E904 in an extern signature or a callback's, and E916 as a field of a fixed layout (RFC 0083 D8, #1524 item 5)"
 sections = "12.3, 5.2"

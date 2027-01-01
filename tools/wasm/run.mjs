@@ -1,4 +1,4 @@
-// Runs the WebAssembly module of `wasm_leg.py` and prints what it left in its memory, as JSON.
+// Runs the WebAssembly module of `tools/bare_leg.py` and prints what it left in its memory, as JSON.
 import { readFileSync } from "node:fs";
 
 const { instance } = await WebAssembly.instantiate(readFileSync(process.argv[2]), {});

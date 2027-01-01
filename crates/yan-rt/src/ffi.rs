@@ -8,14 +8,14 @@
 //! registers; System V has six and passes the seventh and eighth on the stack in order, where a
 //! callee with seven or eight integer parameters reads them.
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 use crate::os::HashMap;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 use crate::os::Mutex;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use alloc::ffi::CString;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 use core::ffi::c_void;
 
 #[cfg(feature = "hosted")]
@@ -74,13 +74,16 @@ pub fn last_code() -> i32 {
     CODE.with(core::cell::Cell::get)
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(all(feature = "hosted", any(target_os = "linux", target_os = "android")))]
 pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: returns the calling thread's `errno`.
     unsafe { libc::__errno_location() }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
+#[cfg(all(
+    feature = "hosted",
+    any(target_os = "macos", target_os = "ios", target_os = "freebsd")
+))]
 pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: as above.
     unsafe { libc::__error() }
@@ -88,7 +91,7 @@ pub(crate) fn errno_slot() -> *mut i32 {
 
 /// Runs `f`, the foreign call, between the slot writes and reads that `check` asks for, so no
 /// other code runs between the call and the read.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 #[allow(unsafe_code)]
 fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
     if check & (SAVE | CLEAR | LAST_ERROR) == 0 {
@@ -106,7 +109,7 @@ fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
     r
 }
 
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "hosted")))]
 fn checked<T>(_check: i64, f: impl FnOnce() -> T) -> T {
     f()
 }
@@ -153,7 +156,7 @@ type FloatFn = extern "C" fn(
     f64,
 ) -> f64;
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 static SYMBOLS: Mutex<Option<HashMap<(String, String), usize>>> = Mutex::new(None);
 
 /// A link name is a bare library name: a `/` would make `dlopen` load a path relative to the cwd.
@@ -166,7 +169,7 @@ pub fn valid_link(link: &str) -> bool {
         && !link.starts_with('.')
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 fn open(link: &str) -> *mut c_void {
     // Dev symlinks (`libm.so`) are absent on many hosts; the versioned names are tried next.
     for name in [
@@ -185,12 +188,12 @@ fn open(link: &str) -> *mut c_void {
     core::ptr::null_mut()
 }
 
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "hosted")))]
 fn symbol(link: &str, _sym: &str) -> Result<usize, String> {
     Err(format!("cannot load library `{link}` on this target"))
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "hosted"))]
 fn symbol(link: &str, sym: &str) -> Result<usize, String> {
     let mut g = SYMBOLS.lock().unwrap_or_else(|e| e.into_inner());
     let cache = g.get_or_insert_with(HashMap::new);

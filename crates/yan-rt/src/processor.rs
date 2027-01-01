@@ -4,7 +4,7 @@
 //! 64-bit ARM processor has the instruction.
 
 /// The features of x86-64-v3 that this processor, or its system, lacks.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "hosted", target_arch = "x86_64"))]
 fn missing() -> Vec<&'static str> {
     macro_rules! lacks {
         ($($name:tt)*) => {
@@ -18,7 +18,7 @@ fn missing() -> Vec<&'static str> {
         .collect()
 }
 
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(all(feature = "hosted", target_arch = "x86_64")))]
 fn missing() -> Vec<&'static str> {
     Vec::new()
 }

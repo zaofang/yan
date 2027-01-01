@@ -10,7 +10,7 @@ use crate::os::prelude::*;
 pub fn sort_unstable_i64(xs: &mut [i64]) {
     static KERNEL: OnceLock<fn(&mut [i64])> = OnceLock::new();
     let k = KERNEL.get_or_init(|| {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(feature = "hosted", target_arch = "x86_64"))]
         if std::arch::is_x86_feature_detected!("avx512f") {
             return avx512::sort;
         }
@@ -23,7 +23,7 @@ pub fn sort_unstable_i64(xs: &mut [i64]) {
 /// in-place partition that permutes each vector into its two sides and stores it at both
 /// ends, a bitonic network in registers for small ranges, and ipnsort when recursion gets too
 /// deep.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(feature = "hosted", target_arch = "x86_64"))]
 #[allow(unsafe_code)]
 mod avx512 {
     use std::arch::x86_64::*;

@@ -11,7 +11,9 @@ publish.workspace = true
 [dependencies]
 blake3 = { version = "1", default-features = false }
 core-math.workspace = true
+dlmalloc = { version = "0.2", default-features = false, optional = true }
 getrandom = { version = "0.4", optional = true }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"], optional = true }
 jiff = { version = "0.2", default-features = false, features = ["alloc", "tzdb-bundle-always"] }
 libm.workspace = true
 num-bigint = { version = "0.4", default-features = false }
@@ -24,6 +26,8 @@ unicode-segmentation.workspace = true
 
 [features]
 default = ["hosted"]
+# What a build without `hosted` has in place of `std`'s maps and of the system's heap.
+bare = ["dep:dlmalloc", "dep:hashbrown"]
 # An operating system: threads, files, processes, clocks and a heap. Without it the crate is
 # `no_std`, and the program brings its own memory and `abort` handler (17.1, #4724).
 hosted = [
@@ -54,11 +58,6 @@ rand_pcg = "0.9"
 
 [lib]
 crate-type = ["rlib", "staticlib"]
-
-# What a build without `hosted` has in place of `std`'s maps and of the system's heap.
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-dlmalloc = { version = "0.2", default-features = false }
-hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }

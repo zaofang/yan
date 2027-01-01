@@ -180,3 +180,24 @@ fn a_field_read_out_of_a_dropped_owner_is_not_freed() {
     assert_eq!(String::from_utf8_lossy(&run.stdout), "pq\nok\n");
     assert!(String::from_utf8_lossy(&run.stderr).contains("live: 0\n"));
 }
+
+/// The board that a program with the profile `embedded` is built for has no C library (R1659).
+#[test]
+fn a_program_for_the_board_calls_no_foreign_function() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/cli/embedded-runs-on-the-host/root");
+    let exe = std::env::temp_dir().join(format!("yan-board-{}", std::process::id()));
+    let build = Command::new(common::yan())
+        .current_dir(root)
+        .args(["build", "src/main.yn", "-o"])
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert_eq!(build.status.code(), Some(2), "{}", shown("build", &build));
+    assert_eq!(
+        String::from_utf8_lossy(&build.stderr),
+        "yan: not supported yet: a call of a foreign function in a program with the profile \
+         `embedded` (`ffi.c.size`)\n"
+    );
+    assert!(!exe.exists());
+}

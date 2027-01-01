@@ -120,6 +120,11 @@ pub fn freestanding(packages: &[Package], path: &Path) -> bool {
         || owner(packages, path).is_some_and(|p| p.manifest.freestanding())
 }
 
+/// Whether the package of the program at `path` has the profile `embedded` (17.1).
+pub fn embedded(packages: &[Package], path: &Path) -> bool {
+    owner(packages, path).is_some_and(|p| p.manifest.embedded())
+}
+
 /// Whether the package of the program at `path` names platform `freestanding` and no function for a
 /// panic to call (R1645). A program without a manifest may be compiled for a target that has no
 /// operating system, where a panic halts it.

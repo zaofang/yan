@@ -21,10 +21,18 @@ mod bare;
 pub mod beneath;
 #[allow(unsafe_code)]
 pub mod bigint;
+#[cfg(all(not(feature = "hosted"), target_arch = "x86_64"))]
+#[allow(unsafe_code)]
+#[path = "bare/linux.rs"]
+mod board;
 #[allow(unsafe_code)]
 pub mod bound;
 #[allow(unsafe_code)]
 pub mod bytes;
+#[cfg(all(not(feature = "hosted"), target_arch = "x86_64"))]
+#[allow(unsafe_code)]
+#[path = "bare/c.rs"]
+mod c;
 #[allow(unsafe_code)]
 pub mod chan;
 #[allow(unsafe_code)]
