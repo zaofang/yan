@@ -1,0 +1,17 @@
+--- strings.h, as `yan ffi import` read it. A change here is undone by the next import: `ffi/strings.overlay.yag` says what the header leaves out.
+
+pkg unsafe extern "C" lib strings link "strings"
+  safe gcd(a: c_int, b: c_int) -> c_int uses none
+  safe strings_sum(xs: View[c_long], n: c_int = len(xs)) -> c_long
+  unsafe strings_close(s: Ptr[c_void])
+  safe strings_open(name: CStr) -> Owned[c_void, strings_close]?
+  unsafe strings_last(s: Ptr[c_void]) -> Ptr[c_char]
+  unsafe strings_size(s: Ptr[c_void]?, w: MutView[c_int], h: MutView[c_int])
+
+--- `strings_size`, with what it writes to its out-parameters after its result.
+pkg unsafe strings_size_out(s: Ptr[c_void]?) -> (c_int, c_int) uses strings =
+  var w: List[c_int] = [0]
+  var h: List[c_int] = [0]
+  unsafe  -- safety: the caller's pointers are what C asks for
+    strings_size(s, &w, &h)
+    (w[0], h[0])

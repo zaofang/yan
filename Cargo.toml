@@ -45,6 +45,7 @@ yan-stack = { path = "crates/yan-stack" }
 yan-check = { path = "crates/yan-check" }
 yan-std = { path = "crates/yan-std" }
 yan-rt = { path = "crates/yan-rt" }
+yan-ffi = { path = "crates/yan-ffi" }
 yan-sandbox = { path = "crates/yan-sandbox" }
 yan-mir = { path = "crates/yan-mir" }
 yan-machine = { path = "crates/yan-machine" }

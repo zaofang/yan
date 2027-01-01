@@ -1210,7 +1210,7 @@ fn consent(
     }
 }
 
-fn quoted(s: &str) -> String {
+pub(crate) fn quoted(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
 
@@ -1617,6 +1617,16 @@ impl Salvage {
 }
 
 pub(crate) fn stage_lock(
+    root: &Path,
+    text: &str,
+) -> Result<Option<tempfile::NamedTempFile>, Box<Diagnostic>> {
+    stage(root, &crate::pins::keep(root, text))
+}
+
+/// The text of a lock that pins nothing.
+pub(crate) const EMPTY: &str = "format = 1\n";
+
+pub(crate) fn stage(
     root: &Path,
     text: &str,
 ) -> Result<Option<tempfile::NamedTempFile>, Box<Diagnostic>> {

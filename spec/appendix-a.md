@@ -1009,6 +1009,12 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1688 | `yan check --stage0-profile` writes to stderr the steps of the evaluations at each place of stage 0, in source order, and their sum (RFC 0268 D1, #3544) | 10.4, 18.1 |
 | R1689 | `yan view --steps <fn>` prints the Yan Core of a function or method one operation on each line, with `$` for a value that the line above made and nothing else reads (RFC 0268 D2, #3544) | 18.1 |
 | R1690 | `yan fix --edition` succeeds and changes nothing while `next` is the only edition, and refuses to run outside a package (RFC 0268 D3, #3544) | 20.4 |
+| R1691 | `yan ffi import` writes the functions, variables, enums, records and object-like macros of the named headers and the types that these need; each type of C has one form, what has none is left out and named with the reason (RFC 0270 D1, D2, D5) | 12.6, 18.1 |
+| R1692 | C's words on pointers become `View`, `MutView` with a bound count, `CStr`, no `Option`, `Owned` and `uses none`, a view only with `__noescape`; an imported item is `safe` only when each pointer that it takes is a counted view or a `CStr`, none inside a record or an element, and it is not variadic (RFC 0270 D3, D4) | 12.6, 12.5 |
+| R1693 | a function with a parameter that C writes and does not read gets `name_out` beside it, which returns C's result and then what C wrote (RFC 0270 D8) | 12.6, 12.5 |
+| R1694 | `ffi/name.overlay.yag` adds to an import what the headers leave out, as a Yan Agent `def` for each function; a function, a parameter or a word that is not known ends the import (RFC 0270 D9) | 12.6 |
+| R1695 | an import pins its module, headers and overlay by digest in a `[[c_import]]` table of `yan.lock`, which other commands keep, and `yan audit` names a module that was edited since or whose overlay was (RFC 0270 D10) | 12.6, 19.1 |
+| R1696 | a module under `ffi/` may `use` the package's modules as one under `src/` does (RFC 0270 D7) | 12.6, 12.1 |
 
 <!-- /rows -->
 

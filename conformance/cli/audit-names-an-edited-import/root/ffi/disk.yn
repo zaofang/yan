@@ -1,0 +1,5 @@
+--- disk.h, as `yan ffi import` read it. A change here is undone by the next import: `ffi/disk.overlay.yag` says what the header leaves out.
+
+pkg unsafe extern "C" lib disk link "disk"
+  safe disk_get(at: Ptr[c_int]) -> c_int
+  safe disk_set(n: c_int)

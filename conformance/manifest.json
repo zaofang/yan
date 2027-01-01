@@ -53950,6 +53950,39 @@
    }
   },
   {
+   "path": "cli/audit-names-an-edited-import",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.6",
+    "19.1"
+   ],
+   "rows": [
+    "R1695"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6, 19.1",
+    "rows": [
+     "R1695"
+    ],
+    "note": "ffi/disk.yn says `safe` where the import wrote `unsafe`, fan's overlay has another word than at the import, and lid is as it was. The overlays are no modules, so `check` passes, and `lock` keeps the pins",
+    "commands": [
+     [
+      "check"
+     ],
+     [
+      "lock"
+     ],
+     [
+      "audit"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/bare-supertrait-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",
@@ -55248,6 +55281,149 @@
       "run",
       "--target",
       "aarch64-apple-darwin",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/ffi-import-reads-an-overlay",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.6"
+   ],
+   "rows": [
+    "R1694"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6",
+    "rows": [
+     "R1694"
+    ],
+    "note": "The header says nothing of its pointers, so each would be a `Ptr`; the overlay says what the library's documentation does. strings_size takes one pointer more, so strings_size_out is `unsafe` too",
+    "commands": [
+     [
+      "ffi",
+      "import",
+      "strings.h",
+      "--lib",
+      "strings",
+      "-o",
+      "-"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/ffi-import-refuses-an-unknown-name",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.6"
+   ],
+   "rows": [
+    "R1694"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6",
+    "rows": [
+     "R1694"
+    ],
+    "note": "The overlay has strings_sun for strings_sum: the import ends and writes nothing",
+    "commands": [
+     [
+      "ffi",
+      "import",
+      "strings.h",
+      "--lib",
+      "strings",
+      "-o",
+      "-"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/ffi-import-writes-a-module",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.6",
+    "12.5"
+   ],
+   "rows": [
+    "R1691",
+    "R1692",
+    "R1693"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6, 12.5",
+    "rows": [
+     "R1691",
+     "R1692",
+     "R1693"
+    ],
+    "note": "The module has what lamp.h declares, and of lamp_types.h only the struct that lamp_put takes. lamp_read says nothing of its pointer, lamp_put takes one inside a record and lamp_log is variadic, so these are `unsafe`; lamp_parse is so only for its out-parameter, and lamp_parse_out is safe",
+    "commands": [
+     [
+      "ffi",
+      "import",
+      "lamp.h",
+      "--lib",
+      "lamp",
+      "-o",
+      "-"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/ffi-modules-use-each-other",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.6",
+    "12.1"
+   ],
+   "rows": [
+    "R1696",
+    "R1692",
+    "R1694"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6, 12.1",
+    "rows": [
+     "R1696",
+     "R1692",
+     "R1694"
+    ],
+    "note": "ffi.safe names the module that the import has just written. strlen takes a `CStr` by the overlay and abs is `uses none` by its `const`, so neither call is in `unsafe`",
+    "commands": [
+     [
+      "ffi",
+      "import",
+      "text.h",
+      "--lib",
+      "text",
+      "--link",
+      "c"
+     ],
+     [
+      "run",
       "src/main.yn"
      ]
     ],

@@ -1,0 +1,4 @@
+use ffi.text
+
+--- The bytes of `s` before its first NUL, as C counts them.
+pkg length(s: CStr) -> int uses text = wrap_as[int](text.strlen(s))

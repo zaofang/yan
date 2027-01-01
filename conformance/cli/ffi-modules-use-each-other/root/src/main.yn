@@ -1,0 +1,6 @@
+use ffi.safe
+
+use ffi.text
+
+main() uses io, text =
+  io.print("\(safe.length(c"four")) \(text.abs(-5))")

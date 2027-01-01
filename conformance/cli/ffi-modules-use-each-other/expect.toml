@@ -1,0 +1,8 @@
+spec = "12.6, 12.1"
+rows = ["R1696", "R1692", "R1694"]
+note = "ffi.safe names the module that the import has just written. strlen takes a `CStr` by the overlay and abs is `uses none` by its `const`, so neither call is in `unsafe`"
+commands = [
+    ["ffi", "import", "text.h", "--lib", "text", "--link", "c"],
+    ["run", "src/main.yn"],
+]
+milestone = "M2a"

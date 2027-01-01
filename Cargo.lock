@@ -2697,6 +2697,7 @@ dependencies = [
  "yan-db",
  "yan-diag",
  "yan-elab",
+ "yan-ffi",
  "yan-hir",
  "yan-ide",
  "yan-interp",
@@ -2792,6 +2793,16 @@ dependencies = [
  "yan-rt",
  "yan-std",
  "yan-surface",
+ "yan-yag",
+ "yan-yn",
+]
+
+[[package]]
+name = "yan-ffi"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "yan-hir",
  "yan-yag",
  "yan-yn",
 ]

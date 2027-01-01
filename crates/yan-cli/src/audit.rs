@@ -429,6 +429,15 @@ fn unconfined_packages(root: &Path) -> Vec<Finding> {
 pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
     let mut out = unconfined_packages(root);
     out.extend(foreign_libraries(root));
+    out.extend(
+        crate::pins::edits(root)
+            .into_iter()
+            .map(|(item, detail)| Finding {
+                kind: "imported",
+                item,
+                detail,
+            }),
+    );
     let mut loaded = Vec::new();
     for (name, file) in test::modules(root)? {
         let mut db = Database::new(false, false);

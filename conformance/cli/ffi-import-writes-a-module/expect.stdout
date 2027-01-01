@@ -1,0 +1,96 @@
+--- lamp.h, as `yan ffi import` read it. A change here is undone by the next import: `ffi/lamp.overlay.yag` says what the header leaves out.
+
+@layout(c)
+pkg type LampColor = Red() | Green()
+
+@layout(c)
+pkg type LampRgb = { pkg r: c_uchar, pkg g: c_uchar, pkg b: c_uchar }
+
+@layout(c)
+pkg type LampPlace = { pkg x: c_int, pkg name: Ptr[c_char]? }
+
+pkg let lamp_dim: c_uint = 1
+
+pkg let lamp_warm: c_uint = 4
+
+-- The bytes of a `struct lamp_bits`.
+pkg let lamp_bits_size: c_size = 4
+
+-- The bytes of a `union lamp_word`.
+pkg let lamp_word_size: c_size = 4
+
+pkg let lamp_max: c_int = 16
+
+pkg let lamp_name: str = "lamp"
+
+pkg unsafe extern "C" lib lamp link "lamp"
+  unsafe lamp_free(l: Ptr[c_void])
+  safe lamp_new(name: CStr) -> Owned[c_void, lamp_free]?
+  safe lamp_sum(xs: View[c_int], n: c_uint = len(xs)) -> c_int
+  safe lamp_clear(to: MutView[u8], n: c_int = len(to))
+  unsafe lamp_read(xs: Ptr[c_int]?, n: c_int) -> c_int
+  safe lamp_mix(a: LampRgb, c: LampColor) -> c_int
+  unsafe lamp_put(p: LampPlace) -> c_int
+  safe lamp_scale(x: c_double) -> c_double uses none
+  unsafe lamp_parse(s: CStr, result: MutView[c_double]) -> c_int
+  unsafe lamp_log(fmt: Ptr[c_char], ...) -> c_int
+  safe `type`(`in`: c_int) -> c_int
+  unsafe static lamp_debug: c_int
+
+pkg unsafe lamp_bits_on(p: Ptr[c_void]) -> c_uint uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    let v = bits_at(p, at: 0, bytes: 1, low: 0, mask: 1)
+    wrap_as[u32](v)
+
+pkg unsafe set_lamp_bits_on(p: Ptr[c_void], to: c_uint) -> () uses none =
+  unsafe  -- safety: as above
+    set_bits_at(p, at: 0, bytes: 1, low: 0, mask: 1, to: wrap_as[u64](to))
+
+pkg unsafe lamp_bits_level(p: Ptr[c_void]) -> c_int uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    let v = bits_at(p, at: 0, bytes: 1, low: 1, mask: 31)
+    wrap_as[i32](wrap_as[i64](v << 59) >> 59)
+
+pkg unsafe set_lamp_bits_level(p: Ptr[c_void], to: c_int) -> () uses none =
+  unsafe  -- safety: as above
+    set_bits_at(p, at: 0, bytes: 1, low: 1, mask: 31, to: wrap_as[u64](to))
+
+pkg unsafe lamp_word_i(p: Ptr[c_void]) -> c_int uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    p.cast[u8]().offset(0).cast[c_int]().read()
+
+pkg unsafe set_lamp_word_i(p: Ptr[c_void], to: c_int) -> () uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    p.cast[u8]().offset(0).cast[c_int]().write(to)
+
+pkg unsafe lamp_word_f(p: Ptr[c_void]) -> c_float uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    p.cast[u8]().offset(0).cast[c_float]().read()
+
+pkg unsafe set_lamp_word_f(p: Ptr[c_void], to: c_float) -> () uses none =
+  unsafe  -- safety: the caller's pointer is to such a record (6.8: targets live)
+    p.cast[u8]().offset(0).cast[c_float]().write(to)
+
+--- `lamp_parse`, with what it writes to its out-parameters after its result.
+pkg lamp_parse_out(s: CStr) -> (c_int, c_double) uses lamp =
+  var result: List[c_double] = [0.0]
+  unsafe  -- safety: each out-parameter has the one element that C writes
+    let result_ = lamp_parse(s, &result)
+    (result_, result[0])
+
+-- The bits of `mask` from bit `low` on, in the `bytes` bytes from byte `at` on.
+unsafe bits_at(p: Ptr[c_void], at: int, bytes: int, low: int, mask: u64) -> u64 uses none =
+  var v: u64 = 0
+  unsafe  -- safety: the caller's record has these bytes (6.8: targets live)
+    for i in range(bytes)
+      v = v | (wrap_as[u64](p.cast[u8]().offset(at + i).read()) << (8 * i))
+  (v >> low) & mask
+
+unsafe set_bits_at(p: Ptr[c_void], at: int, bytes: int, low: int, mask: u64, to: u64) -> ()
+    uses none =
+  unsafe  -- safety: as above
+    for i in range(bytes)
+      let b = p.cast[u8]().offset(at + i)
+      let here = wrap_as[u8]((mask << low) >> (8 * i))
+      let new = wrap_as[u8](((to & mask) << low) >> (8 * i))
+      b.write((b.read() & ~here) | new)
