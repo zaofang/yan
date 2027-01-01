@@ -195,9 +195,10 @@ impl Fn<'_, '_> {
             let other = Operand::Int(n.tag(n.start).into());
             return self.pick(is, other, full);
         }
-        // Below eight bytes, no value of the variant is past the niche's first.
+        // Below eight bytes, no value of the variant is past the niche's first, except for a C
+        // enum, whose niche is its first integers.
         let mut is = self.scalar_op(ScalarOp::Ge, I64, vec![v.clone(), start.clone()]);
-        if at.size == 8 {
+        if at.size == 8 || n.start == 0 {
             let end = Operand::Int(i128::from(n.start) + i128::from(n.count));
             let below = self.scalar_op(ScalarOp::Lt, I64, vec![v.clone(), end]);
             is = self.scalar_op(ScalarOp::And, Ty::Bool, vec![is, below]);

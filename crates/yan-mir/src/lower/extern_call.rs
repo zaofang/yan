@@ -5,8 +5,15 @@
 use super::by_value::Raw;
 use super::*;
 use crate::ffi::{Fails, Scalar};
+use yan_core::facts::UNNAMED;
 use yan_rt::ffi::record::{FLOATS_AT, RESULT_AT, STACK_AT};
 use yan_rt::ffi::views::{Elem, Slot};
+
+const LONG: IntTy = IntTy {
+    bits: 64,
+    signed: true,
+};
+const ADDED: &str = "`yan-opt` adds it to a C enum";
 
 impl Fn<'_, '_> {
     /// Lowers `c` when it names an extern function; false when it does not.
@@ -55,6 +62,10 @@ impl Fn<'_, '_> {
                 Scalar::Count(_) => Operand::Int(0),
                 Scalar::Ptr => self.atom_any(next_arg(&mut args)?)?.0.swap_remove(0),
                 Scalar::NullablePtr => self.nullable_arg(next_arg(&mut args)?)?,
+                Scalar::Enum(_) => {
+                    let (v, s) = self.atom_any(next_arg(&mut args)?)?;
+                    self.enum_int(v, &s)
+                }
                 Scalar::Bool => {
                     let b = self.scalar1(next_arg(&mut args)?)?;
                     self.pick(b, Operand::Int(1), Operand::Int(0))
@@ -77,7 +88,7 @@ impl Fn<'_, '_> {
             None => {
                 let (rt, ty) = match ext.ret {
                     Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
-                    Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
+                    Some(c) if let Some(t) = c.int() => (RtFn::FfiCall, Ty::Int(t)),
                     _ => (RtFn::FfiCall, I64),
                 };
                 let args = self.crossing(&ext, words);
@@ -172,8 +183,49 @@ impl Fn<'_, '_> {
                 v[0] = tag;
                 v
             }
+            Some(Scalar::Enum(t)) => {
+                let ty = match r {
+                    Operand::Local(l) => self.locals[l as usize],
+                    _ => I64,
+                };
+                self.enum_value(r, ty, t, s)
+            }
             Some(_) => vec![r],
         }
+    }
+
+    /// The integer that the C enum in slots `v` is: its tag, or the one that no variant names.
+    pub(super) fn enum_int(&mut self, v: Vec<Operand>, s: &Shape) -> Operand {
+        let (named, at, fields) = s.variant(UNNAMED).expect(ADDED);
+        let value = self.converted(v[at].clone(), fields[0].1.tys()[0], LONG);
+        let is = vec![v[0].clone(), Operand::Int(named)];
+        let is = self.scalar_op(ScalarOp::Eq, I64, is);
+        self.pick(is, value, v[0].clone())
+    }
+
+    /// `n` of type `from` as a `to` that holds it.
+    fn converted(&mut self, n: Operand, from: Ty, to: IntTy) -> Operand {
+        let dst = self.local(Ty::Int(to));
+        self.emit(Inst::Scalar {
+            dst: Some(dst),
+            op: ScalarOp::WrapAs(to),
+            ty: from,
+            args: vec![n],
+        });
+        Operand::Local(dst)
+    }
+
+    /// The C enum of shape `s` whose integer, a `t` in C, is `n` of type `ty`.
+    fn enum_value(&mut self, n: Operand, ty: Ty, t: IntTy, s: &Shape) -> Vec<Operand> {
+        let named = Operand::Int(s.variant(UNNAMED).expect(ADDED).0);
+        let (tag, value) = (
+            self.converted(n.clone(), ty, LONG),
+            self.converted(n, ty, t),
+        );
+        let from = self.scalar_op(ScalarOp::Le, I64, vec![Operand::Int(0), tag.clone()]);
+        let to = self.scalar_op(ScalarOp::Lt, I64, vec![tag.clone(), named.clone()]);
+        let is = self.scalar_op(ScalarOp::And, Ty::Bool, vec![from, to]);
+        vec![self.pick(is, tag, named), value]
     }
 
     /// The address that an `Option[Ptr[T]]` crosses as: NULL for `None` (12.4).

@@ -127,7 +127,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E279 | `yan view --strict`: a spelling mark that raise did not use, or dropped as invalid (RFC 0034, R841) *new* | 16.5 |
 | E280 | one parameter documented both in an `Args:` section and above the parameter (R846) *new* | 18.9 |
 | E281 | a type written in a parameter doc disagrees with the signature (R849) *new* | 14.4 |
-| E282 | a derived trait (`Eq`, `Ord`, `TotalOrd`, `Hash`, `Show`, `Wire`) has a field whose type does not implement it; one diagnostic per field, at the field's type annotation; a float field under `@derive(Ord)` carries a note naming `@derive(TotalOrd)` (RFC 0040, R872, R873, R1377) *new* | 10.4, 17.4 |
+| E282 | a derived trait (`Eq`, `Ord`, `TotalOrd`, `Hash`, `Show`, `Wire`) has a field whose type does not implement it; one diagnostic per field, at the field's type annotation; `Wire` of a C enum (R1649); a float field under `@derive(Ord)` carries a note naming `@derive(TotalOrd)` (RFC 0040, R872, R873, R1377) *new* | 10.4, 17.4, 12.3 |
 | E283 | a Yan Agent function returns `Type` or is marked `@attribute`: Yan Agent applies type functions and attribute functions but does not define them (RFC 0051 D6, R941; RFC 0104 D6, R1156) *new* | 10.4, 14 |
 | E284 | malformed `@access` claim: an operand missing, repeated, unknown or a non-array parameter, an axis not below the operand's rank, or a non-positive tile size (RFC 0052 D1, R952) *new* | 11.2 |
 | E285 | malformed `@kernel` declaration: a decorator other than `@kernel(tile: M, N)` with positive constants, not exactly one `TileOrigin` parameter, or no `@access` claim (RFC 0061 D2, R983) *new* | 11.2 |
@@ -373,7 +373,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E915 | `core.mem` layout query of a capability or `dyn` type (R1232) *new* | 5.2 |
 | E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
 | E917 | inout borrow (an `&` argument or a `var self` receiver) of a place a `packed` record under-aligns (R1236, R1508) *new* | 5.2 |
-| E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
+| E918 | `@layout` arguments that name no layout (R1237), and a `c(tag: ..)` that is not the integer of a C enum or is too small for its variants (R1646) *new* | 5.2, 12.3 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
 | E920 | impl whose `unsafe` does not match its trait: an unsafe trait implemented without `unsafe impl`, or `unsafe impl` of a safe trait (R1288) *new* | 10.2 |
 | E921 | `@thread_affine` anywhere but on an extern block (R1267), or `main_thread()` anywhere but as `with sched = main_thread()` in the body of `main` outside `par`, `par for` and closures (R1309) *new* | 12.1, 9.1 |

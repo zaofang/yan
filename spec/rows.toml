@@ -4753,3 +4753,23 @@ sections = "4.4"
 rows = "R1636"
 topic = "each name that a subscript's body binds, with `let`, in a pattern or as the name of a loop or a case, is the body's own at each use: it hides no name of the caller and is not the name of another use in the same function; a place that a subscript yields may be one that another subscript yields, for a write too (#4832)"
 sections = "4.4"
+
+[[entry]]
+rows = "R1646"
+topic = "a `@layout(c)` sum without fields is a C enum: its integer is `c_int` or the one that `c(tag: u8)` names, and its variants are 0 and up; `tag` elsewhere, of a type that is no integer of 8 to 64 bits, or too small for the variants is E918 (amends R1234; RFC 0253 D1, D2, #4842)"
+sections = "12.3, 5.2"
+
+[[entry]]
+rows = "R1647"
+topic = "a C enum is open: a value that no variant names is valid and kept, so it has no niche, a `match` on one needs a `_` arm (E503) without W811 or E502, and such values are equal by their integers, order after the variants and show as `<unnamed>(value=7)` (RFC 0253 D3, #4842)"
+sections = "12.3, 14.1"
+
+[[entry]]
+rows = "R1648"
+topic = "a C enum crosses as its integer: a parameter, a result, a callback's, a field of a record by value and an element of a view (RFC 0253 D4, #4842)"
+sections = "12.3, 12.5"
+
+[[entry]]
+rows = "R1649"
+topic = "`@derive(Wire)` on a C enum is E282, since a value that no variant names has no wire form (RFC 0253 D5, #4842)"
+sections = "12.3, 17.4"

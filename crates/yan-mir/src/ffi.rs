@@ -28,6 +28,8 @@ pub enum Scalar {
     NullablePtr,
     /// C's `_Bool`.
     Bool,
+    /// A C enum, as its integer (12.3); its variants are in [`ExternFn::enums`].
+    Enum(IntTy),
     /// `CStr` (12.3), a parameter only: a NUL-terminated copy of the text lives for the call.
     CStr,
     /// `View[T]` (false) or `MutView[T]` (true), a parameter only: the address of a C array of
@@ -54,6 +56,14 @@ pub struct Callback {
 }
 
 impl Scalar {
+    /// The integer it crosses as.
+    pub fn int(self) -> Option<IntTy> {
+        match self {
+            Scalar::Int(t) | Scalar::Enum(t) => Some(t),
+            _ => None,
+        }
+    }
+
     /// Passed in an integer register.
     pub fn is_int_class(self) -> bool {
         self.int_slots() > 0
@@ -128,6 +138,8 @@ pub struct ExternFn {
     pub symbol: String,
     /// The C parameters in order; a call passes an argument for each but a [`Scalar::Count`].
     pub params: Vec<Scalar>,
+    /// The variants of each C enum among `params`, then of such a result, in C's order.
+    pub enums: Vec<Vec<String>>,
     /// The signatures of the callbacks among `params`, in order.
     pub callbacks: Vec<Callback>,
     /// `None` for a function with no result.
@@ -150,7 +162,7 @@ impl ExternFn {
     /// The result type code of `yan_rt::ffi::call`; 0 for no result or a full-width one.
     pub fn kind(&self) -> u8 {
         match self.ret {
-            Some(Scalar::Int(t)) => yan_rt::ffi::int_kind(t.bits, t.signed),
+            Some(Scalar::Int(t) | Scalar::Enum(t)) => yan_rt::ffi::int_kind(t.bits, t.signed),
             Some(Scalar::Bool) => yan_rt::ffi::int_kind(8, false),
             _ => 0,
         }
@@ -389,6 +401,7 @@ fn by_value(
 ) -> Result<Scalar, String> {
     if let y::Type::Named(n) = t
         && decls.contains_key(&n.path.join("."))
+        && c_enum(decls, t).is_none()
         && let Ok(e) = elem(decls, t)
         && !e.fields.is_empty()
     {
@@ -398,8 +411,27 @@ fn by_value(
     crossing(decls, t)
 }
 
-/// The C scalar that `t` crosses as. A record or enum is refused with the way around it.
+/// The integer and the variants of the C enum `t`.
+fn c_enum(decls: &HashMap<String, Decl>, t: &y::Type) -> Option<(IntTy, Vec<String>)> {
+    let y::Type::Named(n) = t else { return None };
+    let d = decls.get(&n.path.join("."))?;
+    let (int, Body::Sum(vs)) = (d.c_enum()?, &d.body) else {
+        return None;
+    };
+    let named = vs.iter().map(|(n, _)| n).filter(|n| *n != facts::UNNAMED);
+    let int = IntTy {
+        bits: int.bits as u8,
+        signed: int.signed,
+    };
+    Some((int, named.cloned().collect()))
+}
+
+/// The C scalar that `t` crosses as. A record or a sum with fields is refused with the way around
+/// it.
 fn crossing(decls: &HashMap<String, Decl>, t: &y::Type) -> Result<Scalar, String> {
+    if let Some((int, _)) = c_enum(decls, t) {
+        return Ok(Scalar::Enum(int));
+    }
     if let y::Type::Named(n) = t
         && decls.contains_key(&n.path.join("."))
     {
@@ -486,6 +518,12 @@ fn signature(
             ret: back.zip(Nest::of(decls, ret_type)),
         }),
     };
+    let values = params.iter().filter_map(|p| match p {
+        y::XParam::Value { ty, .. } => Some(ty),
+        _ => None,
+    });
+    let enums = values.chain([ret_type]).filter_map(|t| c_enum(decls, t));
+    let enums = enums.map(|(_, vs)| vs).collect();
     let slots = int_slots(&ps, by_value.as_ref().map(|b| &b.places));
     let plan = plan(decls, params, &ps, &slots)?;
     Ok(ExternFn {
@@ -493,6 +531,7 @@ fn signature(
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
         symbol: symbol.to_owned(),
         params: ps,
+        enums,
         callbacks,
         ret,
         check: None,
@@ -635,13 +674,33 @@ fn flat(
     out: &mut Vec<views::Field>,
 ) -> Result<(usize, usize, usize), String> {
     let no = || format!("extern view element `{}`", yan_core::type_text(t));
+    if let Some((t, variants)) = c_enum(decls, t) {
+        let bytes = t.storage_bytes() as u8;
+        let c = views::CScalar::Int {
+            bytes,
+            signed: t.signed,
+        };
+        // Its tag is the word before its integer.
+        out.push(views::Field {
+            word: word + 1,
+            offset,
+            c,
+            path: path.clone(),
+            variants,
+        });
+        return Ok((2, bytes.into(), bytes.into()));
+    }
     if let y::Type::Named(n) = t
         && let Some(d) = decls.get(&n.path.join("."))
     {
         let Body::Record(fs) = d.at(&n.args) else {
             return Err(no());
         };
-        if !d.repr.as_ref().is_some_and(|r| matches!(r.base, Base::C)) {
+        if !d
+            .repr
+            .as_ref()
+            .is_some_and(|r| matches!(r.base, Base::C { .. }))
+        {
             return Err(no());
         }
         let lookup = |name: &str| decls.get(name).cloned();
@@ -674,6 +733,7 @@ fn flat(
         offset,
         c,
         path: path.clone(),
+        variants: Vec::new(),
     });
     Ok((words, bytes, bytes))
 }
@@ -712,6 +772,28 @@ mod tests {
         collect(&m).remove("f").expect("declared")
     }
 
+    /// A C enum crosses as its integer, alone or as a field (12.3).
+    #[test]
+    fn a_c_enum_crosses_as_its_integer() {
+        let src = "module m\n\n@layout(c(tag = i8))\nsum E { A, B }\n\n@layout(c)\nrecord P { x: i32, e: E }\n\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn f(e: E, n: i32) -> E\n    unsafe fn g(p: P) -> Unit\n}\n";
+        let (m, d) = yan_core::parse("m.yir", src);
+        let fns = collect(&m.unwrap_or_else(|| panic!("{d:?}")));
+        let i8 = IntTy {
+            bits: 8,
+            signed: true,
+        };
+        let f = fns["f"].as_ref().expect("callable");
+        assert_eq!(f.params[0], Scalar::Enum(i8));
+        assert_eq!(f.ret, Some(Scalar::Enum(i8)));
+        assert_eq!(f.enums, [["A", "B"], ["A", "B"]]);
+        let g = fns["g"].as_ref().expect("callable");
+        let e = &g.by_value.as_ref().expect("a record").params[0];
+        // The enum's own word comes after the word of its tag.
+        let places: Vec<_> = e.fields.iter().map(|f| (f.word, f.offset)).collect();
+        assert_eq!((e.words, e.size, places), (3, 8, vec![(0, 0), (2, 4)]));
+        assert_eq!(e.fields[1].variants, ["A", "B"]);
+    }
+
     /// A view takes one integer slot, a bound count another that the call never passes, and the
     /// plan names both (#2191 D1).
     #[test]
@@ -743,6 +825,7 @@ mod tests {
                     signed: false,
                 },
                 path: vec![],
+                variants: Vec::new(),
             }],
         };
         assert_eq!(

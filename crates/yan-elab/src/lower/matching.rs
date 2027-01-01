@@ -42,6 +42,7 @@ impl Lower<'_, '_, '_> {
         if let Ty::Data(d) = &t
             && self.g.sums.contains_key(d)
             && !open
+            && !g.is_c_enum(d)
             && let Some(c) = cases
                 .iter()
                 .find(|c| matches!(c.pat, j::Pat::Wild) && c.span != at)

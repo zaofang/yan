@@ -40,6 +40,9 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 }
 
 pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
+    let mut with_unnamed = m.clone();
+    crate::enums::add_unnamed(&mut with_unnamed.items);
+    let m = &with_unnamed;
     let copy = own::ctors(&m.items);
     let obs = own::Observable::new(m);
     let names = Names::new(m);

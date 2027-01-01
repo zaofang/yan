@@ -1,0 +1,52 @@
+-- spec: 12.3, 5.2
+-- rows: R1647
+-- note: any integer is a value of a C enum, so an optional one has no free pattern for `None` and keeps a tag of its own: `size_of` is the distance of two list elements and `offset_of` is where the field lies, for an enum of one byte and for one of a C `int`; in a record, in a tuple and in the payload of a sum
+-- stdout:
+-- 2 2
+-- 4 4
+-- 2 2
+-- 3 3
+-- 8 8
+-- 12 12
+-- 2 77 3 88
+-- 8 99
+
+@layout(c(tag: u8))
+type Tiny = A() | B()
+
+@layout(c)
+type Color = Red() | Green()
+
+type One = { o: Tiny? }
+
+type Pod = { a: Tiny?, b: u8, c: u8 }
+
+type Held = Full(t: Tiny) | Empty()
+
+type Pair = { p: (Tiny?, u8) }
+
+type Wide = { o: Color? }
+
+type WidePod = { a: Color?, b: u8 }
+
+stride[T](xs: List[T]) -> int =
+  let p = xs.as_ptr()
+  p.offset(1).addr() as int - p.addr() as int
+
+byte_at[T](xs: List[T], n: int) -> u8 =
+  unsafe  -- safety: `n` is the offset of a `u8` field of the first element
+    xs.as_ptr().cast[u8]().offset(n).read()
+
+main() uses io =
+  io.print("\(mem.size_of(One)) \(stride([One(o: None), One(o: None)]))")
+  let pods = [Pod(a: None, b: 77, c: 88), Pod(a: Some(B()), b: 1, c: 2)]
+  io.print("\(mem.size_of(Pod)) \(stride(pods.copy()))")
+  io.print("\(mem.size_of(Held)) \(stride([Empty(), Full(A())]))")
+  io.print("\(mem.size_of(Pair)) \(stride([Pair(p: (None, 1)), Pair(p: (None, 2))]))")
+  io.print("\(mem.size_of(Wide)) \(stride([Wide(o: None), Wide(o: None)]))")
+  let wide = [WidePod(a: None, b: 99), WidePod(a: Some(Red()), b: 1)]
+  io.print("\(mem.size_of(WidePod)) \(stride(wide.copy()))")
+  let (b, c) = (mem.offset_of(Pod, "b"), mem.offset_of(Pod, "c"))
+  io.print("\(b) \(byte_at(pods.copy(), b)) \(c) \(byte_at(pods.copy(), c))")
+  let w = mem.offset_of(WidePod, "b")
+  io.print("\(w) \(byte_at(wide.copy(), w))")

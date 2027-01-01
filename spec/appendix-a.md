@@ -957,6 +957,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1632 | the operations of `std.net` that wait, `tcp_connect`, `accept`, `send` and `recv`, declare `Cancelled | Timeout` beside `NetError` and fail `Cancelled` in a cancelled task; `accept` declares `Draining` too and fails with it at once in a draining scope, with a connection queued or not, while `recv` and `send` on a stream it has work until the grace ends (corrects R789, #4831) | 17.3, 9.4 |
 | R1635 | a subscript that a use finds again in its own body, or in the body of a subscript that it uses, is E431 at the subscript's name, once; no number of uses in a module makes one of a subscript that does not do so an error (#4832) | 4.4 |
 | R1636 | each name that a subscript's body binds, with `let`, in a pattern or as the name of a loop or a case, is the body's own at each use: it hides no name of the caller and is not the name of another use in the same function; a place that a subscript yields may be one that another subscript yields, for a write too (#4832) | 4.4 |
+| R1646 | a `@layout(c)` sum without fields is a C enum: its integer is `c_int` or the one that `c(tag: u8)` names, and its variants are 0 and up; `tag` elsewhere, of a type that is no integer of 8 to 64 bits, or too small for the variants is E918 (amends R1234; RFC 0253 D1, D2, #4842) | 12.3, 5.2 |
+| R1647 | a C enum is open: a value that no variant names is valid and kept, so it has no niche, a `match` on one needs a `_` arm (E503) without W811 or E502, and such values are equal by their integers, order after the variants and show as `<unnamed>(value=7)` (RFC 0253 D3, #4842) | 12.3, 14.1 |
+| R1648 | a C enum crosses as its integer: a parameter, a result, a callback's, a field of a record by value and an element of a view (RFC 0253 D4, #4842) | 12.3, 12.5 |
+| R1649 | `@derive(Wire)` on a C enum is E282, since a value that no variant names has no wire form (RFC 0253 D5, #4842) | 12.3, 17.4 |
 
 <!-- /rows -->
 

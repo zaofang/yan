@@ -7,7 +7,7 @@ use yan_mir::ffi::{ExternFn, Fails, Nest, Scalar, abi};
 use yan_rt::ffi::record::{FLOATS_AT, STACK_AT};
 use yan_rt::ffi::{FLOATS, INTS, views};
 
-use crate::ffi_views::{to_words, word_value};
+use crate::ffi_views::{enum_int, enum_value, to_words, word_value};
 use crate::mutview::Lists;
 use crate::ptr::PtrVal;
 use crate::{R, Stop, Value, panic, unsupported};
@@ -41,6 +41,7 @@ pub(crate) fn call(
     // What the block points to: C strings and the records that cross by address.
     let mut strings = Vec::new();
     let mut memory: Vec<Vec<u64>> = Vec::new();
+    let mut enums = e.enums.iter();
     let mut layouts = by_value.iter().flat_map(|b| &b.params);
     // The argument of each view, by integer slot.
     let mut views: Vec<(usize, &Value)> = Vec::new();
@@ -74,6 +75,10 @@ pub(crate) fn call(
                 continue;
             }
             (Value::Int(n), Scalar::Int(_)) => *n as u64,
+            (v, Scalar::Enum(_)) => {
+                let variants = enums.next().expect("one for each C enum");
+                enum_int(variants, v).ok_or_else(argument)? as u64
+            }
             (Value::Ptr(q), Scalar::Ptr) => q.addr,
             (Value::Data { fields, .. }, Scalar::NullablePtr) => match fields.first() {
                 Some((_, Value::Ptr(q))) => q.addr,
@@ -176,7 +181,7 @@ fn run(e: &ExternFn, mut block: Vec<u64>) -> Result<(i64, Value), String> {
         r,
         record(nest, &mut || {
             let f = fields.next().expect("a scalar for each leaf");
-            word_value(f.c, words[f.word])
+            word_value(f, words[f.word])
         }),
     ))
 }
@@ -207,6 +212,13 @@ fn scalar(e: &ExternFn, r: i64) -> Value {
     match e.ret {
         Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
         Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
+        Some(Scalar::Enum(t)) => {
+            let n = match t.signed {
+                true => r.into(),
+                false => (r as u64).into(),
+            };
+            enum_value(e.enums.last().expect("that of the result"), n)
+        }
         Some(Scalar::Bool) => Value::Bool(r != 0),
         Some(Scalar::F64) => Value::Float(f64::from_bits(r as u64)),
         Some(Scalar::Ptr) => pointer(r),

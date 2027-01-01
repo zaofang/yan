@@ -6,13 +6,15 @@
 use super::*;
 use crate::ffi::abi::{Arg, Back, Piece};
 use crate::ffi::{ByValue, ExternFn, Scalar};
+use crate::layout::Spot;
 use yan_rt::ffi::record::{FLOATS_AT, STACK_AT, code};
 use yan_rt::ffi::views::Elem;
 
-/// The result of an extern call as C left it: a register, or cells of memory.
+/// The result of an extern call as C left it: a register, or memory, where
+/// a block holds the record's words when its pieces say so.
 pub(super) enum Raw {
     Reg(Operand),
-    Memory(Operand, Vec<Cell>),
+    Memory(Operand, Option<Vec<Piece>>),
 }
 
 impl Fn<'_, '_> {
@@ -32,7 +34,7 @@ impl Fn<'_, '_> {
         by: &ByValue,
         head: Vec<Operand>,
         scalars: Vec<Operand>,
-        records: Vec<Vec<Operand>>,
+        records: Vec<(Vec<Operand>, Vec<Spot>)>,
     ) -> (Local, Raw) {
         let block = self.words(by.places.words(), |i| {
             (FLOATS_AT..STACK_AT - 1).contains(&i)
@@ -48,12 +50,12 @@ impl Fn<'_, '_> {
         }
         let args = by.places.args.iter().zip(&ext.params);
         let args = args.filter(|(_, p)| **p == Scalar::Record).map(|(a, _)| a);
-        for ((a, e), v) in args.zip(&by.params).zip(records) {
+        for ((a, e), (v, spots)) in args.zip(&by.params).zip(records) {
             match a {
-                Arg::Pieces(ps) => self.store(&block, cells(e, Some(ps)).into_iter(), v),
+                Arg::Pieces(ps) => self.store_spots(&block, &in_block(spots, ps), v),
                 Arg::Address(at) => {
                     let copy = self.words(e.size.div_ceil(8), |_| false);
-                    self.store(&copy, cells(e, None).into_iter(), v);
+                    self.store_spots(&copy, &spots, v);
                     set(self, at.word(), copy);
                 }
                 Arg::At(_) => unreachable!("a record is no scalar"),
@@ -78,8 +80,8 @@ impl Fn<'_, '_> {
             args: [head, vec![block.clone(), words, returns]].concat(),
         });
         let raw = match (&by.ret, &by.places.record, memory) {
-            (Some((e, _)), _, Some(p)) => Raw::Memory(p, cells(e, None)),
-            (Some((e, _)), Some(Back::Pieces(ps)), None) => Raw::Memory(block, cells(e, Some(ps))),
+            (Some(_), _, Some(p)) => Raw::Memory(p, None),
+            (Some(_), Some(Back::Pieces(ps)), None) => Raw::Memory(block, Some(ps.clone())),
             _ if ext.ret == Some(Scalar::F64) => {
                 let dst = self.local(Ty::F64);
                 let at = Cell::word(FLOATS_AT as u32);
@@ -114,11 +116,17 @@ impl Fn<'_, '_> {
         args.iter().map(one).collect()
     }
 
-    /// The slots of an argument that crosses as the record `e`.
-    pub(super) fn record_arg(&mut self, a: &y::Atom, e: &Elem, name: &str) -> R<Vec<Operand>> {
+    /// The slots of an argument that crosses as the record `e`, and their places in it.
+    pub(super) fn record_arg(
+        &mut self,
+        a: &y::Atom,
+        e: &Elem,
+        name: &str,
+    ) -> R<(Vec<Operand>, Vec<Spot>)> {
         let (v, shape) = self.atom_any(a)?;
-        match super::extern_call::lies_as_c(&self.types.layouts.mem(&shape), e) {
-            true => Ok(v),
+        let m = self.types.layouts.mem(&shape);
+        match super::extern_call::lies_as_c(&m, e) {
+            true => Ok((v, m.cells)),
             false => unsupported(format!("a record argument of `{name}` of this shape")),
         }
     }
@@ -127,27 +135,23 @@ impl Fn<'_, '_> {
     pub(super) fn c_result(&mut self, ret: Option<Scalar>, raw: Raw, s: &Shape) -> Vec<Operand> {
         match raw {
             Raw::Reg(r) => self.c_value(ret, r, s),
-            Raw::Memory(p, cells) => self.load(&p, cells.into_iter(), s),
+            Raw::Memory(p, pieces) => {
+                let spots = self.types.layouts.mem(s).cells;
+                let spots = match &pieces {
+                    Some(ps) => in_block(spots, ps),
+                    None => spots,
+                };
+                self.load_spots(&p, &spots, s)
+            }
         }
     }
 }
 
-/// The cells of the slots of a record laid out as `e`: in a block when `pieces` says where its
-/// words are there, else in memory of its own.
-fn cells(e: &Elem, pieces: Option<&Vec<Piece>>) -> Vec<Cell> {
-    let mut fields: Vec<_> = e.fields.iter().collect();
-    fields.sort_by_key(|f| f.word);
-    let cell = |f: &yan_rt::ffi::views::Field| {
-        let base = pieces.map_or(f.offset / 8, |ps| ps[f.offset / 8].loc.word());
-        let (offset, size) = (8 * base + f.offset % 8, f.c.size());
-        let align = (0..4)
-            .map(|k| size >> k)
-            .find(|a| offset.is_multiple_of(*a));
-        Cell {
-            offset: offset as u32,
-            size: size as u8,
-            align: align.expect("1 divides it") as u8,
-        }
-    };
-    fields.into_iter().map(cell).collect()
+/// The places `spots` of a record's slots, in the block whose words `pieces` says hold it.
+fn in_block(mut spots: Vec<Spot>, pieces: &[Piece]) -> Vec<Spot> {
+    for s in spots.iter_mut().filter(|s| s.cell.size > 0) {
+        let at = s.cell.offset as usize;
+        s.cell.offset = (8 * pieces[at / 8].loc.word() + at % 8) as u32;
+    }
+    spots
 }

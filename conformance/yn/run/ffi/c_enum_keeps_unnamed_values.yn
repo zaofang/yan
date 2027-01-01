@@ -1,0 +1,54 @@
+-- spec: 12.3, 5.2
+-- rows: R1647 R1646
+-- note: bytes that C may have written, read as a record of two C enums, one of an `int8`: 2 is the third variant, -1 and 3 are no variant, order after every one and by their numbers, and go back to memory as they came
+-- stdout:
+-- C() True False
+-- <unnamed>(value=-1) False True
+-- <unnamed>(value=3) False False
+-- Green() <unnamed>(value=-7) <unnamed>(value=2147483647)
+-- -1 -7
+-- 12 1 4 8
+-- [Red(), Green(), <unnamed>(value=-7), <unnamed>(value=2147483647)]
+-- {<unnamed>(value=-7): 1, Red(): 2} 1
+
+@layout(c(tag: i8))
+@derive(Eq, Ord)
+type Tiny = A() | B() | C()
+
+@layout(c)
+@derive(Eq, Ord, Hash)
+type Color = Red() | Green()
+
+@layout(c)
+type Seen = { a: i8, t: Tiny, c: Color, z: u8 }
+
+@layout(c)
+type Raw = { a: i8, t: i8, c: i32, z: u8 }
+
+seen(r: Raw) -> Seen =
+  unsafe  -- safety: both records have the same size and field offsets, and a C enum takes any integer
+    [r].as_ptr().cast[Seen]().read()
+
+back(s: Seen) -> Raw =
+  unsafe  -- safety: as in `seen`
+    [s].as_ptr().cast[Raw]().read()
+
+line(s: Seen, last: Seen) uses io =
+  io.print("\(s.t) \(s.t == C()) \(C() < s.t and s.t < last.t)")
+
+main() uses io =
+  let x = seen(Raw(a: 1, t: 2, c: 1, z: 9))
+  let y = seen(Raw(a: -1, t: -1, c: -7, z: 255))
+  let z = seen(Raw(a: 0, t: 3, c: 2147483647, z: 0))
+  line(x, z)
+  line(y, z)
+  line(z, z)
+  io.print("\(x.c) \(y.c) \(z.c)")
+  let r = back(y.copy())
+  io.print("\(r.t) \(r.c)")
+  io.print(
+      "\(mem.size_of(Seen)) \(mem.offset_of(Seen, "t")) \(mem.offset_of(Seen, "c")) \(mem.offset_of(Seen, "z"))",
+  )
+  io.print("\(sorted([z.c, y.c.copy(), x.c, Red()]))")
+  let m: Map[Color, int] = {y.c.copy(): 1, Red(): 2}
+  io.print("\(m) \(m[y.c])")

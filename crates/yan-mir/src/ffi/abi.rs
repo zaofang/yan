@@ -303,6 +303,7 @@ mod tests {
             offset,
             c,
             path: vec![format!("f{word}")],
+            variants: Vec::new(),
         };
         Elem {
             words: fields.len(),

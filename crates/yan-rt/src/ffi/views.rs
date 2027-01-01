@@ -45,6 +45,8 @@ pub struct Field {
     pub offset: usize,
     pub c: CScalar,
     pub path: Vec<String>,
+    /// The variants of a C enum, which stand for 0 and up; none for any other scalar.
+    pub variants: Vec<String>,
 }
 
 /// The element type of a view: its Yan words, its C size (the array stride) and its scalars.
@@ -245,6 +247,7 @@ mod tests {
                     signed: true,
                 },
                 path: Vec::new(),
+                variants: Vec::new(),
             }],
         }
     }
@@ -255,6 +258,7 @@ mod tests {
             offset,
             c,
             path: vec![name.to_owned()],
+            variants: Vec::new(),
         };
         Elem {
             words: 3,
@@ -309,6 +313,7 @@ mod tests {
                     signed: false,
                 },
                 path: Vec::new(),
+                variants: Vec::new(),
             }],
         }
     }

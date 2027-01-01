@@ -295,9 +295,38 @@ impl Fixed<'_, '_, '_> {
                     sum: None,
                 })
             }
+            // A C enum: its integer, which counts the variants from 0 (12.3).
+            (_, Body::Sum(vs)) if let Some(int) = r.c_enum(body) => {
+                let size = u64::from(int.bits / 8);
+                let align = r.packed.map_or(size, |p| size.min(p));
+                let align = align.max(r.align.unwrap_or(1));
+                let named = vs.iter().filter(|(n, _)| n != facts::UNNAMED).count();
+                let sum = match named < vs.len() {
+                    true => SumLayout::Niche {
+                        at: 0,
+                        size,
+                        niche: Niche {
+                            start: 0,
+                            count: named as u32,
+                            full: named as u32,
+                        },
+                        offsets: vec![0],
+                    },
+                    false => SumLayout::Tagged {
+                        tag_size: size,
+                        variants: vec![Vec::new(); named],
+                    },
+                };
+                Ok(Layout {
+                    size: checked_round_up(size, align)?,
+                    align,
+                    offsets: Vec::new(),
+                    sum: Some(sum),
+                })
+            }
             (base, Body::Sum(vs)) => {
                 let tag = match base {
-                    Base::C => unsigned(32),
+                    Base::C { .. } => unsigned(32),
                     Base::Ordered { tag: Some(bits) } => unsigned(bits),
                     _ => unsigned(match vs.len() {
                         0..=256 => 8,
@@ -381,6 +410,9 @@ pub(crate) fn layout_checked(
 pub(crate) struct Declared {
     decls: HashMap<String, Decl>,
     laid: RefCell<HashMap<String, Option<Rc<Layout>>>>,
+    /// The instances that are C enums. One may hold any integer, so it has no spare pattern
+    /// (R1647), also before `yan_opt` gives it the variant for the values without a name.
+    c_enums: RefCell<HashSet<String>>,
     /// The fields of each `bits` record.
     pub(crate) bits: HashMap<String, Vec<BitField>>,
 }
@@ -415,6 +447,9 @@ impl Declared {
         let Some(r) = &d.repr else { return };
         if self.laid.borrow().contains_key(instance) {
             return;
+        }
+        if d.c_enum().is_some() {
+            self.c_enums.borrow_mut().insert(instance.to_owned());
         }
         let laid = match (&d.body, r.base) {
             (_, Base::Bits(_)) => None,
@@ -724,6 +759,7 @@ impl<'a> DefaultLayout<'a> {
             Shape::Named(k) => self.spare(k.get(), at)?,
             Shape::Tuple(ss) => self.widest(ss.iter(), &l.offsets, at)?,
             Shape::Rec(_, fs) => self.widest(fs.iter().map(|(_, s)| s), &l.offsets, at)?,
+            Shape::Sum(n, _) if self.declared.c_enums.borrow().contains(n) => None,
             Shape::Sum(_, vs) => match &l.sum {
                 Some(SumLayout::Tagged { tag_size, .. }) => {
                     let all = 1u64.checked_shl(8 * *tag_size as u32).unwrap_or(u64::MAX);
@@ -1136,7 +1172,7 @@ mod fixed_tests {
             ),
             "C" => (
                 Body::Sum(vec![("X".into(), fields(&["u8"]))]),
-                repr(Base::C, None, None),
+                repr(Base::C { tag: None }, None, None),
             ),
             "D" => (Body::Record(fields(&["u8"])), None),
             _ => return None,

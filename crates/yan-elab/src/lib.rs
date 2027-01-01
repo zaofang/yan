@@ -245,7 +245,12 @@ impl Globals {
     pub(crate) fn is_layout_c(&self, name: &str) -> bool {
         self.layouts
             .get(name)
-            .is_some_and(|r| r.base == yan_core::facts::Base::C)
+            .is_some_and(|r| matches!(r.base, yan_core::facts::Base::C { .. }))
+    }
+
+    /// Whether `name` is a C enum, which may hold a value that no variant names (12.3).
+    pub(crate) fn is_c_enum(&self, name: &str) -> bool {
+        self.layouts.contains_key(name) && self.decl(name).is_some_and(|d| d.c_enum().is_some())
     }
 
     /// The `N` of a `@layout(bits(uN))` record (5.2).
