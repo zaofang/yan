@@ -1,0 +1,12 @@
+def lock_both(a: Mutex[int], b: Mutex[int]) -> None uses nondet:
+    ga = a.lock()
+    gb = b.lock()
+    gb.set(ga.get() + 1)
+
+@explore
+def test_lock_order() uses nondet:
+    a = Mutex[int](0)
+    b = Mutex[int](0)
+    par concurrent:
+        lock_both(a, b)
+        lock_both(b, a)

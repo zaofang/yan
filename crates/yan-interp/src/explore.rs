@@ -11,6 +11,7 @@
 //! shrinker and `.yan/found/` rely on.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use yan_rt::pct::Pct;
 
@@ -72,25 +73,59 @@ thread_local! {
     static RUN: RefCell<Option<Run>> = const { RefCell::new(None) };
 }
 
+/// The explorer of one run that is another process: native code asks it what the interpreter's
+/// `par concurrent` asks [`pick`].
+pub struct Explorer {
+    run: Run,
+    /// The PCT priorities of the tasks of each block, by its handle.
+    priorities: HashMap<u64, Vec<i64>>,
+}
+
+impl Explorer {
+    pub fn new(policy: Policy) -> Explorer {
+        Explorer {
+            run: Run::new(policy),
+            priorities: HashMap::new(),
+        }
+    }
+
+    /// Whether the policy counts the steps at which one task alone can run.
+    pub fn every_step(&self) -> bool {
+        matches!(self.run.policy, Policy::Pct { .. })
+    }
+
+    /// Block `block` began with `tasks` tasks.
+    pub fn entered(&mut self, block: u64, tasks: usize) {
+        let given = self.run.priorities(tasks);
+        let given = given.unwrap_or_else(|| vec![0; tasks]);
+        self.priorities.insert(block, given);
+    }
+
+    /// The task of `block` to run, as [`pick`]; `None` also when `block` has not as many tasks.
+    pub fn pick(&mut self, block: u64, runnable: &[bool], last: Option<usize>) -> Option<usize> {
+        let priorities = self.priorities.get_mut(&block)?;
+        if priorities.len() != runnable.len() {
+            return None;
+        }
+        self.run.pick(priorities, runnable, last)
+    }
+
+    pub fn schedule(self) -> Schedule {
+        self.run.schedule()
+    }
+}
+
 /// Bind `policy` for the run that follows on this thread, or nothing.
 pub(crate) fn begin(policy: Option<Policy>) {
     RUN.with(|r| {
-        *r.borrow_mut() = policy.map(|policy| Run {
-            policy,
-            taken: Vec::new(),
-            cut: false,
-            resumed: false,
-        })
+        *r.borrow_mut() = policy.map(Run::new);
     });
 }
 
 /// The choices of the run and unbind its policy.
 pub(crate) fn take() -> Schedule {
     RUN.with(|r| match r.borrow_mut().take() {
-        Some(run) => Schedule {
-            decisions: run.taken,
-            cut: run.cut,
-        },
+        Some(run) => run.schedule(),
         None => Schedule::default(),
     })
 }
@@ -101,10 +136,7 @@ pub(crate) fn active() -> bool {
 
 /// The PCT priorities of `n` new tasks, when the policy is PCT.
 pub(crate) fn priorities(n: usize) -> Option<Vec<i64>> {
-    RUN.with(|r| match r.borrow_mut().as_mut()?.policy {
-        Policy::Pct { ref mut pct, .. } => Some(pct.priorities(n)),
-        _ => None,
-    })
+    RUN.with(|r| r.borrow_mut().as_mut()?.priorities(n))
 }
 
 /// The task about to run resumes a park (`true`) or starts (`false`).
@@ -167,6 +199,29 @@ fn next(state: &mut u64) -> u64 {
 }
 
 impl Run {
+    fn new(policy: Policy) -> Run {
+        Run {
+            policy,
+            taken: Vec::new(),
+            cut: false,
+            resumed: false,
+        }
+    }
+
+    fn schedule(self) -> Schedule {
+        Schedule {
+            decisions: self.taken,
+            cut: self.cut,
+        }
+    }
+
+    fn priorities(&mut self, n: usize) -> Option<Vec<i64>> {
+        match &mut self.policy {
+            Policy::Pct { pct, .. } => Some(pct.priorities(n)),
+            _ => None,
+        }
+    }
+
     fn pick(&mut self, prios: &mut [i64], runnable: &[bool], last: Option<usize>) -> Option<usize> {
         let options = options(runnable, last);
         let bound = match &self.policy {

@@ -28,6 +28,11 @@ pub enum Message {
     Choice(u64, u64),
     /// `target(score)`; the parent answers when it takes the score.
     Target(f64),
+    /// A `par concurrent` block began: its handle and its count of tasks. Under the explorer.
+    Tasks(u64, u64),
+    /// Which task of the block runs next, of those that can, after the one that ran last; the
+    /// parent answers. Under the explorer.
+    Pick(u64, Vec<bool>, Option<usize>),
     /// `assume(False)`: the last message.
     Discarded,
     /// The test returned a failure: the last message.
@@ -51,6 +56,18 @@ impl Message {
                 out.push(b't');
                 out.extend(score.to_bits().to_le_bytes());
             }
+            Message::Tasks(block, tasks) => {
+                out.push(b'b');
+                out.extend(block.to_le_bytes());
+                out.extend(tasks.to_le_bytes());
+            }
+            Message::Pick(block, runnable, last) => {
+                out.push(b'n');
+                out.extend(block.to_le_bytes());
+                out.extend(last.map_or(u64::MAX, |l| l as u64).to_le_bytes());
+                out.extend((runnable.len() as u64).to_le_bytes());
+                out.extend(runnable.iter().map(|r| u8::from(*r)));
+            }
             Message::Discarded => out.push(b'd'),
             Message::Failed => out.push(b'f'),
             Message::Returned => out.push(b'r'),
@@ -72,6 +89,14 @@ impl Message {
         Ok(Some(match tag[0] {
             b'c' => Message::Choice(read_u64(from)?, read_u64(from)?),
             b't' => Message::Target(f64::from_bits(read_u64(from)?)),
+            b'b' => Message::Tasks(read_u64(from)?, read_u64(from)?),
+            b'n' => {
+                let block = read_u64(from)?;
+                let last = usize::try_from(read_u64(from)?).ok();
+                let last = last.filter(|l| *l != usize::MAX);
+                let runnable = read_bytes(from)?.iter().map(|b| *b != 0).collect();
+                Message::Pick(block, runnable, last)
+            }
             b'd' => Message::Discarded,
             b'f' => Message::Failed,
             b'r' => Message::Returned,
@@ -84,10 +109,16 @@ impl Message {
     }
 }
 
-/// The parent's answer to a [`TEST`] choice: the test's number, and the build that a trace it
-/// records names (7.6).
-pub fn write_start(to: &mut impl Write, number: u64, build: &Build) -> io::Result<()> {
+/// The parent's answer to a [`TEST`] choice: the test's number, what the explorer does
+/// ([`crate::explore`]), and the build that a trace it records names (7.6).
+pub fn write_start(
+    to: &mut impl Write,
+    number: u64,
+    explore: u64,
+    build: &Build,
+) -> io::Result<()> {
     let mut out = number.to_le_bytes().to_vec();
+    out.extend(explore.to_le_bytes());
     write_text(&mut out, &build.edition);
     out.extend((build.roots.len() as u64).to_le_bytes());
     for root in &build.roots {
@@ -96,14 +127,14 @@ pub fn write_start(to: &mut impl Write, number: u64, build: &Build) -> io::Resul
     to.write_all(&out)
 }
 
-fn read_start(from: &mut impl Read) -> io::Result<(u64, Build)> {
-    let number = read_u64(from)?;
+fn read_start(from: &mut impl Read) -> io::Result<(u64, u64, Build)> {
+    let (number, explore) = (read_u64(from)?, read_u64(from)?);
     let edition = read_text(from)?;
     let roots = read_u64(from)?;
     let roots = (0..roots)
         .map(|_| read_text(from))
         .collect::<io::Result<_>>()?;
-    Ok((number, Build { edition, roots }))
+    Ok((number, explore, Build { edition, roots }))
 }
 
 fn write_text(to: &mut Vec<u8>, text: &str) {
@@ -111,13 +142,17 @@ fn write_text(to: &mut Vec<u8>, text: &str) {
     to.extend(text.as_bytes());
 }
 
-fn read_text(from: &mut impl Read) -> io::Result<String> {
+fn read_bytes(from: &mut impl Read) -> io::Result<Vec<u8>> {
     let len = read_u64(from)?;
     let mut bytes = Vec::new();
     if from.take(len).read_to_end(&mut bytes)? as u64 != len {
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
-    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    Ok(bytes)
+}
+
+fn read_text(from: &mut impl Read) -> io::Result<String> {
+    String::from_utf8(read_bytes(from)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
 fn read_u64(from: &mut impl Read) -> io::Result<u64> {
@@ -168,7 +203,8 @@ fn start(tests: u64) -> io::Result<(UnixStream, u64)> {
         return Err(io::Error::last_os_error());
     }
     Message::Choice(TEST, tests).write(&mut host)?;
-    let (number, build) = read_start(&mut host)?;
+    let (number, explore, build) = read_start(&mut host)?;
+    crate::explore::begin(explore);
     crate::tracewire::set_build(build);
     std::mem::forget(crate::panic_text::LocalDebugRun::start());
     crate::civil::test_clock();
@@ -186,7 +222,7 @@ fn say(m: &Message) -> u64 {
     }
     let mut host = host.lock().expect("the test host");
     let answer = m.write(&mut *host).and_then(|()| match m {
-        Message::Choice(..) | Message::Target(_) => read_u64(&mut *host),
+        Message::Choice(..) | Message::Target(_) | Message::Pick(..) => read_u64(&mut *host),
         _ => Ok(0),
     });
     answer.unwrap_or_else(|_| std::process::exit(1))
@@ -219,6 +255,16 @@ pub fn choice(kind: u64, bound: u64) -> u64 {
         RETURNED => last(&Message::Returned),
         _ => say(&Message::Choice(kind, bound)),
     }
+}
+
+/// Says that `par concurrent` block `block` of `tasks` tasks began.
+pub(crate) fn tasks(block: u64, tasks: u64) {
+    say(&Message::Tasks(block, tasks));
+}
+
+/// Asks the explorer for the task of `block` to run.
+pub(crate) fn pick(block: u64, runnable: &[bool], last: Option<usize>) -> usize {
+    say(&Message::Pick(block, runnable.to_vec(), last)) as usize
 }
 
 /// `std.test.target(score)` in a property test case.
@@ -254,8 +300,8 @@ mod tests {
             roots: vec!["a".into(), "é".into()],
         };
         let mut bytes = Vec::new();
-        write_start(&mut bytes, 7, &build).unwrap();
-        assert_eq!(read_start(&mut &bytes[..]).unwrap(), (7, build));
+        write_start(&mut bytes, 7, 1, &build).unwrap();
+        assert_eq!(read_start(&mut &bytes[..]).unwrap(), (7, 1, build));
     }
 
     #[test]
@@ -263,6 +309,9 @@ mod tests {
         for m in [
             Message::Choice(3, u64::MAX),
             Message::Target(-0.5),
+            Message::Tasks(1, 2),
+            Message::Pick(1, vec![true, false], None),
+            Message::Pick(1, vec![true, true], Some(1)),
             Message::Discarded,
             Message::Failed,
             Message::Returned,

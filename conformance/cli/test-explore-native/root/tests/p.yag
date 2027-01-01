@@ -1,0 +1,11 @@
+def incr(c: Atomic[int]) -> None uses nondet:
+    v = c.load(LoadOrdering.SeqCst())
+    c.store(v + 1, StoreOrdering.SeqCst())
+
+@explore(pct(2, 200))
+def test_pct_pinned() uses nondet:
+    c = Atomic[int](0)
+    par concurrent:
+        incr(c)
+        incr(c)
+    assert c.load(LoadOrdering.SeqCst()) == 2

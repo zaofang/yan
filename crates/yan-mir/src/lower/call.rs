@@ -263,6 +263,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if sets::IDS.contains(&id) {
             return self.set_call(id, c, dst);
         }
+        self.yield_before(id);
         if self.actor_call(id, c, dst.as_ref())? {
             return Ok(());
         }

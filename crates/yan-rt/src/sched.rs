@@ -37,6 +37,8 @@ struct Task {
 struct Block {
     tasks: Vec<Task>,
     running: Option<usize>,
+    /// The task that ran last since the block was last entered, for the explorer.
+    last: Option<usize>,
     /// The block runs in a task that can suspend, so it may yield instead of forcing.
     can_yield: bool,
     /// The block whose task was running when this one began.
@@ -82,6 +84,8 @@ struct State {
     force: Option<usize>,
     /// The block whose task is running.
     cur: Option<usize>,
+    /// The running task parked at a yield to the explorer, and goes on from it.
+    yielded: bool,
     /// The PCT scheduler last built, which chooses the next task (R999).
     pct: Option<crate::pct::Pct>,
 }
@@ -131,6 +135,12 @@ fn nested_held(st: &State, h: usize, i: usize, level: usize) -> bool {
 /// A `pct` scheduler is bound: plain `par` stays inline so its order is the handler's.
 pub(crate) fn pct_bound() -> bool {
     with(|st| st.pct.is_some())
+}
+
+/// Whether the running task goes on from a yield to the explorer, which happens once.
+#[cfg(feature = "hosted")]
+pub(crate) fn take_yielded() -> bool {
+    with(|st| core::mem::take(&mut st.yielded))
 }
 
 pub(crate) fn progressed() {
@@ -239,7 +249,7 @@ pub(crate) fn park_until(p: Park, timer: Option<i128>, in_task: bool) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
     let scope = crate::scope::open(false);
-    with(|st| {
+    let h = with(|st| {
         let prios = match st.pct.as_mut() {
             Some(p) => p.priorities(n as usize),
             None => vec![0; n as usize],
@@ -266,6 +276,7 @@ pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
             outer,
             outer_heap,
             running: None,
+            last: None,
             can_yield: can_yield != 0,
             parent: st.cur,
             parent_task: st.cur.and_then(|c| block(st, c as u64).running),
@@ -283,7 +294,10 @@ pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
                 st.blocks.len() as u64 - 1
             }
         }
-    })
+    });
+    #[cfg(feature = "hosted")]
+    crate::explore::entered(h, n);
+    h
 }
 
 /// The running task of block `h` ended its branch. Only that task calls it, after
@@ -416,6 +430,38 @@ pub(crate) fn stop_all(chain: &mut Chain) -> Held {
     out
 }
 
+#[cfg(feature = "hosted")]
+use hosted::*;
+#[cfg(feature = "hosted")]
+mod hosted {
+    pub(super) use crate::explore::{active as explored, pick, waits_for_lock};
+
+    pub(super) fn is_yield(p: super::Park) -> bool {
+        p == crate::explore::YIELDED
+    }
+}
+
+/// A program without an operating system has no test to explore.
+#[cfg(not(feature = "hosted"))]
+use bare::*;
+#[cfg(not(feature = "hosted"))]
+mod bare {
+    use super::Park;
+
+    pub(super) fn explored() -> bool {
+        false
+    }
+    pub(super) fn pick(_: u64, _: &[bool], _: Option<usize>) -> Option<usize> {
+        None
+    }
+    pub(super) fn waits_for_lock(_: Option<Park>) -> bool {
+        false
+    }
+    pub(super) fn is_yield(_: Park) -> bool {
+        false
+    }
+}
+
 fn next(h: u64) -> u64 {
     let mut woke = false;
     let i = with(|st| {
@@ -428,6 +474,7 @@ fn next(h: u64) -> u64 {
             b.tasks[i].timer = timer;
             let prev = b.tasks[i].park.take();
             if let Some(now) = parked {
+                let yielded = is_yield(now);
                 b.tasks[i].park = Some(now);
                 if prev != Some(now) {
                     if let Some((true, c)) = prev {
@@ -436,12 +483,13 @@ fn next(h: u64) -> u64 {
                     if now.0 {
                         st.waiting_recv.push(now.1);
                     }
-                    if now != NESTED {
+                    // A yield is no progress that another task waits on.
+                    if now != NESTED && (!yielded || matches!(prev, Some((true, _)))) {
                         st.progress += 1;
                     }
                 }
                 let progress = st.progress + crate::futex::epoch();
-                block(st, h).tasks[i].seen = Some(progress);
+                block(st, h).tasks[i].seen = (!yielded).then_some(progress);
             } else if let Some((true, c)) = prev
                 && unwait(st, c)
             {
@@ -477,10 +525,12 @@ fn next(h: u64) -> u64 {
             .enumerate()
             .map(|(i, t)| {
                 let held = nested[i] || t.deadlines.iter().any(|e| e.1 >= level);
-                !t.done && ((cancelled && !held) || t.seen.is_none_or(|s| s != progress))
+                let wakes = cancelled && !held && !waits_for_lock(t.park);
+                !t.done && (wakes || t.seen.is_none_or(|s| s != progress))
             })
             .collect();
         let pick = match st.pct.as_mut() {
+            _ if explored() => pick(h, &runnable, b.last),
             Some(p) => {
                 let mut prios: Vec<i64> = b.tasks.iter().map(|t| t.prio).collect();
                 let i = p.pick(&mut prios, &runnable);
@@ -502,6 +552,7 @@ fn next(h: u64) -> u64 {
             None if b.can_yield && !inherited => {
                 let n = b.tasks.len() as u64;
                 b.back();
+                b.last = None;
                 st.park = Some(NESTED);
                 st.cur = parent;
                 return n + 1;
@@ -518,6 +569,8 @@ fn next(h: u64) -> u64 {
             }
         };
         b.running = Some(i);
+        b.last = Some(i);
+        st.yielded = b.tasks[i].park.is_some_and(is_yield);
         crate::deadline::install(core::mem::take(&mut b.tasks[i].deadlines));
         crate::bound::replace(core::mem::take(&mut b.tasks[i].heap));
         st.force = forced.then_some(h as usize);

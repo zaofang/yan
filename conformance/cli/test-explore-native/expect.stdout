@@ -1,0 +1,9 @@
+FAIL tests.d.test_lock_order (proposed) failed: panic(deadlock): every task is blocked | counterexample: schedule = 0 0 1 1 1 (1 preemption) | repro: yan --backend cranelift test --explore --only tests.d.test_lock_order
+FAIL tests.p.test_pct_pinned (proposed) failed: assert failed at tests/p.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2 | counterexample: schedule = 1 1 0 0 0 (1 preemption) | repro: yan --backend cranelift test --explore --only tests.p.test_pct_pinned
+FAIL tests.r.test_lost_update (proposed) failed: assert failed at tests/r.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2 | counterexample: schedule = 0 0 1 1 1 (1 preemption) | repro: yan --backend cranelift test --explore --only tests.r.test_lost_update
+explore tests.d.test_lock_order: a probe failed after 3 executions, before a handler ran
+explore tests.ok.test_fetch_add: explore(1000) ran 90 executions, estimate 96, every schedule
+explore tests.ok.test_mutex: explore(50) ran 6 executions, every schedule
+explore tests.p.test_pct_pinned: pct(2, 200) ran 7 executions
+explore tests.r.test_lost_update: explore(1000) ran 2 executions
+3 of 6 tests passed

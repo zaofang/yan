@@ -113,6 +113,7 @@ pub(crate) fn blocking(i: &Inst) -> bool {
             f: RtFn::ChanSend
                 | RtFn::ChanRecv
                 | RtFn::FutexWait
+                | RtFn::Explore
                 | RtFn::SelectWait
                 | RtFn::ActorTake
                 | RtFn::ActorRetake
@@ -440,6 +441,7 @@ impl Cx {
                             RtFn::ChanSend
                             | RtFn::ChanRecv
                             | RtFn::FutexWait
+                            | RtFn::Explore
                             | RtFn::SelectWait
                             | RtFn::ChanTrySend
                             | RtFn::ChanTryRecv

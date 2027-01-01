@@ -216,6 +216,7 @@ pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
             && threads() > 1
             && arm().is_none()
             && !crate::sched::pct_bound()
+            && !crate::explore::active()
             && !crate::replay::active(),
     )
 }

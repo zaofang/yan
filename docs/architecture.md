@@ -185,7 +185,10 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   `run_tasks` asks the policy which runnable task goes next and records the choice. The runner
   replays choice prefixes depth first (`explore`), samples them for Knuth's estimate, or runs
   `yan_rt::pct::Pct` (`pct`), then shrinks a failing schedule by preemption count and writes it to
-  `.yan/found/`. Without a policy nothing yields. Interpreter only: native is M2 and refused.
+  `.yan/found/`. Without a policy nothing yields. With `--backend cranelift` (RFC 0255) the
+  policies and the runner are the same: the test's MIR has `rt.explore` before those operations
+  (`yan-mir/src/lower/explore.rs`), each schedule is a process, and the scheduler in it
+  (`yan-rt/src/explore.rs`) asks the runner over the test's channel which task goes next.
 - **Optimizer** (`yan-opt`, RFC 0028): Yan Core in, Yan Core out, so every pass is visible with
   `yan view` and checkable by the differential law (optimized and unoptimized runs agree).
   Monomorphization (#170) turns each reached generic instance into an `inst fn id[i64]` item. Drop

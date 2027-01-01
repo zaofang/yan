@@ -32,16 +32,22 @@ pub struct Opts {
     pub budget: u64,
     /// `--estimate`: report each test's estimate and run only its probes.
     pub estimate_only: bool,
+    /// Whether each test runs as native code.
+    pub native: bool,
 }
 
 impl Opts {
     /// The command that repeats an exploration of test `id`.
-    fn repro(&self, id: &str) -> String {
+    fn repro(&self, t: &Target) -> String {
         let n = match self.budget {
             DEFAULT_BUDGET => String::new(),
             n => format!("={n}"),
         };
-        format!("yan test --explore{n} --only {id}")
+        let backend = match t.native {
+            Some(_) => format!("--backend {} ", crate::test::NATIVE),
+            None => String::new(),
+        };
+        format!("yan {backend}test --explore{n} --only {}", t.id)
     }
 }
 
@@ -182,6 +188,8 @@ pub(crate) struct Target<'a> {
     pub hash: &'a str,
     pub shown: &'a str,
     pub text: &'a str,
+    /// The tests of the module as native code, where that is what runs.
+    pub native: Option<&'a crate::nativetest::Tests>,
 }
 
 /// What an exploration ran to.
@@ -222,6 +230,9 @@ struct Runner<'a> {
 
 impl Runner<'_> {
     fn run(&mut self, policy: Policy) -> Result<Ran, String> {
+        if let Some(native) = self.t.native {
+            return self.run_native(native, policy);
+        }
         let mut out = Vec::new();
         let (Tested { result, snaps, .. }, schedule) = yan_interp::test_explore(
             self.t.m,
@@ -245,6 +256,25 @@ impl Runner<'_> {
             verdict,
             output: String::from_utf8_lossy(&out).into_owned(),
             schedule,
+        })
+    }
+
+    /// As [`Self::run`], in a process of its own.
+    fn run_native(
+        &mut self,
+        native: &crate::nativetest::Tests,
+        policy: Policy,
+    ) -> Result<Ran, String> {
+        let run = native.explore(self.t.fname, policy)?;
+        self.runs += 1;
+        let verdict = match run.died {
+            Some(how) => Verdict::Fail(format!("its process {how}")),
+            None => verdict_of(run.result, None, None, self.t.shown, self.t.text, self.t.id)?,
+        };
+        Ok(Ran {
+            verdict,
+            output: String::from_utf8_lossy(&run.output).into_owned(),
+            schedule: run.schedule,
         })
     }
 }
@@ -495,7 +525,7 @@ pub(crate) fn run(
     } else {
         explored.executions = r.runs;
     }
-    let repro = opts.repro(t.id);
+    let repro = opts.repro(t);
     let Some(failing) = failing else {
         return Ok(Outcome {
             verdict: Verdict::Pass,
@@ -562,6 +592,7 @@ mod tests {
         let opts = Opts {
             budget,
             estimate_only: false,
+            native: false,
         };
         run_explore(dir, None, false, None, None, &opts).unwrap()
     }

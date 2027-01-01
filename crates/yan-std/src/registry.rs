@@ -59,6 +59,41 @@ pub fn id(path: &str) -> Option<Id> {
         .map(|i| Id(i as u16))
 }
 
+/// The operations before which a task yields under schedule exploration (18.4, R304): the explorer
+/// decides which task performs one next.
+pub fn synchronizes(id: Id) -> bool {
+    use self::id::*;
+    [
+        STD_ACTOR_TAKE,
+        STD_ACTOR_RETAKE,
+        STD_ACTOR_SEND,
+        STD_CHAN_RECEIVER_RECV,
+        STD_CHAN_RECEIVER_TRY_RECV,
+        STD_CHAN_SENDER_CLOSE,
+        STD_CHAN_SENDER_SEND,
+        STD_CHAN_SENDER_TRY_SEND,
+        STD_PRELUDE_SELECT_WAIT,
+        STD_SYNC_MUTEX_LOCK,
+        STD_SYNC_MUTEX_TRY_LOCK,
+        STD_SYNC_ATOMIC_LOAD,
+        STD_SYNC_ATOMIC_STORE,
+        STD_SYNC_ATOMIC_SWAP,
+        STD_SYNC_ATOMIC_COMPARE_EXCHANGE,
+        STD_SYNC_ATOMIC_COMPARE_EXCHANGE_WEAK,
+        STD_SYNC_ATOMIC_FETCH_ADD,
+        STD_SYNC_ATOMIC_FETCH_SUB,
+        STD_SYNC_ATOMIC_FETCH_AND,
+        STD_SYNC_ATOMIC_FETCH_OR,
+        STD_SYNC_ATOMIC_FETCH_XOR,
+        STD_SYNC_ATOMIC_FETCH_MAX,
+        STD_SYNC_ATOMIC_FETCH_MIN,
+        STD_SYNC_ATOMIC_WAIT,
+        STD_SYNC_ATOMIC_NOTIFY_ONE,
+        STD_SYNC_ATOMIC_NOTIFY_ALL,
+    ]
+    .contains(&id)
+}
+
 pub fn entry(id: Id) -> &'static Entry {
     &ENTRIES[id.0 as usize]
 }

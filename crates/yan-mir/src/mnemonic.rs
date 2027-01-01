@@ -411,6 +411,7 @@ rt_fns! {
     ChanTrySend = "chan_try_send" / 5 -> 1,
     ChanTryRecv = "chan_try_recv" / 5 -> 1,
     FutexWait = "futex_wait" / 4 -> 1,
+    Explore = "explore" / 3 -> 1,
     FutexNotify = "futex_notify" / 2 -> 0,
     SelectWait = "select_wait" / 4 -> 1,
     ChanDrain = "chan_drain" / 5 -> 1,
@@ -578,7 +579,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 369, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 370, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

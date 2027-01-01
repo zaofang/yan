@@ -15,7 +15,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use yan_core::ast::{self as y, ItemKind};
+use yan_interp::explore::{Explorer, Policy, Schedule};
 use yan_interp::{Drawing, End, Stop};
+use yan_rt::explore;
 use yan_rt::panic_text::ASSUME_OUTSIDE;
 use yan_rt::testhost::{self, Message};
 
@@ -57,9 +59,16 @@ pub(crate) struct Tests {
 
 /// Builds the tests `names`, functions of `m`, the checked module of `file`. A test that native
 /// code cannot run is left out of the executable, with its reason.
-pub(crate) fn build(m: &y::Module, names: &[String], file: &str) -> Result<Tests, String> {
+/// With `explore`, tasks have the scheduling points of `yan test --explore`.
+pub(crate) fn build(
+    m: &y::Module,
+    names: &[String],
+    file: &str,
+    explore: bool,
+) -> Result<Tests, String> {
+    let object = |names: &[String]| object(m, names, file, explore);
     let mut refused = HashMap::new();
-    let built = match object(m, names, file) {
+    let built = match object(names) {
         Ok(o) => Some((o, names.to_vec())),
         Err(Refused::Fault(why)) => return Err(why),
         Err(why) => {
@@ -69,7 +78,7 @@ pub(crate) fn build(m: &y::Module, names: &[String], file: &str) -> Result<Tests
                 refused.insert(name.clone(), why);
             } else {
                 for name in names {
-                    match object(m, std::slice::from_ref(name), file) {
+                    match object(std::slice::from_ref(name)) {
                         Ok(_) => runs.push(name.clone()),
                         Err(Refused::Fault(why)) => return Err(why),
                         Err(why) => _ = refused.insert(name.clone(), why),
@@ -78,7 +87,7 @@ pub(crate) fn build(m: &y::Module, names: &[String], file: &str) -> Result<Tests
             }
             match runs.is_empty() {
                 true => None,
-                false => match object(m, &runs, file) {
+                false => match object(&runs) {
                     Ok(o) => Some((o, runs)),
                     Err(why) => return Err(format!("{file}: its tests build alone only: {why:?}")),
                 },
@@ -106,7 +115,12 @@ pub(crate) fn build(m: &y::Module, names: &[String], file: &str) -> Result<Tests
 
 /// The object code of a program that runs one of the tests `names` of `m`, and the reasons of its
 /// missing generators.
-fn object(m: &y::Module, names: &[String], file: &str) -> Result<(Vec<u8>, Vec<String>), Refused> {
+fn object(
+    m: &y::Module,
+    names: &[String],
+    file: &str,
+    explore: bool,
+) -> Result<(Vec<u8>, Vec<String>), Refused> {
     let (module, missing) = program(m, names)?;
     let unsupported = |what: String| match what.ends_with(NATIVE.place) {
         true => Refused::Unsupported(what),
@@ -116,8 +130,12 @@ fn object(m: &y::Module, names: &[String], file: &str) -> Result<(Vec<u8>, Vec<S
         yan_opt::Error::Diag(d) => Refused::Diag(d),
         yan_opt::Error::Unsupported(w) => unsupported(w),
     })?;
-    let (program, _) = yan_mir::lower_property_case(&optimized, &module, Default::default())
-        .map_err(|r| match r.code {
+    let lower = match explore {
+        true => yan_mir::lower_explored,
+        false => yan_mir::lower_property_case,
+    };
+    let (program, _) =
+        lower(&optimized, &module, Default::default()).map_err(|r| match r.code {
             Some(code) => {
                 let at = r.at.unwrap_or_default();
                 Refused::Diag(Box::new(yan_diag::Diagnostic::error(
@@ -236,13 +254,14 @@ enum Ended {
 }
 
 /// One run of test `number` of `exe`: its choices, if it draws any, come from `drawing`, and
-/// `score` gets its highest `target`.
+/// `score` gets its highest `target`. An `explorer` chooses which task runs next.
 fn process(
     exe: &PathBuf,
     number: u64,
     until: Instant,
     drawing: &mut Drawing,
     score: &mut Option<f64>,
+    mut explorer: Option<&mut Explorer>,
 ) -> std::io::Result<(Ended, Vec<u8>)> {
     let (mut host, theirs) = UnixStream::pair()?;
     let mut child = Command::new(exe)
@@ -304,7 +323,13 @@ fn process(
             Err(e) => return Err(e),
             Ok(Some(Message::Choice(testhost::TEST, _))) => {
                 // The runner named the build for this test.
-                let _ = testhost::write_start(&mut host, number, &yan_rt::tracewire::build());
+                let mode = match &explorer {
+                    None => explore::OFF,
+                    Some(e) if e.every_step() => explore::EVERY_STEP,
+                    Some(_) => explore::ON,
+                };
+                let build = yan_rt::tracewire::build();
+                let _ = testhost::write_start(&mut host, number, mode, &build);
                 continue;
             }
             Ok(Some(Message::Choice(kind, bound))) => match drawing.choice(kind, bound) {
@@ -319,6 +344,19 @@ fn process(
                 }
                 Err(why) => break Some(panic("contract", why)),
             },
+            Ok(Some(Message::Tasks(block, tasks))) if let Some(e) = &mut explorer => {
+                e.entered(block, tasks as usize);
+                continue;
+            }
+            Ok(Some(Message::Pick(block, runnable, last)))
+                if let Some(i) =
+                    (explorer.as_mut()).and_then(|e| e.pick(block, &runnable, last)) =>
+            {
+                i as u64
+            }
+            Ok(Some(Message::Tasks(..) | Message::Pick(..))) => {
+                break Some(panic(DIED, STRAY.into()));
+            }
             Ok(Some(Message::Discarded)) => break Some(Ended::Discarded),
             Ok(Some(Message::Failed)) => break Some(Ended::Returned(Ok(false))),
             // What runs at the exit of the process may still fail.
@@ -375,7 +413,14 @@ impl yan_interp::Engine for Engine<'_> {
     ) -> yan_interp::Ran {
         let mut drawing = Drawing::new(prefix, rng, self.missing.clone());
         let mut score = None;
-        let ran = process(self.exe, self.number, self.until, &mut drawing, &mut score);
+        let ran = process(
+            self.exe,
+            self.number,
+            self.until,
+            &mut drawing,
+            &mut score,
+            None,
+        );
         let (drawn, bounds) = drawing.finish();
         self.bounds = bounds;
         let end = match ran {
@@ -421,7 +466,52 @@ impl yan_interp::Engine for Engine<'_> {
     }
 }
 
+/// One run of a test under the explorer.
+pub(crate) struct Explored {
+    pub result: Result<bool, Stop>,
+    /// How its process ended, when it ended without saying what the test came to.
+    pub died: Option<String>,
+    pub output: Vec<u8>,
+    pub schedule: Schedule,
+}
+
 impl Tests {
+    /// Whether test `fname` was built, so that it runs.
+    pub(crate) fn has(&self, fname: &str) -> bool {
+        self.numbers.contains_key(fname)
+    }
+
+    /// One run of test `fname`, built for the explorer, under `policy`.
+    pub(crate) fn explore(&self, fname: &str, policy: Policy) -> Result<Explored, String> {
+        let (_, exe) = self.exe.as_ref().expect("a test that was built");
+        let mut explorer = Explorer::new(policy);
+        let until = Instant::now() + LIMIT;
+        let (ended, output) = process(
+            exe,
+            self.numbers[fname],
+            until,
+            &mut Drawing::new(&[], None, self.missing.clone()),
+            &mut None,
+            Some(&mut explorer),
+        )
+        .map_err(|e| format!("running the test: {e}"))?;
+        let (result, died) = match ended {
+            Ended::Returned(Err(Stop::Panic(p))) if p.kind == DIED => (Ok(false), Some(p.message)),
+            Ended::Returned(r) => (r, None),
+            // It has no case to discard.
+            _ => {
+                let p = ubtest::panic("assert", ASSUME_OUTSIDE.into(), Vec::new());
+                (Err(p), None)
+            }
+        };
+        Ok(Explored {
+            result,
+            died,
+            output,
+            schedule: explorer.schedule(),
+        })
+    }
+
     /// Runs test `fname` of `m`, a property test over `cases`, for `limit` at most.
     pub(crate) fn run(
         &mut self,
@@ -442,7 +532,7 @@ impl Tests {
         let (result, output, counterexample, gave_up) = match cases {
             None => {
                 let mut drawing = Drawing::new(&[], None, missing());
-                let (ended, out) = process(exe, number, until, &mut drawing, &mut None)
+                let (ended, out) = process(exe, number, until, &mut drawing, &mut None, None)
                     .map_err(|e| fault(e.to_string()))?;
                 let r = match ended {
                     Ended::Returned(r) => r,

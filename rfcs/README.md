@@ -269,3 +269,4 @@ conformance case in the same PR set.
 | [0252](0252-shared-state-without-compare-and-swap.md) | Shared state on a CPU without compare-and-swap | accepted | R1623 to R1626 |
 | [0253](0253-c-enums.md) | C enums | accepted | R1646 to R1649 |
 | [0254](0254-c-libraries.md) | C libraries | accepted | R1654 to R1656 |
+| [0255](0255-native-explore-and-ub.md) | `--explore` and `--ub` on native builds | accepted | R1657, R1658 |

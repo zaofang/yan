@@ -2693,6 +2693,8 @@ impl Machine<'_> {
                 let status = unblocked(yan_rt::futex::wait(p as usize, equal, in_task))?;
                 Val::I(i128::from(status))
             }
+            // The explorer runs native code, so a task of the machine never yields for it.
+            RtFn::Explore => Val::I(0),
             RtFn::FutexNotify => {
                 self.check_futex_word(a[0].addr(), "notify")?;
                 yan_rt::futex::notify(a[0].addr() as usize, a[1].int() as u64 as usize);

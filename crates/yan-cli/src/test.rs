@@ -1186,7 +1186,7 @@ pub fn run_explore(
         Snapshots::Propose,
         None,
         Some(opts),
-        None,
+        opts.native.then_some(Engine::Native),
     )
 }
 
@@ -1289,7 +1289,7 @@ pub fn run_native(
 }
 
 /// The name of [`Engine::Native`] as `--backend` has it.
-const NATIVE: &str = "cranelift";
+pub(crate) const NATIVE: &str = "cranelift";
 
 /// What runs the tests in place of the interpreter.
 #[derive(Clone, Copy)]
@@ -1608,7 +1608,12 @@ fn run_all(
                 let names: Vec<String> = named.collect();
                 match names.is_empty() {
                     true => None,
-                    false => Some(crate::nativetest::build(&m, &names, &shown)?),
+                    false => Some(crate::nativetest::build(
+                        &m,
+                        &names,
+                        &shown,
+                        explore.is_some(),
+                    )?),
                 }
             }
             _ => None,
@@ -1661,6 +1666,48 @@ fn run_all(
                     trace: None,
                     repro: None,
                     backend: None,
+                });
+                continue;
+            }
+            // One that native code does not run is refused below, as in a plain run.
+            let explored_by = match engine {
+                Some(Engine::Native) => native.as_ref().filter(|n| n.has(&fname)).map(Some),
+                _ => Some(None),
+            };
+            if let (Some(opts), Some(pinned), Some(native)) =
+                (explore, crate::explore::pinned(it), explored_by)
+            {
+                let prop = (fd.params.iter()).any(|p| matches!(p, y::Param::Value { .. }));
+                if let Some(why) = crate::explore::refused(prop) {
+                    return Err(format!("{id}: {why}"));
+                }
+                let t = crate::explore::Target {
+                    m: &run_m,
+                    written: &m,
+                    fname: &fname,
+                    id: &id,
+                    hash: &hash,
+                    shown: &shown,
+                    text: &text,
+                    native,
+                };
+                let o = crate::explore::run(root, &t, pinned, opts)?;
+                explored.push(o.explored);
+                tests.push(Record {
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
+                    id,
+                    hash,
+                    approved: false,
+                    verdict: o.verdict,
+                    output: o.output,
+                    cached: false,
+                    sim: None,
+                    counterexample: o.schedule,
+                    instructions: Some(o.steps),
+                    snapshots: Vec::new(),
+                    trace: None,
+                    repro: o.repro,
+                    backend: native.map(|_| NATIVE),
                 });
                 continue;
             }
@@ -1783,39 +1830,6 @@ fn run_all(
                 .iter()
                 .any(|p| matches!(p, y::Param::Value { .. }))
                 .then(|| case_budget(it, cases));
-            if let (Some(opts), Some(pinned)) = (explore, crate::explore::pinned(it)) {
-                if let Some(why) = crate::explore::refused(prop.is_some()) {
-                    return Err(format!("{id}: {why}"));
-                }
-                let t = crate::explore::Target {
-                    m: &run_m,
-                    written: &m,
-                    fname: &fname,
-                    id: &id,
-                    hash: &hash,
-                    shown: &shown,
-                    text: &text,
-                };
-                let o = crate::explore::run(root, &t, pinned, opts)?;
-                explored.push(o.explored);
-                tests.push(Record {
-                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
-                    id,
-                    hash,
-                    approved: false,
-                    verdict: o.verdict,
-                    output: o.output,
-                    cached: false,
-                    sim: None,
-                    counterexample: o.schedule,
-                    instructions: Some(o.steps),
-                    snapshots: Vec::new(),
-                    trace: None,
-                    repro: o.repro,
-                    backend: None,
-                });
-                continue;
-            }
             if let (Some((m, written)), Some(text)) = (&shared, &source) {
                 if prop.is_none() {
                     not_prop.push(id);
