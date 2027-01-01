@@ -1,7 +1,7 @@
 """A property test over a newtype whose `where` clause almost no drawn value meets."""
 
-type One = newtype[int] where value == 987654321
+type One = newtype[int] where value % 1000000007 == 987654321
 
 
 def test_one(one: One):
-    assert one.value == 987654321
+    assert one.value % 1000000007 == 987654321
