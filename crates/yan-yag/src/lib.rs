@@ -570,6 +570,18 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
     }
 
     #[test]
+    fn a_type_of_one_name_is_an_alias() {
+        for src in [
+            "class P:\n    x: int\n\ntype X = P\n\ndef f() -> int:\n    return P(x=1).x\n",
+            "type X = P\n",
+        ] {
+            let (m, notes) = parse("t.yag", src, false);
+            assert!(notes.is_empty(), "{notes:?}");
+            assert!(print(&m.unwrap()).contains("type X = P\n"));
+        }
+    }
+
+    #[test]
     fn a_clause_form_body_becomes_a_match() {
         let src =
             "def f(n: int) -> int:\n    case 0:\n        return 1\n    case k:\n        return k\n";
