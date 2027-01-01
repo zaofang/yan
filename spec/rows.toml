@@ -4908,3 +4908,13 @@ sections = "5.5, 5.7"
 rows = "R1666"
 topic = "drop specialization and reuse: `reuse x as Ctor` gives `x` the new value in the blocks of the old one, whose variant is known and whose owning fields have all moved (I001 otherwise); the drop of `x` moves up to a constructor of its type where no statement between can tell (RFC 0260, #4838)"
 sections = "3.5, 5.3"
+
+[[entry]]
+rows = "R1667"
+topic = "the arguments of a subscript and its code before the `yield` run where the use is evaluated, after the operands to its left and only if the use is reached; as a target, after the assigned value (RFC 0261 D1, #5155)"
+sections = "4.4"
+
+[[entry]]
+rows = "R1668"
+topic = "each use of a subscript checks its `pre` clauses, after its arguments and before its body, with panic kind `contract`; another clause on a subscript is refused (RFC 0261 D2, #5151)"
+sections = "4.4, 8.5"

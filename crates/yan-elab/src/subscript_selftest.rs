@@ -148,10 +148,10 @@ fn a_lambda_parameter_does_not_capture_a_substituted_argument() {
     assert_eq!(run(src), "12\n");
 }
 
-/// A use in a closure whose inlining runs statements first is refused: hoisted before the
-/// closure, `let x = i + 1` would read the outer `i`, not the closure's.
+/// The statements of a subscript used in a closure run in the closure: `let x = i + 1` reads the
+/// closure's `i`, not the outer one.
 #[test]
-fn a_subscript_with_statements_in_a_closure_is_refused() {
+fn a_subscript_with_statements_runs_in_the_closure_that_uses_it() {
     let src = "type Grid = { cells: List[int] }\n\n\
         impl Index[int] for Grid\n\
         \x20 sub at(self, i: int) -> int =\n\
@@ -163,8 +163,7 @@ fn a_subscript_with_statements_in_a_closure_is_refused() {
         \x20 let f = (i) -> g[i]\n\
         \x20 print(f(2))\n\
         \x20 0\n";
-    let (_, d) = yn(src);
-    assert_eq!(d, ["E017 11:3"]);
+    assert_eq!(run(src), "13\n");
 }
 
 /// A use in a closure whose inlining is one expression stays in the closure.
@@ -183,10 +182,9 @@ fn a_subscript_of_one_expression_in_a_closure_reads_the_closure_names() {
     assert_eq!(run(src), "13\n");
 }
 
-/// A closure parameter that hides the receiver's outer name is refused: the subscript was chosen
-/// by the outer name's type.
+/// A closure parameter that hides the receiver's outer name is the receiver.
 #[test]
-fn a_subscript_on_a_receiver_a_closure_binds_is_refused() {
+fn a_subscript_reads_the_receiver_a_closure_binds() {
     let src = "type Grid = { cells: List[int] }\n\n\
         impl Index[int] for Grid\n\
         \x20 sub at(self, i: int) -> int =\n\
@@ -196,14 +194,12 @@ fn a_subscript_on_a_receiver_a_closure_binds_is_refused() {
         \x20 let f = (g) -> g[0]\n\
         \x20 print(f(g))\n\
         \x20 0\n";
-    let (_, d) = yn(src);
-    assert_eq!(d, ["E017 9:3"]);
+    assert_eq!(run(src), "11\n");
 }
 
-/// A free `sub` on a closure parameter is refused: inlining it would drop the `self` type that
-/// constrains the parameter.
+/// A free `sub` on a closure parameter reads a field of it.
 #[test]
-fn a_free_sub_on_a_closure_parameter_is_refused() {
+fn a_free_sub_reads_a_closure_parameter() {
     let src = "type Grid = { a: int }\n\n\
         sub first(self: Grid) -> int =\n\
         \x20 yield self.a\n\n\
@@ -211,8 +207,7 @@ fn a_free_sub_on_a_closure_parameter_is_refused() {
         \x20 let f = (g) -> g.first()\n\
         \x20 print(f(Grid(a: 3)))\n\
         \x20 0\n";
-    let (_, d) = yn(src);
-    assert_eq!(d, ["E017 7:3"]);
+    assert_eq!(run(src), "3\n");
 }
 
 /// A closure parameter that takes the name of a function the subscript's body calls is refused.
@@ -229,7 +224,7 @@ fn a_subscript_whose_body_name_a_closure_binds_is_refused() {
         \x20 print(f(1))\n\
         \x20 0\n";
     let (_, d) = yn(src);
-    assert_eq!(d, ["E017 11:3"]);
+    assert_eq!(d, ["E017 11:21"]);
 }
 
 /// A name the subscript body binds itself is not free: a caller binder of the same name still inlines.
@@ -265,4 +260,63 @@ fn many_uses_of_a_subscript_are_no_recursion() {
     let uses = "\x20 n = n + g[0]\n".repeat(5000);
     let src = format!("{GRID}f(g: Grid) -> int =\n\x20 var n = g[g[0]]\n{uses}\x20 n\n");
     assert_eq!(yn(&src).1, Vec::<String>::new());
+}
+
+const ROWS: &str = "type Rows = { cells: List[int], wide: int }\n\n\
+    sub cell(r: Rows, row: int) -> int =\n\
+    \x20 pre row >= 0\n\
+    \x20 let at = row * r.wide\n\
+    \x20 yield r.cells[at]\n\n\
+    next(var n: int) -> int =\n\
+    \x20 n += 1\n\
+    \x20 n\n\n";
+
+/// The statements of a subscript run after the operands to its left, and only if the use is
+/// reached (#5155).
+#[test]
+fn a_subscript_runs_where_its_use_is_evaluated() {
+    let src = format!(
+        "{ROWS}main() uses io =\n\
+         \x20 var r = Rows(cells: [1, 2, 3, 4, 5, 6], wide: 2)\n\
+         \x20 var n = 0\n\
+         \x20 print(next(&n) * 100 + r.cell(n))\n\
+         \x20 print(n > 5 and r.cell(next(&n)) > 0)\n\
+         \x20 print(if n > 5 then r.cell(9223372036854775807) else n)\n\
+         \x20 while r.cell(next(&n)) < 5\n\
+         \x20   n += 0\n\
+         \x20 print(n)\n\
+         \x20 n = 0\n\
+         \x20 r.cell(next(&n)) = next(&n) * 10\n\
+         \x20 print(r.cells)\n\
+         \x20 0\n"
+    );
+    assert_eq!(run(&src), "103\nFalse\n1\n2\n[1, 2, 3, 4, 10, 6]\n");
+}
+
+/// Each use checks the `pre` of a subscript (#5151); another clause is refused.
+#[test]
+fn a_subscript_checks_its_pre_at_each_use() {
+    for (body, want) in [
+        ("print(r.cell(-1))", "panic"),
+        ("r.cell(-1) = 3", "panic"),
+        ("print([0, -1].map(k -> r.cell(k)))", "panic"),
+        ("print(r.cells.len() > 9 and r.cell(-1) > 0)", "False\n"),
+    ] {
+        let src = format!(
+            "{ROWS}main() uses io =\n\
+             \x20 var r = Rows(cells: [1, 2, 3, 4], wide: 2)\n\
+             \x20 {body}\n\
+             \x20 0\n"
+        );
+        let (m, d) = yn(&src);
+        assert!(d.iter().all(|d| !d.starts_with('E')), "{d:?}");
+        let mut out = Vec::new();
+        match yan_interp::run(&m, &mut out) {
+            Ok(_) => assert_eq!(String::from_utf8(out).unwrap(), want, "{body}"),
+            Err(yan_interp::Stop::Panic(p)) => {
+                assert_eq!((p.kind.as_str(), want), ("contract", "panic"), "{body}");
+            }
+            Err(e) => panic!("{body}: {e:?}"),
+        }
+    }
 }
