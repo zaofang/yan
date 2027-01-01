@@ -784,6 +784,10 @@ impl Parser {
             let TypeRhs::Alias(alts) = &td.rhs else {
                 continue;
             };
+            // `type X = A` is an alias: nothing in it suggests a sum.
+            if alts.len() < 2 {
+                continue;
+            }
             let mut names = Vec::new();
             for t in alts {
                 match t {
