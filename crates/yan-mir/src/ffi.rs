@@ -477,7 +477,16 @@ pub(crate) fn exported(decls: &HashMap<String, Decl>, f: &y::FnDef) -> Result<Ex
         let (conv, ty) = match p {
             y::Param::Value { conv, ty, .. } if *conv != y::Conv::Inout => (*conv, ty),
             y::Param::Value { .. } => return of("changes an argument in place"),
-            y::Param::Cap { .. } => return of("uses a capability"),
+            y::Param::Cap { ty, .. } => {
+                let name = ty.path.join(".");
+                let served = crate::lower::built_in_handler(&name).is_some();
+                // These reach nothing of the host's: two have no operation (7.3), and memory is the
+                // library's own.
+                let free = matches!(name.as_str(), "Nondet" | "Shield" | "Allocator");
+                let cap = (!free).then(|| yan_core::facts::capability_binding(&name));
+                params.push(Passed::Granted { cap, served });
+                continue;
+            }
         };
         let taken = conv == y::Conv::Sink;
         params.push(match viewed(ty) {

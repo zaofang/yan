@@ -48,7 +48,7 @@ pkg type Pin = { pkg size: int, pkg is_key: bool, pkg slots: Run }
 pkg type Func = { pkg name: str, pkg is_unsafe: bool, pkg allocator: str?, pkg params: int, pkg shared: Run, pkg results: Run, pkg locals: Run, pkg pins: Run, pkg lists: Run, pkg blocks: Run }
 
 --- Function `id` has the C name `symbol`: it takes and gives what the C signature says (12.7).
-pkg type Export = { pkg symbol: str, pkg id: int }
+pkg type Export = { pkg symbol: str, pkg id: int, pkg world: bool }
 
 --- `lines` has the source line of each instruction, 0 for none. `ids` holds locals and blocks. `calls` are the runtime
 --- functions, which `CallRt` names by index. A library has no `main`.

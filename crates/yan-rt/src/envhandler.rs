@@ -34,6 +34,33 @@ pub fn set_program_args(args: Vec<String>) {
 static ENVS: Mutex<Vec<Env>> = Mutex::new(Vec::new());
 static ZONES: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
 
+/// Set in the word of a handler that is no entry of the table but the address of one that its maker owns.
+const OWNED: u64 = 1 << 63;
+
+/// An `env.only(vars)` over the host's `env` that lives as long as this does: what a `yan_world` grants
+/// (`crate::world`).
+pub struct Granted(Box<Env>);
+
+impl Granted {
+    pub fn new(vars: Vec<String>) -> Granted {
+        Granted(Box::new(Env::Only { inner: 0, vars }))
+    }
+
+    /// The handler, for as long as `self` is not dropped.
+    pub fn handler(&self) -> u64 {
+        core::ptr::from_ref(&*self.0).expose_provenance() as u64 | OWNED
+    }
+}
+
+/// Handler `h` of the table `e`, or the one that its word is the address of.
+fn at(e: &[Env], h: u64) -> Option<&Env> {
+    if h & OWNED != 0 {
+        // SAFETY: the word is of a `Granted`, which C frees only when no call uses it.
+        return Some(unsafe { &*core::ptr::with_exposed_provenance::<Env>((h & !OWNED) as usize) });
+    }
+    e.get(h as usize)
+}
+
 fn with_envs<T>(f: impl FnOnce(&mut Vec<Env>) -> T) -> T {
     let mut e = ENVS.lock().expect("env table");
     if e.is_empty() {
@@ -175,21 +202,21 @@ pub unsafe extern "C" fn yan_rt_env_only(h: u64, vars: *const List) -> u64 {
 
 /// The handler `env.only` derived handler `h` from, if it was.
 pub fn parent(h: u64) -> Option<u64> {
-    with_envs(|e| match e.get(h as usize)? {
+    with_envs(|e| match at(e, h)? {
         Env::Only { inner, .. } => Some(*inner),
         _ => None,
     })
 }
 
 fn granted(e: &[Env], h: u64, name: &str) -> bool {
-    match &e[h as usize] {
+    match at(e, h).expect("a handler") {
         Env::Only { inner, vars } => vars.iter().any(|v| v == name) && granted(e, *inner, name),
         _ => true,
     }
 }
 
 fn base(e: &[Env], h: u64) -> &Env {
-    match &e[h as usize] {
+    match at(e, h).expect("a handler") {
         Env::Only { inner, .. } => base(e, *inner),
         b => b,
     }

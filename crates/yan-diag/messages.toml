@@ -734,6 +734,7 @@
 "E301.capability_scope" = "capability `{n}` is not in scope"
 "E301.closure_captures_capability" = "the closure captures capability `{cap}`, which `{path}` does not declare in `uses`"
 "E301.closure_captures_uses_none" = "the closure captures capability `{cap}`, and {path} has a function type with `uses none`, which forbids every capability"
+"E301.export_binds_none" = "no `yan_world` grants `{cap}`, a capability of the program; bind one in the function with `with {cap} = ...`"
 "E301.freestanding_binds_none" = "platform `freestanding` binds no handler for `{cap}`; bind one with `with {cap} = ...`"
 "E301.freestanding_needs_heap" = "this needs memory, and platform `freestanding` binds no handler for `alloc`; bind one around it with `with alloc = ...`"
 "E301.freestanding_no_abort" = "nothing says what a panic does on platform `freestanding`; name a function `(kind: str, message: str)` with `abort=` in `package.yag`"

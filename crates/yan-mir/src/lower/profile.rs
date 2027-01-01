@@ -406,8 +406,12 @@ impl Fn<'_, '_> {
     /// The registers that C passes an export its arguments in.
     pub(super) fn export_params(&mut self, x: &Export) -> Vec<Local> {
         let mut out = Vec::new();
+        if x.takes_world() {
+            out.push(self.local(Ty::Ptr));
+        }
         for p in &x.params {
             match p {
+                Passed::Granted { .. } => {}
                 Passed::Register(f) => out.push(self.local(passed(f))),
                 Passed::View(_) => out.extend([self.local(Ty::Ptr), self.local(I64)]),
                 Passed::Address { .. } => out.push(self.local(Ty::Ptr)),
@@ -424,8 +428,21 @@ impl Fn<'_, '_> {
         let mut params = params.iter().map(|l| Operand::Local(*l));
         let mut next = || params.next().expect("a register for each");
         let (mut args, mut after) = (Vec::new(), Vec::new());
-        for (p, (_, s)) in x.params.iter().zip(&of.params) {
+        // The handlers are the first parameters. Every grant is there before C's arguments are read.
+        let world = x.takes_world().then(&mut next);
+        for p in &x.params {
+            if let Passed::Granted { cap, served } = p
+                && let (Some(cap), Some(world)) = (cap, &world)
+            {
+                let cap = self.lit(cap);
+                let h = self.rt(RtFn::WorldHandler, I64, vec![world.clone(), cap]);
+                args.extend(served.then_some(h));
+            }
+        }
+        let values = (x.params.iter()).filter(|p| !matches!(p, Passed::Granted { .. }));
+        for (p, (_, s)) in values.zip(&of.params[args.len()..]) {
             match p {
+                Passed::Granted { .. } => {}
                 Passed::Register(f) => {
                     let v = next();
                     args.extend(self.register_from_c(f, s, v));

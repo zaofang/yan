@@ -38,7 +38,7 @@ use yan_mir::{
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
     fshandler, futex, held, loghandler, map, metricshandler, pathabi, pool, pq, profile, regexabi,
-    sched, select, slice, strindex, strview, timeabi,
+    sched, select, slice, strindex, strview, timeabi, world,
 };
 
 type R<T> = Result<T, String>;
@@ -1171,6 +1171,7 @@ const RT: &[RtFn] = &[
     RtFn::StrOfC,
     RtFn::StrToC,
     RtFn::ListLend,
+    RtFn::WorldHandler,
     RtFn::StrIndexAtByte,
     RtFn::StrIndexAtChar,
     RtFn::StrAfter,
@@ -2704,6 +2705,12 @@ fn rt_fn(
             profile::yan_rt_list_lend as *const u8,
             &[I64, I64, I64],
             None,
+        ),
+        RtFn::WorldHandler => (
+            "yan_rt_world_handler",
+            world::yan_rt_world_handler as *const u8,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::StrIndexAtByte => (
             "yan_rt_str_index_at_byte",

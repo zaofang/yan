@@ -342,14 +342,20 @@ pub fn lower_in(
         let mut mono = mono.borrow_mut();
         for (symbol, form) in export::frees(e.symbol, &sig) {
             let func = mono.c_entry(callback::Entry::Free(form, symbol.clone()));
-            exports.push(crate::Export { symbol, func });
+            exports.push(crate::Export {
+                symbol,
+                func,
+                world: false,
+            });
         }
         let def = mono.by_name[&key(&e.f.path, &[])];
         let to = mono.instance(&types, def)?;
+        let world = sig.takes_world();
         let func = mono.c_entry(callback::Entry::Export(sig, to));
         exports.push(crate::Export {
             symbol: e.symbol.to_owned(),
             func,
+            world,
         });
     }
     let mut prog = Program {
@@ -519,18 +525,29 @@ fn handler_cap<'p>(types: &Types, p: &'p y::Param) -> Option<(&'p str, &'static 
         {
             Some((name, USER))
         }
-        y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),
-        y::Param::Cap { name, ty } if ty.path == ["Fs"] => Some((name, "Fs")),
-        y::Param::Cap { name, ty } if ty.path == ["Log"] => Some((name, "Log")),
-        y::Param::Cap { name, ty } if ty.path == ["Metrics"] => Some((name, "Metrics")),
-        y::Param::Cap { name, ty } if ty.path == ["Env"] => Some((name, "Env")),
-        y::Param::Cap { name, ty } if ty.path == ["Time"] => Some((name, "Time")),
-        y::Param::Cap { name, ty } if ty.path == ["Proc"] => Some((name, "Proc")),
-        y::Param::Cap { name, ty } if ty.path == ["Io"] => Some((name, "Io")),
-        y::Param::Cap { name, ty } if ty.path == ["CryptoRand"] => Some((name, "CryptoRand")),
-        y::Param::Cap { name, ty } if ty.path == ["Fault"] => Some((name, "Fault")),
+        y::Param::Cap { name, ty } => match ty.path.as_slice() {
+            [t] => Some((name, built_in_handler(t)?)),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// The interface `name`, of a built-in capability that has a handler in native code.
+pub(crate) fn built_in_handler(name: &str) -> Option<&'static str> {
+    const ALL: [&str; 10] = [
+        "Rand",
+        "Fs",
+        "Log",
+        "Metrics",
+        "Env",
+        "Time",
+        "Proc",
+        "Io",
+        "CryptoRand",
+        "Fault",
+    ];
+    ALL.into_iter().find(|n| *n == name)
 }
 
 /// The parameters of `f` that are handlers in native code.

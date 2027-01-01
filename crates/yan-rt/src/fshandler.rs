@@ -38,6 +38,33 @@ pub extern "C" fn yan_rt_fs_failed_at() -> *mut String {
     str_block(&failed_at())
 }
 
+/// Set in the word of a handler that is no entry of the table but the address of one that its maker owns.
+const OWNED: u64 = 1 << 63;
+
+/// An `fs.only(read=...)` over the host's `fs` that lives as long as this does, on every thread: what a
+/// `yan_world` grants (`crate::world`).
+pub struct Granted(Box<Fs>);
+
+impl Granted {
+    pub fn new(read: Vec<String>) -> Granted {
+        Granted(Box::new(Fs::Only { inner: 0, read }))
+    }
+
+    /// The handler, for as long as `self` is not dropped.
+    pub fn handler(&self) -> u64 {
+        core::ptr::from_ref(&*self.0).expose_provenance() as u64 | OWNED
+    }
+}
+
+/// Calls `f` with handler `h`, which is not the host's.
+fn with<T>(h: u64, f: impl FnOnce(&Fs) -> T) -> T {
+    if h & OWNED != 0 {
+        // SAFETY: the word is of a `Granted`, which C frees only when no call uses it.
+        return f(unsafe { &*core::ptr::with_exposed_provenance::<Fs>((h & !OWNED) as usize) });
+    }
+    HANDLERS.with(|hs| f(&hs.borrow()[h as usize - 1]))
+}
+
 fn register(f: Fs) -> u64 {
     HANDLERS.with(|h| {
         let mut h = h.borrow_mut();
@@ -63,7 +90,10 @@ pub fn sub(h: u64, dir: String) -> u64 {
 
 /// The handler `fs.only` or `fs.sub` derived handler `h` from, if it was.
 pub fn parent(h: u64) -> Option<u64> {
-    HANDLERS.with(|hs| match hs.borrow().get(h.checked_sub(1)? as usize)? {
+    if h == 0 {
+        return None;
+    }
+    with(h, |f| match f {
         Fs::Only { inner, .. } | Fs::Sub { inner, .. } => Some(*inner),
         Fs::Fake(_) => None,
     })
@@ -235,7 +265,7 @@ fn op(h: u64, path: &[u8], trusted: Option<usize>, op_: Op) -> Result<Done, Fail
         Done(Result<Done, Fail>),
         Down(u64, Vec<u8>, usize),
     }
-    let step = HANDLERS.with(|hs| match &hs.borrow()[h as usize - 1] {
+    let step = with(h, |f| match f {
         Fs::Fake(files) => Step::Done(
             match op_ {
                 Op::Read => fake_read(files, path).map(Done::Text),

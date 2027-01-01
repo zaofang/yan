@@ -1,0 +1,14 @@
+--- What C asks about.
+pub type Query = { text: str }
+
+--- Prints `n`.
+@export
+pub say(n: int) -> i32 uses io =
+  io.print("says \(n)")
+  0
+
+--- 0 when the file at the path of `q` can be read.
+@export
+pub reads(q: Query) -> i32 uses fs =
+  let text = fs.read(q.text.copy()) else return 1
+  if text.byte_len() > 0 then 0 else 2

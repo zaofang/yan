@@ -754,7 +754,8 @@ program(var p: P) -> int? fail str uses none =
     let symbol = quoted(&p)?
     expect(&p, " ")?
     let id = fn_id(&p)?
-    p.m.exports.append(mir.Export(symbol: symbol, id: id))
+    let world = eat_text(&p, " world")
+    p.m.exports.append(mir.Export(symbol: symbol, id: id, world: world))
     ends(&p)?
   while next_is(p, "str ")
     step(&p)?

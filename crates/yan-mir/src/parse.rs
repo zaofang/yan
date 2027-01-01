@@ -794,7 +794,12 @@ impl<'a> Reader<'a> {
                 let symbol = c.quoted()?;
                 c.expect(" ")?;
                 let func = c.func()?;
-                Ok(Export { symbol, func })
+                let world = c.eat(" world");
+                Ok(Export {
+                    symbol,
+                    func,
+                    world,
+                })
             })?);
         }
         let mut strings = Vec::new();

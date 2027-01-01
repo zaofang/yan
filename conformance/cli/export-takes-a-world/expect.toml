@@ -1,0 +1,9 @@
+spec = "12.7"
+rows = ["R1679", "R1680"]
+note = "a world reaches one directory, another every file; an export whose capability the world lacks is a contract panic before it runs"
+commands = [
+    ["build", "--emit", "cdylib", "-o", "libp.so", "p/src/lib.yn"],
+    ["run", "ffi/host.yn"],
+]
+exit = 101
+milestone = "M2"

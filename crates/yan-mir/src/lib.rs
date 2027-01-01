@@ -861,6 +861,9 @@ pub enum RtFn {
     StrToC,
     /// `(List, ptr, i64 n)`: the empty list has the `n` elements at `ptr`, which stay C's.
     ListLend,
+    /// `(ptr, Str cap) -> i64`: the handler of `cap` that the `yan_world` at `ptr` grants, else a
+    /// `contract` panic (12.7).
+    WorldHandler,
     /// `(Str, i64 n) -> i64`: `n` when it is a char boundary of the `Str`, else -1 (RFC 0175).
     StrIndexAtByte,
     /// `(Str, i64 k) -> i64`: the byte offset of char `k`, the byte length at the char count,
@@ -1915,6 +1918,11 @@ pub fn returns_by_area(ret: &[Ty]) -> bool {
 }
 
 impl Program {
+    /// Whether an export takes a `yan_world` (12.7).
+    pub fn takes_world(&self) -> bool {
+        self.exports.iter().any(|e| e.world)
+    }
+
     /// Whether C gets a function of the program to call (12.5).
     pub fn calls_back(&self) -> bool {
         let insts = self.funcs.iter().flat_map(|f| &f.blocks);
@@ -2017,4 +2025,6 @@ pub enum Made {
 pub struct Export {
     pub symbol: String,
     pub func: FuncId,
+    /// C passes a `yan_world` first.
+    pub world: bool,
 }
