@@ -1,0 +1,11 @@
+-- spec: 4.2, 4.5
+-- rows: R1670
+-- note: a `var` of a list element would take it out of the list, which an element cannot be; `xs[0].copy()` is the way out (#5161)
+-- expect: E413 at 9:11
+-- milestone: M2
+
+main() uses io =
+  let xs = [[1, 2], [3]]
+  var x = xs[0]
+  x.append(4)
+  io.print("\(x.len())")

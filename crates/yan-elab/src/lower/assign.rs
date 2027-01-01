@@ -400,7 +400,8 @@ impl Lower<'_, '_, '_> {
                     }
                     None => (r, t),
                 };
-                let m = self.mutable.contains(n);
+                let m = self.binds_var(n, &r, &ty);
+                let r = if m { self.own_part(r, &ty, at) } else { r };
                 // An unread `try` result is E311 from the checker, not W812.
                 let tried = matches!(r, Rhs::Try(_));
                 self.bind(n, m, &ty, r, target.span, at);

@@ -1,0 +1,27 @@
+-- spec: 4.5
+-- rows: R1669
+-- note: `let t: Str = b.s` copies nothing, so a write, a move or an `inout` of an overlapping place while `t` is still read is E402; an element at another literal position does not overlap (#5161)
+-- expect: E402 at 20:10
+-- expect: E402 at 24:5
+-- milestone: M2
+
+module conf.e402_part_used_after_change
+
+record B { s: Str, l: List[Str] }
+
+fn wipe(inout b: B) -> Unit {
+    b.s = "new"
+    ret ()
+}
+
+fn f(cap io: Io, sink a: B) -> Unit {
+    var b: B = a
+    let t: Str = b.s
+    wipe(inout b)
+    std.io.print(cap io, let t)
+    let x: Str = b.l[0]
+    b.l[1] = "other"
+    b.l[0] = "new"
+    std.io.print(cap io, let x)
+    ret ()
+}

@@ -1,0 +1,18 @@
+-- spec: 4.5
+-- rows: R1669
+-- note: `x` is the element itself and the loop reads the list again, so the body does not change the list's owner (#5161)
+-- expect: E402 at 18:10
+-- milestone: M2
+
+type Box = { l: List[str] }
+
+wipe(var b: Box) -> () =
+  b.l = ["q"]
+
+made(s: str) -> Box = Box(l: [s + "1", s + "2"])
+
+main() uses io =
+  var b = made("a")
+  for x in b.l
+    io.print(x)
+    wipe(&b)

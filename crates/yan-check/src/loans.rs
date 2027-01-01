@@ -32,7 +32,8 @@ type Lid = usize;
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Step {
     Field(Name),
-    Index,
+    /// An element, with its position when that is a literal from the start.
+    Index(Option<u128>),
     /// The run `[lo:hi]` of a `MutView`, from `std.mut_slices.slice_clamped` (D1).
     Slice(Bound, Bound),
 }
@@ -80,12 +81,13 @@ struct Pl {
 
 impl Pl {
     /// 4.3's prefix rule: one path is a prefix of the other. An element overlaps every other
-    /// step at its position.
+    /// step at its position but one at another literal position.
     fn overlaps(&self, o: &Pl) -> bool {
         self.root == o.root
             && (self.path.iter().zip(&o.path)).all(|(a, b)| match (a, b) {
                 (Step::Field(x), Step::Field(y)) => x == y,
                 (Step::Slice(a, b), Step::Slice(c, d)) => !disjoint((a, b), (c, d)),
+                (Step::Index(Some(a)), Step::Index(Some(b))) => a == b,
                 _ => true,
             })
     }
@@ -282,6 +284,10 @@ impl Kind {
         }
     }
 
+    fn reads(self) -> bool {
+        matches!(self, Kind::Read | Kind::Lend(Mode::Shared))
+    }
+
     fn key(self) -> &'static str {
         match self {
             Kind::Read | Kind::Lend(Mode::Shared) => "E402.source_lent",
@@ -293,6 +299,8 @@ impl Kind {
 }
 
 struct Access {
+    /// The binding that the statement names, which may itself stand for a part of another.
+    by: Bid,
     place: Pl,
     kind: Kind,
     at: Span,
@@ -300,6 +308,19 @@ struct Access {
     /// what is read later keeps a loan against it.
     after: bool,
 }
+
+/// A `var` of a part: its node, its binding, the part, the steps that name it and where.
+struct Open {
+    n: usize,
+    b: Bid,
+    part: Pl,
+    steps: Steps,
+    at: Span,
+}
+
+/// A place as written: its root, and each step's text or the binding an index names, with the
+/// writes of that so far.
+type Steps = (Bid, Vec<(String, Option<(Bid, u32)>)>);
 
 #[derive(Default)]
 struct Node {
@@ -397,6 +418,18 @@ struct Graph<'g, 'm> {
     /// Loans that lend a unique view again (D4.4): each borrows only what that view holds,
     /// which the value holds too, so it can conflict but outlives nothing.
     relent: HashSet<Lid>,
+    /// The loans of names that stand for a part of another binding, each on that part: it keeps its
+    /// value while the name may be read, and the name is never what conflicts with its own loan.
+    named: HashSet<Lid>,
+    /// Each such name, with its loan: the name holds it wherever it is live, and no other does but a
+    /// closure that captures the name, so the loan is in no state (`origins`).
+    stands: HashMap<Bid, Lid>,
+    /// Each `var` of a part, with its node and the part: it is that part, changed in place until an
+    /// assignment puts it back (`backs`, each with its node).
+    opens: Vec<Open>,
+    /// The binding each name for a part was made from, as the source names it.
+    made_from: HashMap<Bid, Bid>,
+    backs: HashSet<(usize, Bid)>,
     /// The loans a closure's `inout` captures make, each on the place it captures, where that
     /// place can hold a loan: a call that may run the closure may store there (4.5, #3808).
     by_ref: ByRef,
@@ -473,6 +506,11 @@ impl<'g, 'm> Graph<'g, 'm> {
             binds: Vec::new(),
             loans: Vec::new(),
             relent: HashSet::new(),
+            named: HashSet::new(),
+            stands: HashMap::new(),
+            opens: Vec::new(),
+            made_from: HashMap::new(),
+            backs: HashSet::new(),
             by_ref: ByRef::new(),
             into: Vec::new(),
             scopes: vec![Vec::new()],
@@ -786,13 +824,89 @@ impl<'g, 'm> Graph<'g, 'm> {
         l
     }
 
+    /// Has the new binding `b` stand for `place` from node `n` on: its storage is that place's, so it
+    /// holds a loan on it (R1462).
+    fn stand_for(&mut self, n: usize, b: Bid, from: Option<Bid>, place: Pl, at: Span) {
+        self.made_from.extend(from.map(|f| (b, f)));
+        let l = self.loan(n, place.clone(), Mode::Shared, at);
+        self.relent.insert(l);
+        self.named.insert(l);
+        self.stands.insert(b, l);
+        self.binds[b].alias = Some(place);
+    }
+
+    /// `p` as written here, to tell whether a later place is the same.
+    fn steps(&self, p: &Place) -> Option<Steps> {
+        let steps = (p.projs.iter())
+            .map(|s| match s {
+                Proj::Field(f, _) => Some((f.to_string(), None)),
+                Proj::Index(Atom::Lit(l, _)) => Some((format!("{l:?}"), None)),
+                Proj::Index(Atom::Name(x, _)) => {
+                    let b = self.lookup(x)?;
+                    let writes = self.gens.get(&b).copied().unwrap_or(0);
+                    Some((String::new(), Some((b, writes))))
+                }
+            })
+            .collect::<Option<_>>()?;
+        Some((self.lookup(&p.root)?, steps))
+    }
+
+    /// `b` is `v` or a name for a part of it.
+    fn within(&self, mut b: Bid, v: Bid) -> bool {
+        while b != v {
+            let Some(&f) = self.made_from.get(&b) else {
+                return false;
+            };
+            b = f;
+        }
+        true
+    }
+
+    /// The parts (`opens`) that are not put back where each node starts, each with whether it has
+    /// been changed by then.
+    fn open_parts(&self) -> Vec<BTreeMap<usize, bool>> {
+        let mut open = vec![BTreeMap::<usize, bool>::new(); self.nodes.len()];
+        let mut work: Vec<usize> = self.opens.iter().map(|o| o.n).collect();
+        while let Some(i) = work.pop() {
+            let changes = |v: Bid| {
+                (self.nodes[i].acc.iter()).any(|a| !a.kind.reads() && self.within(a.by, v))
+            };
+            let mut out: BTreeMap<usize, bool> = (open[i].iter())
+                .map(|(&k, &changed)| (k, self.opens[k].b, changed))
+                .filter(|&(_, v, _)| !self.backs.contains(&(i, v)))
+                .map(|(k, v, changed)| (k, changed || changes(v)))
+                .collect();
+            out.extend(
+                (0..self.opens.len())
+                    .filter(|&k| self.opens[k].n == i)
+                    .map(|k| (k, false)),
+            );
+            for &s in &self.nodes[i].succ {
+                let mut grew = false;
+                for (&k, &changed) in &out {
+                    let was = open[s].get(&k).copied();
+                    if was.is_none() || changed && was == Some(false) {
+                        open[s].insert(k, changed);
+                        grew = true;
+                    }
+                }
+                if grew {
+                    work.push(s);
+                }
+            }
+        }
+        open
+    }
+
     /// Reads (or, where the statement consumes it, moves) the name `a` at node `n`.
     fn atom(&mut self, n: usize, a: &Atom) -> Option<Ve> {
         let Atom::Name(x, at) = a else {
             return None;
         };
         let b = self.lookup(x)?;
-        let kind = if self.consumed.contains(x) && !self.binds[b].copy {
+        // A `var` of a part is put back, which moves nothing (`opens`).
+        let open = self.opens.iter().any(|o| o.b == b);
+        let kind = if self.consumed.contains(x) && !self.binds[b].copy && !open {
             Kind::Move
         } else {
             Kind::Read
@@ -835,6 +949,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let place = self.pl(b, path);
         self.wrote(place.root, kind);
         self.nodes[n].acc.push(Access {
+            by: b,
             place,
             kind,
             at,
@@ -897,7 +1012,12 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Proj::Index(a) => {
                     self.atom(n, a);
                     sel.push(None);
-                    path.push(Step::Index);
+                    path.push(Step::Index(match a {
+                        Atom::Lit(Literal::Int(t), _) => {
+                            int_parts(t).filter(|(neg, _)| !neg).map(|(_, at)| at)
+                        }
+                        _ => None,
+                    }));
                 }
             }
         }
@@ -987,6 +1107,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                             self.guard_ok = true;
                             self.access(n, b, Vec::new(), Kind::Read, *at);
                             self.captures.push((n, b, *at));
+                            held.extend(self.stands.get(&b).map(|&l| Ve::Loan(l)));
                             if self.binds[b].guard {
                                 held.push(Ve::Loan(self.loans.len()));
                                 self.loans.push(Loan::Capture { guard: b, at: *at });
@@ -1344,9 +1465,16 @@ impl<'g, 'm> Graph<'g, 'm> {
                 && let Ve::Var(root, sel) = &ve
             {
                 let path = (sel.iter())
-                    .map(|f| f.clone().map_or(Step::Index, Step::Field))
+                    .map(|f| f.clone().map_or(Step::Index(None), Step::Field))
                     .collect();
-                self.binds[b].alias = Some(self.pl(*root, path));
+                let (from, place) = (*root, self.pl(*root, path));
+                self.def(n, b, ve);
+                if self.binds[b].copy {
+                    self.binds[b].alias = Some(place);
+                } else {
+                    self.stand_for(n, b, Some(from), place, self.nodes[n].span);
+                }
+                continue;
             }
             self.def(n, b, ve);
         }
@@ -1539,6 +1667,15 @@ impl<'g, 'm> Graph<'g, 'm> {
                 if matches!(rhs, Rhs::Proj(_) | Rhs::Copy(_)) && views::holds_mut_view(self.g, ty) {
                     v = self.reborrow(n, from, v);
                 }
+                // A `var` of a part is that part, to be changed in place and stored back (R903).
+                let open = match (pat, rhs) {
+                    (Pat::Bind(_), Rhs::Proj(p))
+                        if *mutable && !p.projs.is_empty() && !self.g.ctors.is_copy(ty) =>
+                    {
+                        (self.nodes[n].acc.last().map(|a| a.place.clone())).zip(self.steps(p))
+                    }
+                    _ => None,
+                };
                 let before = self.binds.len();
                 // A projection copies no storage (it is a read of the place), so the temporary the
                 // elaborator reads a field into before calling a method on it (`_t1 = s.xs`) names
@@ -1546,16 +1683,15 @@ impl<'g, 'm> Graph<'g, 'm> {
                 // projection of a copy type is a copy (4.2), made before the statement that reads
                 // it, so it names no place: `xs.remove(xs[0])` on a `List[i64]` lends nothing
                 // the call's `inout xs` meets (#4159), as the older check and `post` treat it.
-                let named = match (pat, rhs, &v) {
-                    (Pat::Bind(x), Rhs::Proj(p), Ve::Var(root, sel))
-                        if !*mutable && !p.projs.is_empty() && is_temporary(x) =>
+                let (named, from) = match (pat, rhs, &v) {
+                    (Pat::Bind(_), Rhs::Proj(p), Ve::Var(..))
+                        if !*mutable && !p.projs.is_empty() =>
                     {
-                        let path: Vec<Step> = (sel.iter())
-                            .map(|f| f.clone().map_or(Step::Index, Step::Field))
-                            .collect();
-                        Some(self.pl(*root, path))
+                        // The place is read after its index operands.
+                        let place = self.nodes[n].acc.last().map(|a| a.place.clone());
+                        (place, self.lookup(&p.root))
                     }
-                    _ => None,
+                    _ => (None, None),
                 };
                 let mark = self.scopes.last().map_or(0, Vec::len);
                 types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
@@ -1569,7 +1705,18 @@ impl<'g, 'm> Graph<'g, 'm> {
                     && before < self.binds.len()
                     && !self.binds[before].copy
                 {
-                    self.binds[before].alias = Some(place);
+                    self.stand_for(n, before, from, place, sp);
+                }
+                if let Some((part, steps)) = open {
+                    self.made_from.insert(before, steps.0);
+                    self.binds[before].alias = Some(part.clone());
+                    self.opens.push(Open {
+                        n,
+                        b: before,
+                        part,
+                        steps,
+                        at: sp,
+                    });
                 }
                 if let (Pat::Bind(_), Rhs::Call(c)) = (pat, rhs)
                     && yan_std::registry::id(&c.path.join("."))
@@ -1615,6 +1762,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 {
                     v = self.reborrow(n, from, v);
                 }
+                let steps = self.steps(place);
                 if let Some((b, path, _)) = self.place(n, place) {
                     let kind = if path.is_empty() {
                         Kind::Assign
@@ -1623,7 +1771,18 @@ impl<'g, 'm> Graph<'g, 'm> {
                     };
                     let place = self.pl(b, path.clone());
                     self.wrote(place.root, kind);
+                    let whole = match rhs {
+                        Rhs::Atom(Atom::Name(x, _)) => Some(x),
+                        Rhs::Proj(q) | Rhs::Move(q) if q.projs.is_empty() => Some(&q.root),
+                        _ => None,
+                    };
+                    if let Some(x) = whole.and_then(|x| self.lookup(x))
+                        && (self.opens.iter()).any(|o| o.b == x && Some(&o.steps) == steps.as_ref())
+                    {
+                        self.backs.insert((n, x));
+                    }
                     self.nodes[n].acc.push(Access {
+                        by: b,
                         place,
                         kind,
                         at: sp,
@@ -2282,7 +2441,10 @@ pub(crate) fn check(
     let stored = |l: Lid| made_on(l).filter(|_| !gr.relent.contains(&l));
     // One statement's operands are taken together: a place written or lent uniquely is not
     // also taken by another (4.3, D4.4), through any name for it.
-    for n in &gr.nodes {
+    // What each such report covers: the statement, and the places its temporaries read before it.
+    let mut clashed = HashSet::new();
+    let mut covered: HashSet<(Bid, Bid)> = HashSet::new();
+    for (i, n) in gr.nodes.iter().enumerate() {
         let acc: Vec<&Access> = n.acc.iter().filter(|a| !a.after).collect();
         let mutates = |k: Kind| matches!(k, Kind::Write | Kind::Lend(Mode::Unique));
         let clash = (1..acc.len()).find_map(|j| {
@@ -2294,6 +2456,8 @@ pub(crate) fn check(
                 .then_some(acc[j])
         });
         if let Some(a) = clash {
+            clashed.insert(i);
+            covered.extend(acc.iter().map(|o| (o.by, a.place.root)));
             let msg = yan_diag::message(
                 "E402.passed_mutation_accessed",
                 &[("nj", name(a.place.root))],
@@ -2318,11 +2482,53 @@ pub(crate) fn check(
         if n.call
             && let Some(a) = n.acc.iter().filter(lent).find(|a| holds(a))
         {
+            covered.insert((a.by, a.place.root));
             let msg = yan_diag::message(
                 "E402.passed_mutation_accessed",
                 &[("nj", name(a.place.root))],
             );
             found.push(("E402", a.at, msg, None));
+        }
+    }
+    // A `var` of a part is the only way to that part until it is put back, and it is put back on
+    // every path: one that is not would take a value that its owner still drops.
+    let open = gr.open_parts();
+    let kept: BTreeSet<usize> = (gr.nodes.iter().zip(&open))
+        .filter(|(n, _)| n.exit)
+        .flat_map(|(_, o)| o.keys().copied())
+        .collect();
+    for &k in &kept {
+        let Open { b: v, part, at, .. } = &gr.opens[k];
+        let msg = yan_diag::message(
+            "E413.part_not_put_back",
+            &[("n", name(part.root)), ("v", name(*v))],
+        );
+        found.push(("E413", *at, msg, None));
+    }
+    // A name for a part is held to this by its own loan.
+    let mut told = kept;
+    for (i, (n, open)) in gr.nodes.iter().zip(&open).enumerate() {
+        for (k, changed) in open {
+            let Open { b: v, part, .. } = &gr.opens[*k];
+            if !told.contains(k)
+                && !gr.backs.contains(&(i, *v))
+                && let Some(a) = n.acc.iter().find(|a| {
+                    a.place.overlaps(part)
+                        && !gr.within(a.by, *v)
+                        && !gr.stands.contains_key(&a.by)
+                        && (*changed || !a.kind.reads())
+                })
+            {
+                told.insert(*k);
+                // The elaborator's own `var` is the part that a call is about to change.
+                let key = if name(*v).starts_with('_') {
+                    "E402.part_held_by_call"
+                } else {
+                    "E402.part_not_put_back"
+                };
+                let msg = yan_diag::message(key, &[("n", name(part.root)), ("v", name(*v))]);
+                found.push(("E402", a.at, msg, None));
+            }
         }
     }
     // A `become` argument that holds a view of a caller local, which ends before the transfer
@@ -2371,21 +2577,32 @@ pub(crate) fn check(
             // One cause, one diagnostic: an access is reported once, naming the earliest declared
             // view that holds a conflicting loan.
             let hits = holders.into_iter().filter_map(|(h, st)| {
-                let v = st.get(&h)?;
-                v.flat().into_iter().find_map(|l| {
+                let stands = gr.stands.get(&h).copied();
+                let held = st.get(&h).map(Val::flat).unwrap_or_default();
+                held.into_iter().chain(stands).find_map(|l| {
                     let (place, mode, _) = made_on(l)?;
                     // A loan this node makes that `h` held before it, and still holds, is
                     // the previous iteration's.
                     let fresh = n.made.contains(&l)
                         && (n.defs.iter().any(|(d, _)| *d == h)
                             || !ins[i].get(&h).is_some_and(|v| v.flat().contains(&l)));
-                    (!fresh && place.overlaps(&a.place) && a.kind.conflicts(mode))
-                        .then_some((h, place.root))
+                    let own = gr.named.contains(&l)
+                        && (h == a.by
+                            || clashed.contains(&i)
+                            || a.kind == Kind::Move && reported.contains("E401")
+                            || is_temporary(name(h)) && covered.contains(&(h, place.root)));
+                    (!fresh && !own && place.overlaps(&a.place) && a.kind.conflicts(mode))
+                        .then_some((h, place.root, l))
                 })
             });
-            if let Some((h, src)) = hits.min_by_key(|&(h, _)| h) {
+            if let Some((h, src, l)) = hits.min_by_key(|&(h, ..)| h) {
                 // A view held only by a temporary is one of this statement's operands.
+                let part = gr.named.contains(&l);
                 let key = match a.kind {
+                    Kind::Move if part && is_temporary(name(h)) => "E402.read_part_moved",
+                    _ if part && is_temporary(name(h)) => "E402.read_part_changed",
+                    Kind::Move if part => "E402.part_moved",
+                    _ if part => "E402.part_changed",
                     Kind::Lend(_) if is_temporary(name(h)) => "E402.views_overlap",
                     k => k.key(),
                 };
@@ -3919,6 +4136,137 @@ match _t1 {
     D => {}
 }";
         assert_eq!(codes(items, strs), ["E402"], "{:?}", found(items, strs));
+    }
+
+    #[test]
+    fn a_name_for_a_part_lends_it_until_its_last_read() {
+        // #5161: `t` copies nothing, so the text it names goes when `b.s` changes.
+        let items = "record P { s: Str, n: i64 }
+record B { s: Str, p: P, l: List[Str] }
+fn wipe(inout b: B) -> Unit {
+    ret ()
+}
+fn made() -> B {
+    let p: P = P { s: \"a\", n: 1 }
+    let l: List[Str] = std.list.new[Str]()
+    let b: B = B { s: \"b\", p: p, l: l }
+    ret b
+}
+fn free(inout xs: List[Str]) -> Unit {
+    ret ()
+}";
+        let with = |lines: &str| {
+            let body = format!("var b: B = made()\n{lines}");
+            let got = found(items, &body);
+            let mut codes: Vec<String> = (got.into_iter()).map(|(c, ..)| c).collect();
+            // A part changed through a `var` of it is written there and where it is stored back.
+            codes.dedup();
+            codes
+        };
+        let read = "std.io.print(cap io, let t)";
+        for (part, change) in [
+            ("b.s", "wipe(inout b)"),
+            ("b.s", "b.s = \"c\""),
+            ("b.s", "b = made()"),
+            ("b.s", "eat(sink b.s)"),
+            ("b.p.s", "b.p = P { s: \"c\", n: 2 }"),
+            ("b.l[0]", "free(inout b.l)"),
+            ("b.l[0]", "b.l[0] = \"c\""),
+            (
+                "b.l[0]",
+                "var _w1: List[Str] = b.l\nfree(inout _w1)\nb.l = _w1",
+            ),
+        ] {
+            let change = change.replace("eat(sink b.s)", "let m: Str = move b.s\neat(sink m)");
+            let bound = format!("let t: Str = {part}\n");
+            assert_eq!(
+                with(&format!("{bound}{change}\n{read}")),
+                ["E402"],
+                "{part}, {change}"
+            );
+            // Changed after the last read, or before the name is made.
+            let none: [&str; 0] = [];
+            assert_eq!(
+                with(&format!("{bound}{read}\n{change}")),
+                none,
+                "{part}, {change}"
+            );
+            if !change.contains("move") {
+                assert_eq!(
+                    with(&format!("{change}\n{bound}{read}")),
+                    none,
+                    "{part}, {change}"
+                );
+            }
+        }
+        // Another part, another position, a copied part.
+        for apart in [
+            format!("let t: Str = b.s\nb.p = P {{ s: \"c\", n: 2 }}\n{read}"),
+            format!("let t: Str = b.l[0]\nb.l[1] = \"c\"\n{read}"),
+            "let n: i64 = b.p.n\nwipe(inout b)\nlet m: i64 = add_checked_i64(let n, let 1)".into(),
+        ] {
+            assert!(with(&apart).is_empty(), "{apart}");
+        }
+        // A name for a part of a name, and a binder of a pattern.
+        for through in [
+            format!("let q: P = b.p\nlet t: Str = q.s\nwipe(inout b)\n{read}"),
+            format!(
+                "let q: P = b.p\nmatch q {{\n    P {{ s: t, n: _ }} => {{\n        wipe(inout b)\n        {read}\n    }}\n}}"
+            ),
+        ] {
+            assert_eq!(with(&through), ["E402"], "{through}");
+        }
+        // A binder of a copy type, a view too, keeps what it copied (4.2 rule 2).
+        let view = "let z: Str = \"z\"\nlet y: Str = \"y\"\nvar v: StrView = std.text.view(let y)\nmatch v {\n    u => {\n        v = std.text.view(let z)\n        let c: Str = std.text.of_view(let u)\n        std.io.print(cap io, let c)\n    }\n}";
+        assert!(with(view).is_empty());
+        // Each round of a loop reads the list again.
+        let round = "let t: Str = l[0]\n    wipe(inout b)\n    std.io.print(cap io, let t)";
+        let looped = format!("let l: List[Str] = b.l\nloop 'a {{\n    {round}\n}}");
+        assert_eq!(with(&looped), ["E402"]);
+    }
+
+    #[test]
+    fn a_var_of_a_part_is_put_back_before_the_part_is_used() {
+        // R1670: `_w1` is the list in `b.l` itself.
+        let items = "record B { l: List[i64] }
+fn made() -> B {
+    let l: List[i64] = std.list.new[i64]()
+    let b: B = B { l: l }
+    ret b
+}";
+        let grown =
+            "var b: B = made()\nvar _w1: List[i64] = b.l\nstd.list.append[i64](inout _w1, sink 3)";
+        let read = "let t: List[i64] = b.l";
+        let back = "b.l = _w1";
+        for (rest, want) in [
+            (format!("{back}\n{read}"), &[][..]),
+            (format!("{read}\n{back}"), &["E402"][..]),
+            (format!("b = made()\n{back}"), &["E402"][..]),
+            (String::new(), &["E413"][..]),
+            (format!("if on {{\n    {back}\n}}"), &["E413"][..]),
+            (
+                format!("if on {{\n    {back}\n}} else {{\n    {back}\n}}\n{read}"),
+                &[][..],
+            ),
+        ] {
+            let body = format!("let on: bool = true\n{grown}\n{rest}");
+            assert_eq!(codes(items, &body), want, "{rest}");
+        }
+        // The part may be read until it changes: `b.l.append(b.l[0] + 1)`.
+        let early = "var b: B = made()\nvar _w1: List[i64] = b.l\nlet t: List[i64] = b.l\n\
+                     let n: i64 = std.list.len[i64](let t)\nstd.list.append[i64](inout _w1, sink n)\nb.l = _w1";
+        assert!(codes(items, early).is_empty());
+        let late = early.replace("sink n)", "sink n)\nlet m: i64 = std.list.len[i64](let t)");
+        assert_eq!(codes(items, &late), ["E402"]);
+        // An element goes back at the index it was taken at.
+        let item = |from: &str, to: &str| {
+            format!(
+                "var xs: List[Str] = std.list.new[Str]()\nstd.list.append[Str](inout xs, sink \"a\")\n\
+                 let i: i64 = 0\nlet j: i64 = 0\nvar _w1: Str = xs[{from}]\n_w1 = \"b\"\nxs[{to}] = _w1"
+            )
+        };
+        assert!(codes(items, &item("i", "i")).is_empty());
+        assert_eq!(codes(items, &item("i", "j")), ["E413"]);
     }
 
     #[test]

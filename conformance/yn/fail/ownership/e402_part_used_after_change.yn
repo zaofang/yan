@@ -1,0 +1,15 @@
+-- spec: 4.5
+-- rows: R1669
+-- note: `t` names the text in `b.s` and copies nothing, so `b.s` does not change while `t` is still read (#5161)
+-- expect: E402 at 14:3
+-- milestone: M2
+
+type Box = { s: str }
+
+made(s: str) -> Box = Box(s: s + "!")
+
+main() uses io =
+  var b = made("a")
+  let t = b.s
+  b.s = "new"
+  io.print(t)

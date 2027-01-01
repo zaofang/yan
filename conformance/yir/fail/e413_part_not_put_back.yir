@@ -1,0 +1,36 @@
+-- spec: 4.5
+-- rows: R1670
+-- note: in Yan Core a `var` of a part is the part itself, changed in place: it is put back on every path, and the part is not read once it has changed (#5161)
+-- expect: E413 at 20:5
+-- expect: E402 at 32:26
+-- milestone: M2
+
+module conf.e413_part_not_put_back
+
+record Box { l: List[i64] }
+
+fn made() -> Box {
+    let l: List[i64] = std.list.new[i64]()
+    let b: Box = Box { l: l }
+    ret b
+}
+
+fn lost(let keep: bool) -> Box {
+    var b: Box = made()
+    var _w1: List[i64] = b.l
+    std.list.append[i64](inout _w1, sink 3)
+    if keep {
+        b.l = _w1
+    }
+    ret b
+}
+
+fn early() -> i64 {
+    var b: Box = made()
+    var _w1: List[i64] = b.l
+    std.list.append[i64](inout _w1, sink 3)
+    let _t2: List[i64] = b.l
+    let n: i64 = std.list.len[i64](let _t2)
+    b.l = _w1
+    ret n
+}

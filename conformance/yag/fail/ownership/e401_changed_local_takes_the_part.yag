@@ -1,0 +1,16 @@
+# spec: 4.2, 4.5
+# rows: R1670
+# note: `xs` is changed below, so it is a value of its own and takes the list out of `b` (#5161)
+# expect: E401 at 15:15
+# milestone: M2
+
+class Box:
+    l: list[int]
+    n: int
+
+pub def main() uses io:
+    b = Box(l=[1, 2], n=1)
+    xs = b.l
+    xs.append(3)
+    print(len(b.l))
+    print(len(xs))

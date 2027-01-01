@@ -1,0 +1,17 @@
+-- spec: 4.3, 4.5
+-- rows: R1669
+-- note: the left operand is the text in `b.s` until `+` runs, so the right operand does not change `b` (#5161)
+-- expect: E402 at 17:23
+-- milestone: M2
+
+type Box = { s: str }
+
+wipe(var b: Box) -> str =
+  b.s = "new"
+  "w"
+
+made(s: str) -> Box = Box(s: s + "!")
+
+main() uses io =
+  var b = made("a")
+  io.print(b.s + wipe(&b))

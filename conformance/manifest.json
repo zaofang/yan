@@ -7719,6 +7719,26 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e401_changed_local_takes_the_part.yag",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1670"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 15,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e401_once_callable_called_twice.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8053,6 +8073,30 @@
      "code": "E402",
      "line": 14,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_part_used_after_change.yag",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 20,
+     "col": 29
+    },
+    {
+     "code": "E402",
+     "line": 22,
+     "col": 5
     }
    ]
   },
@@ -28754,6 +28798,45 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e401_var_takes_the_part.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1670"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 14,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_binder_used_after_change.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 15,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e402_closure_through_closure_parameter.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -28809,6 +28892,64 @@
      "code": "E402",
      "line": 18,
      "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_loop_element_used_after_change.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 18,
+     "col": 10
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_operand_changed_by_later_operand.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 17,
+     "col": 23
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_part_used_after_change.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 3
     }
    ]
   },
@@ -29079,6 +29220,26 @@
      "code": "E413",
      "line": 8,
      "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e413_var_of_an_element.yn",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1670"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 9,
+     "col": 11
     }
    ]
   },
@@ -34713,6 +34874,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/part_read_then_changed.yn",
+   "kind": "run",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a! new\na! then w\n1\na1 a3\na1 1\na3 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ownership/part_that_cannot_hold_a_closure_holds_no_capability.yn",
    "kind": "run",
    "milestone": "M3",
@@ -34741,6 +34917,22 @@
    "flags": [],
    "expect": [],
    "stdout": "11 even 2 13 .\n3 0 3 .\n((. 1 .) 2 (. 3 .)) ((. 3 .) 2 (. 1 .))\n10 20 . | 1 2 .\n7 seven 7 .\n-4 5 9 . after 2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/var_takes_the_part.yn",
+   "kind": "run",
+   "milestone": "M2",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1670"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 1\n1\n3 2\n[5, 6, 2]\n",
    "exit": 0
   },
   {
@@ -39814,6 +40006,30 @@
    ]
   },
   {
+   "path": "yir/fail/e402_part_used_after_change.yir",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1669"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E402",
+     "line": 24,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_place_argument_elements.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -40671,6 +40887,30 @@
      "code": "E413",
      "line": 28,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e413_part_not_put_back.yir",
+   "kind": "fail",
+   "milestone": "M2",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1670"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "E402",
+     "line": 32,
+     "col": 26
     }
    ]
   },

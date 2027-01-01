@@ -128,6 +128,8 @@ struct Lower<'a, 'c, 's> {
     /// Names whose block has ended; a later use needs function-level scope.
     gone: HashMap<String, Ty>,
     mutable: HashSet<String>,
+    /// The names of `mutable` that are so only as the receiver of a method call.
+    only_called: HashSet<String>,
     /// Each enclosing loop's label, with the name the source gave it.
     loops: Vec<(String, Option<String>)>,
     /// Each enclosing `#for` body, with the `loops` and `scopes` depth it opened at (RFC 0117 D4).
@@ -668,7 +670,20 @@ fn function_body_with(
     let mut assigned = HashMap::new();
     let mut mutable = HashSet::new();
     let first_diag = cx.diags.len();
-    mutability::mutables(g, &body.stmts, !cx.yn, &mut assigned, &mut mutable);
+    let mut direct = HashSet::new();
+    let binders = !cx.yn;
+    mutability::mutables(
+        g,
+        &body.stmts,
+        (binders, false),
+        &mut HashMap::new(),
+        &mut direct,
+    );
+    mutability::mutables(g, &body.stmts, (binders, true), &mut assigned, &mut mutable);
+    let only_called = (mutable.iter())
+        .filter(|n| !direct.contains(*n) && assigned.get(*n).is_none_or(|&k| k < 2))
+        .cloned()
+        .collect();
     mutable.extend(assigned.into_iter().filter(|(_, n)| *n > 1).map(|(k, _)| k));
     // Yan declares mutability (15.3): a `let` stays immutable, and assigning it is E403.
     let mut lets = HashSet::new();
@@ -686,6 +701,7 @@ fn function_body_with(
         index_views: HashMap::new(),
         gone: HashMap::new(),
         mutable,
+        only_called,
         loops: Vec::new(),
         stage_loops: Vec::new(),
         stage_jump: None,

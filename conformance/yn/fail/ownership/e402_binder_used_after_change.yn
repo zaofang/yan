@@ -1,0 +1,17 @@
+-- spec: 4.5
+-- rows: R1669
+-- note: a binder of a pattern is the part that it matched, so that part does not change while the binder is still read (#5161)
+-- expect: E402 at 15:7
+-- milestone: M2
+
+type Slot = { o: str? }
+
+made(s: str) -> Slot = Slot(o: Some(s + "!"))
+
+main() uses io =
+  var b = made("a")
+  match b.o
+    Some(v) ->
+      b.o = None
+      io.print(v)
+    None -> ()

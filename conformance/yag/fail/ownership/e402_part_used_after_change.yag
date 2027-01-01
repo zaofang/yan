@@ -1,0 +1,23 @@
+# spec: 4.5
+# rows: R1669
+# note: an argument read before the call is the text in `b.s` until the call, so a later argument does not change `b`; neither does a statement while `t` is still read (#5161)
+# expect: E402 at 20:29
+# expect: E402 at 22:5
+# milestone: M2
+
+class Box:
+    s: str
+
+def wipe(var b: Box) -> str:
+    b.s = "new"
+    return "w"
+
+def join(a: str, b: str) -> str:
+    return a + b
+
+def main() uses io:
+    b = Box("a" + "b")
+    io.print(join(b.s, wipe(&b)))
+    t = b.s
+    b.s = "new"
+    io.print(t)
