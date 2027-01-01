@@ -82,7 +82,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         let ret = yan_core::std_call::result_in(id, &c.targs, &own);
         let gives = holds(&ret);
-        let (code, msg) = if gives && lent && !taken && !kept {
+        // `Ptr.take` moves the value out of where it lies (R1094).
+        let moves = id == registry::id::STD_PTR_TAKE;
+        let (code, msg) = if gives && lent && !taken && !kept && !moves {
             ("E428", "E428.copies_std")
         } else if taken_linear && !gives && !kept {
             // A reference into where it went (`std.arena.alloc`) gives nothing back: it copies

@@ -26816,6 +26816,27 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e428_read_of_a_value_with_a_drop.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "4.2"
+   ],
+   "rows": [
+    "R1663",
+    "R1535"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 16,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e503_c_enum_without_wildcard.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -33029,6 +33050,24 @@
    "flags": [],
    "expect": [],
    "stdout": "8 8 24 16\n7 8\n21 8 True\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/pointer_to_a_value_with_a_drop.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "6.6"
+   ],
+   "rows": [
+    "R1663",
+    "R1661",
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 40 500\nbefore 0\ntaken 40\nafter 40\nend 543\ntoken 7\n",
    "exit": 0
   },
   {
