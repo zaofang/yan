@@ -895,7 +895,15 @@ pub(crate) fn counts_rc(x: &j::Expr) -> bool {
 fn forbids(f: Option<&j::FuncDef>, args: &[j::Arg], cx: &mut Cx) -> R<()> {
     for a in args {
         match code_of(a) {
-            Some("alloc") => forbid(f, cx, "alloc", allocates),
+            Some("alloc") => {
+                // Whether a comprehension is built is known once the module is in Yan Core (R480).
+                let comp = |x: &j::Expr| matches!(x.kind, j::ExprKind::Comp { .. });
+                forbid(f, cx, "alloc", |x| allocates(x) && !comp(x));
+                if let Some(f) = f {
+                    let at = find(f, comp).into_iter().map(|x| (x.span, f.name.clone()));
+                    cx.built.extend(at);
+                }
+            }
             Some("rc") => forbid(f, cx, "rc", counts_rc),
             _ => return unsupported(yan_diag::message("E017.forbid_other_than", &[])),
         }
@@ -921,6 +929,19 @@ pub(crate) fn find(f: &j::FuncDef, hit: impl Fn(&j::Expr) -> bool) -> Vec<&j::Ex
     }
     found.sort_by_key(|x| (x.span.line, x.span.col));
     found
+}
+
+/// E900 for each comprehension of a `@forbid(alloc)` function that `m` builds.
+pub(crate) fn forbid_built(m: &yan_core::ast::Module, cx: &mut Cx) {
+    let found = std::mem::take(&mut cx.built);
+    if found.is_empty() {
+        return;
+    }
+    let fused = yan_opt::fused(m);
+    for (at, name) in found.into_iter().filter(|(at, _)| !fused.contains(at)) {
+        let msg = yan_diag::message("decorators.forbid_alloc_allocates", &[("name", &name)]);
+        cx.err("E900", at, &name, msg);
+    }
 }
 
 fn forbid(f: Option<&j::FuncDef>, cx: &mut Cx, what: &str, hit: impl Fn(&j::Expr) -> bool) {

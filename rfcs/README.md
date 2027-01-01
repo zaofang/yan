@@ -272,4 +272,5 @@ conformance case in the same PR set.
 | [0255](0255-native-explore-and-ub.md) | `--explore` and `--ub` on native builds | accepted | R1657, R1658 |
 | [0256](0256-a-program-without-an-operating-system-on-the-host.md) | A program without an operating system, built for the host | accepted | R1659 |
 | [0257](0257-the-greatest-stack-depth.md) | The greatest stack depth of an embedded program | accepted | R1660 |
-| [0258](0258-rawcell-and-uninit.md) | `RawCell` and `Uninit` | accepted | R1661, R1662 |
+| [0258](0258-rawcell-and-uninit.md) | `RawCell` and `Uninit` | accepted | R1661 to R1663 |
+| [0259](0259-elements-on-demand.md) | The elements of a fused comprehension, on demand | accepted | R1664, R1665 |

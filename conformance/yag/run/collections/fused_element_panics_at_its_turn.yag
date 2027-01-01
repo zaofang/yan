@@ -1,0 +1,13 @@
+# spec: 13.2
+# rows: R1664
+# note: the third element divides by zero. The loop has printed the two before it by then
+# stdout:
+# 2
+# 5
+# exit: 101
+# panic: div_zero
+
+pub def main() uses io:
+    xs = [5, 2, 0, 1]
+    for y in [10 // x for x in xs]:
+        io.print(f"{y}")

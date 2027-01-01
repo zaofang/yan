@@ -6,6 +6,7 @@ mod drops;
 mod enums;
 mod erased;
 mod failinst;
+mod fuse;
 mod generated;
 mod handlers;
 mod impls;
@@ -62,6 +63,11 @@ pub fn with_checks(m: &Module) -> Result<Option<Module>, Error> {
     Ok(refined::checked(inherited.as_ref().unwrap_or(m))?.or(inherited))
 }
 
+/// Where `m` writes each list comprehension that is never built (R480).
+pub fn fused(m: &Module) -> std::collections::HashSet<yan_diag::Span> {
+    fuse::with_sites(m).1
+}
+
 /// Whether a type of `m` has its own `Drop`, whose body its drops run (5.4).
 pub fn has_drop_bodies(m: &Module) -> bool {
     !yan_check::own::RunsDrop::new(m).is_empty()
@@ -76,6 +82,8 @@ pub fn has_drop_bodies(m: &Module) -> bool {
 pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
     let refined = with_checks(module)?;
     let module = refined.as_ref().unwrap_or(module);
+    let fused = fuse::module(module);
+    let module = fused.as_ref().unwrap_or(module);
     if has_instance_impls(module)
         || has_typed_generic_sums(module)
         || has_generic_groups(module)
@@ -93,6 +101,8 @@ pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
     let checked = with_checks(m)?;
     let m = checked.as_ref().unwrap_or(m);
+    let fused = fuse::module(m);
+    let m = fused.as_ref().unwrap_or(m);
     // The backends pass a place argument by value-result through a variable (RFC 0191).
     let (m, unlent) = yan_core::lent::unlend(m);
     if let Some(u) = unlent.first() {

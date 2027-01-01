@@ -1,0 +1,107 @@
+# spec: 13.2
+# rows: R480, R1664
+# note: what a program sees of a comprehension that is only iterated. `any`, `all` and a loop that returns stop before an element that would divide by zero. A body that changes what the elements are computed from, and elements that print, have the list built first, so the loop removes every key, doubles the two elements there were, and follows the prints. A name that both loops bind is two names. Reductions take every element in order, and a failing one leaves the list that `extend` was to grow as it was
+# stdout:
+# True False 5
+# 0 2
+# [1, 2, 2, 4]
+# 206
+# 25
+# 8
+# see 1
+# see 2
+# got 1
+# got 2
+# see 1
+# see 2
+# 3
+# 2 14 -4 -2
+# 0.0 -0.0
+# odd [9]
+# [9, 1, 2]
+
+class P:
+    a: int
+    b: str
+
+def first_five(xs: list[int]) -> int:
+    for y in [10 // x for x in xs]:
+        if y == 5:
+            return y
+    return 0
+
+def drained(d: dict[str, int]) -> str:
+    left = d.copy()
+    n = 0
+    for k in [k.copy() for k in left.keys()]:
+        gone = left.remove(k)
+        n += 0 if gone is None else 1
+    return f"{len(left)} {n}"
+
+def doubled(xs: list[int]) -> list[int]:
+    ys = xs.copy()
+    for y in [y * 2 for y in ys]:
+        ys.append(y)
+    return ys
+
+def named_twice(p: int, xs: list[int]) -> int:
+    t = 0
+    for y in [p * 2 for p in xs]:
+        t += p + y
+    return t
+
+def squares(xs: list[int]) -> int:
+    t = 0
+    for z in [y * y for y in [x + 1 for x in xs if x > 1]]:
+        x = z
+        t += x
+    return t
+
+def skipping(ps: list[P], k: str) -> int:
+    t = 0
+    for a, b in [(p.a + 1, p.b.copy()) for p in ps if p.b != k]:
+        if a == 3:
+            continue
+        if b == "z":
+            break
+        t += a + len(b.bytes())
+    for s in [p.b.copy() for p in ps]:
+        t += len(s.bytes())
+    return t
+
+def see(x: int) -> int uses io:
+    io.print(f"see {x}")
+    return x
+
+def half(x: int) -> int fail str:
+    if x % 2 == 1:
+        fail "odd"
+    return x // 2
+
+def halves(xs: list[int], var out: list[int]) -> fail str:
+    out.extend([half(x)? for x in xs])
+
+pub def main() uses io:
+    zs = [2, 0]
+    io.print(
+        f"{any([10 // x == 5 for x in zs])} {all([10 // x != 5 for x in zs])} {first_five(zs)}",
+    )
+    io.print(drained({"a": 1, "b": 2}))
+    io.print(f"{doubled([1, 2])}")
+    io.print(f"{named_twice(100, [1, 2])}")
+    io.print(f"{squares([1, 2, 3])}")
+    io.print(f"{skipping([P(1, 'q'), P(2, 'r'), P(5, 'k'), P(7, 'z'), P(8, 'w')], 'k')}")
+    for y in [see(x) for x in [1, 2]]:
+        io.print(f"got {y}")
+    io.print(f"{sum([see(x) for x in [1, 2]])}")
+    xs = [3, 1, 2]
+    io.print(
+        f"{len([x for x in xs if x > 1])} {sum([x * x for x in xs])} {min([x - 5 for x in xs])} {max([x - 5 for x in xs])}",
+    )
+    io.print(
+        f"{max([-0.0 if x == 1 else 0.0 for x in xs])} {min([0.0 if x == 1 else -0.0 for x in xs])}",
+    )
+    out = [9]
+    halves([2, 4, 5], &out) else e -> io.print(f"{e} {out}")
+    halves([2, 4], &out) else e -> io.print(e)
+    io.print(f"{out}")
