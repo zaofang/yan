@@ -3145,11 +3145,8 @@ fn escape(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Fn(let i64) -> i
     ret f
 }
 ";
-        // `first` views its own copy of the field, a local (E414, as for a `List[i64]`).
-        assert_eq!(
-            codes(mixed),
-            [("E414".to_owned(), 6), ("E414".to_owned(), 16)]
-        );
+        // `fs` names the field of `p` (R1669), so a view of it is one of `p`, as `from p` says.
+        assert_eq!(codes(mixed), [("E414".to_owned(), 16)]);
         // A local list of closures has storage of its own beside what its closures carry: a
         // view of it borrows that local (E414), and so does a returned closure that captures
         // the view (E414 at the return).

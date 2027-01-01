@@ -1,0 +1,16 @@
+-- spec: 4.2, 4.5
+-- rows: R1670
+-- note: a `var` is a value of its own, so `var r = b.s` takes the text out of `b` and `b.s` is gone; with a `let` it would be a name for it (#5161)
+-- expect: E401 at 14:12
+-- milestone: M2
+
+type Box = { s: str, n: int }
+
+made(s: str) -> Box = Box(s: s + "!", n: 1)
+
+main() uses io =
+  var b = made("a")
+  var r = b.s
+  io.print(b.s)
+  r = r + "?"
+  io.print(r)

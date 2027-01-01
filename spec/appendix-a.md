@@ -990,6 +990,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1666 | drop specialization and reuse: `reuse x as Ctor` gives `x` the new value in the blocks of the old one, whose variant is known and whose owning fields have all moved (I001 otherwise); the drop of `x` moves up to a constructor of its type where no statement between can tell (RFC 0260, #4838) | 3.5, 5.3 |
 | R1667 | the arguments of a subscript and its code before the `yield` run where the use is evaluated, after the operands to its left and only if the use is reached; as a target, after the assigned value (RFC 0261 D1, #5155) | 4.4 |
 | R1668 | each use of a subscript checks its `pre` clauses, after its arguments and before its body, with panic kind `contract`; another clause on a subscript is refused (RFC 0261 D2, #5151) | 4.4, 8.5 |
+| R1669 | a name for a part of a value (a `let` of a field or an element, a binder, a loop element, an operand read before a later one runs) whose type is not trivially copyable is a shared loan (R1462) on that part until its last read: a write, move or `inout` of an overlapping place before then is E402, in the source and in Yan Core; two elements at different literal positions do not overlap (RFC 0262, #5161) | 4.5 |
+| R1670 | a `var` of a part of a value takes the part out, as one put in a tuple leaves (4.2): E401 where a field is read again, E413 for a list element, a copy out of a borrowed parameter; in Yan Core `var x: T = p` is the part itself changed in place: put back by `p = x` on every path (E413), and before that not written otherwise, nor read once changed (E402) (RFC 0262 D4, #5161) | 4.5 |
 
 <!-- /rows -->
 

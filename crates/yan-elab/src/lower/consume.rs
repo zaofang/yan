@@ -164,6 +164,16 @@ impl Lower<'_, '_, '_> {
         self.implicit_copy(a, t, sp);
     }
 
+    /// The value of a `var`, which is its own: a part of another value leaves it, as one put in a
+    /// tuple does (4.2), where a `let` of the part is only a name for it (R1669).
+    pub(super) fn own_part(&mut self, r: Rhs, t: &Ty, at: Span) -> Rhs {
+        if t.is_copy() || !matches!(&r, Rhs::Proj(p) if !p.projs.is_empty()) {
+            return r;
+        }
+        let a = self.tmp(t, r, at);
+        self.consume(Rhs::Atom(a), t, at)
+    }
+
     /// R769: a non-copy local bound or assigned to a name leaves by `move` at its last use and
     /// by `copy` otherwise, or when it is a borrowed parameter. A copy that the source did not
     /// write is E413 (`implicit_copy`), except out of a borrowed parameter, which always copies.

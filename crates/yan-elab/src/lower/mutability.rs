@@ -12,11 +12,11 @@ use super::*;
 /// R421: a local is mutable when the function assigns it again, assigns through it, passes
 /// it as `&x`, or calls a method with a `var` receiver on it. With `binders` (Yan Agent), a name
 /// a `for` target or a `case` pattern binds is mutable when its scope does any of these, a
-/// first `x = e` there included.
+/// first `x = e` there included. `receivers`: a method's receiver counts.
 pub(super) fn mutables(
     g: &Globals,
     stmts: &[j::Stmt],
-    binders: bool,
+    (binders, receivers): (bool, bool),
     assigned: &mut HashMap<String, usize>,
     out: &mut HashSet<String>,
 ) {
@@ -53,15 +53,15 @@ pub(super) fn mutables(
             _ => {}
         }
         for e in stmt_exprs(s) {
-            changes(g, e, out);
+            changes(g, e, receivers, out);
         }
         if binders {
             for (names, guard, body) in scopes(s) {
                 let mut a = HashMap::new();
                 let mut o = HashSet::new();
-                mutables(g, body, binders, &mut a, &mut o);
+                mutables(g, body, (binders, receivers), &mut a, &mut o);
                 if let Some(e) = guard {
-                    changes(g, e, &mut o);
+                    changes(g, e, receivers, &mut o);
                 }
                 out.extend(
                     names
@@ -71,13 +71,13 @@ pub(super) fn mutables(
             }
         }
         for b in sub_blocks(s) {
-            mutables(g, b, binders, assigned, out);
+            mutables(g, b, (binders, receivers), assigned, out);
         }
     }
 }
 
 /// The roots `e` passes as `&x`, or uses as the receiver of a method with a `var` receiver.
-fn changes(g: &Globals, e: &j::Expr, out: &mut HashSet<String>) {
+fn changes(g: &Globals, e: &j::Expr, receivers: bool, out: &mut HashSet<String>) {
     walk(e, &mut |e| {
         if let j::ExprKind::Call(f, args) = &e.kind {
             for a in args {
@@ -87,7 +87,8 @@ fn changes(g: &Globals, e: &j::Expr, out: &mut HashSet<String>) {
                     out.insert(r.to_owned());
                 }
             }
-            if let j::ExprKind::Attr(recv, m, _) = &f.kind
+            if receivers
+                && let j::ExprKind::Attr(recv, m, _) = &f.kind
                 && let Some(r) = root(recv)
             {
                 let var_first = g
@@ -133,6 +134,16 @@ fn scopes(s: &j::Stmt) -> Vec<Scope<'_>> {
 }
 
 impl Lower<'_, '_, '_> {
+    /// Whether the first `n = e`, with `rhs` of type `ty` for `e`, binds a `var`. A call on an
+    /// actor handle is a message that changes the actor and never the handle, whatever its handler
+    /// does to `self`, so a name for a handle held in another value stays that (R1670).
+    pub(super) fn binds_var(&self, n: &str, rhs: &Rhs, ty: &Ty) -> bool {
+        let of = |t: &Ty| matches!(t, Ty::Coll("Actor" | "SendOnly", _));
+        let handle = of(ty) || matches!(ty, Ty::Coll("Remote", ts) if ts.first().is_some_and(of));
+        let part = matches!(rhs, Rhs::Proj(p) if !p.projs.is_empty());
+        self.mutable.contains(n) && !(part && handle && self.only_called.contains(n))
+    }
+
     /// The binders of case pattern `p` (`binds`, of the names R214 makes mutable, in Yan Agent)
     /// renamed in `p` to generated names, which `binds` then names: Yan Core binds a pattern's
     /// names immutably, so `rebind_mutable` binds each such name `var` to its generated one at

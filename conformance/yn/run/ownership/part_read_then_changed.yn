@@ -1,0 +1,43 @@
+-- spec: 4.5
+-- rows: R1669
+-- note: a part may change after the last read of a name for it, beside a name for another part or for an element at another position, and while a copy of it is used (#5161)
+-- milestone: M2
+-- stdout:
+-- a! new
+-- a! then w
+-- 1
+-- a1 a3
+-- a1 1
+-- a3 2
+
+type Box = { s: str, n: int, l: List[str] }
+
+wipe(var b: Box) -> str =
+  b.s = "then"
+  b.l = []
+  "w"
+
+made(s: str) -> Box = Box(s: s + "!", n: 1, l: [s + "1", s + "2"])
+
+main() uses io =
+  var b = made("a")
+  let t = b.s
+  let both = t + " new"
+  b.s = "new"
+  io.print(both)
+  var c = made("a")
+  let s = c.s.copy()
+  let w = wipe(&c)
+  io.print("\(s) \(c.s) \(w)")
+  var d = made("a")
+  let n = d.n
+  let _ = wipe(&d)
+  io.print("\(n)")
+  var e = made("a")
+  let x = e.l[0]
+  e.l[1] = "a3"
+  e.s = "x"
+  io.print("\(x) \(e.l[1])")
+  for y in e.l
+    io.print("\(y) \(e.n)")
+    e.n = e.n + 1

@@ -1,0 +1,30 @@
+-- spec: 4.2, 4.5
+-- rows: R1670
+-- note: a `var` of a field is a value of its own: changing it changes nothing else, another field of the owner stays readable, and the field can be given a new value; out of a borrowed parameter it is a copy; an argument may read the list that its call changes (#5161)
+-- milestone: M2
+-- stdout:
+-- 3 1
+-- 1
+-- 3 2
+-- [5, 6, 2]
+
+type Box = { l: List[int], n: int }
+
+longer(b: Box) -> int =
+  var l = b.l
+  l.append(9)
+  l.len()
+
+main() uses io =
+  var b = Box(l: [1, 2], n: 1)
+  var l = b.l
+  l.append(3)
+  io.print("\(l.len()) \(b.n)")
+  b.l = [5]
+  io.print("\(b.l.len())")
+  let c = Box(l: [1, 2], n: 1)
+  let n = longer(c)
+  io.print("\(n) \(c.l.len())")
+  b.l.append(b.l[0] + 1)
+  b.l.append(b.l.len())
+  io.print("\(b.l)")
