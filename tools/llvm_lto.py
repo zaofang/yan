@@ -7,10 +7,10 @@ that may use one processor must give the bytes of one that may use them all. So 
 takes the runtime's code from the cache of an earlier one, and one that has no directory to keep a
 cache in. A runtime of other sources than `yan`'s must be an error. An object for macOS must not ask
 for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct` must still select without
-a branch in the linked program (R611), and `math.fma` must be one instruction (11.1), which are
-checked on x86-64. A static and a shared library must do in a C program what the ones without
-`--release` do (12.7). Needs the parts that
-`tools.llvm_gen` puts beside `yan`, and Linux.
+a branch in the linked program (R611), on x86-64 and on 64-bit ARM, and `math.fma` must be one
+instruction (11.1), which is checked on x86-64. A static and a shared library must do in a C program
+what the ones without `--release` do (12.7). Needs the parts that `tools.llvm_gen` puts beside
+`yan`, and Linux.
 """
 
 import argparse
@@ -86,30 +86,48 @@ def looped(code: str, called: str) -> list[str]:
     return [i for at, i in calls if any(start <= at <= end for start, end in loops)]
 
 
-def branches(code: str) -> list[str]:
-    """What is wrong with the two selections, which end where their result is shown. The code after
-    the last jump before that must hold both masks and the sign of `ct_lt`."""
-    before = main_of(code).partition("yan_rt_show_i64")[0]
-    straight = re.split(r"\sj[a-z]+\s", before)[-1]
-    masks, signs = len(re.findall(r"\sneg\s", straight)), len(re.findall(r"shr +\$0x3f", straight))
+def branches(code: str, jump: str, mask: str, sign: str) -> list[str]:
+    """What is wrong with the two selections in `code`, which end where their result is shown. The
+    code after the last `jump` before that must hold both masks and the sign of `ct_lt`."""
+    before = code.partition("yan_rt_show_i64")[0].rpartition("\n")[0]
+    straight = re.split(rf"\s(?:{jump})\s", before)[-1]
+    masks, signs = len(re.findall(mask, straight)), len(re.findall(sign, straight))
     if (masks, signs) == (2, 1):
         return []
     return [f"a selection branches: {masks} masks and {signs} signs without a jump\n{straight}"]
 
 
+def arm_branches(yan: Path, tmp: Path) -> list[str]:
+    """The same of `main.yn` for 64-bit ARM, in the code that the link makes. It is the whole
+    program with no runtime, which a build for another processor does not have here: a call between
+    the operands and the result would be in that code."""
+    out = tmp / "arm"
+    bitcode = made(yan, tmp, tmp / "main.yn", "aarch64-unknown-linux-gnu", "bc")
+    argv = [str(yan.with_name("ld.lld")), "-flavor", "gnu", "-e", "main", "--lto-O3"]
+    argv += ["--unresolved-symbols=ignore-all", "--lto-emit-asm", str(bitcode), "-o", str(out)]
+    subprocess.run(argv, check=True)
+    (asm,) = tmp.glob("arm.*.s")
+    jump = r"b\.\w+|cbn?z|tbn?z|br|blr?"
+    return branches(asm.read_text(), jump, r"\sneg\s", r"lsr\s.*#63")
+
+
+def made(yan: Path, tmp: Path, source: Path, target: str, suffix: str) -> Path:
+    """What the generator makes of `source` for `target`."""
+    mir, files, out = tmp / f"{source.stem}.mir", tmp / "files", tmp / f"{target}.{suffix}"
+    argv = [str(yan), "build", "--release", "--emit", "mir", str(source), "-o", str(mir)]
+    subprocess.run(argv, check=True)
+    files.write_text(f"{source.name}\0" + "\0" * mir.read_text().count("\nfn "))
+    env = {**os.environ, "LD_LIBRARY_PATH": str(yan.parent)}
+    argv = [str(yan.with_name("yan-cg-llvm")), str(mir), str(out), target, str(files)]
+    subprocess.run(argv, env=env, check=True)
+    return out
+
+
 def outlined(yan: Path, tmp: Path) -> list[str]:
     """The targets whose object for a program with atomics calls the wrong ones."""
-    mir = tmp / "atomic.mir"
-    argv = [str(yan), "build", "--release", "--emit", "mir", str(ATOMIC), "-o", str(mir)]
-    subprocess.run(argv, check=True)
-    (tmp / "files").write_text("atomic.yag\0" + "\0" * mir.read_text().count("\nfn "))
-    env = {**os.environ, "LD_LIBRARY_PATH": str(yan.parent)}
     bad = []
     for target, wants in OUTLINED.items():
-        made = tmp / f"{target}.o"
-        argv = [str(yan.with_name("yan-cg-llvm")), str(mir), str(made), target, str(tmp / "files")]
-        subprocess.run(argv, env=env, check=True)
-        if (b"__aarch64_" in made.read_bytes()) != wants:
+        if (b"__aarch64_" in made(yan, tmp, ATOMIC, target, "o").read_bytes()) != wants:
             bad.append(f"{target}: outlined atomics {'missing' if wants else 'called'}")
     return bad
 
@@ -184,8 +202,9 @@ def main() -> int:
         (tmp / "main.yn").write_text(SECRET, encoding="utf-8")
         built(every)
         bad = outlined(given, tmp) + refused(given, tmp) + libraries(given, tmp)
+        bad += arm_branches(given, tmp)
         if platform.machine() == "x86_64":
-            bad += branches(code())
+            bad += branches(main_of(code()), r"j[a-z]+", r"\sneg\s", r"shr +\$0x3f")
             (tmp / "main.yn").write_text(FUSED, encoding="utf-8")
             built(every)
             fused = main_of(code())
@@ -199,7 +218,8 @@ def main() -> int:
         bad.append(f"reading a list calls: {calls}")
     print(
         "\n".join(bad)
-        or "llvm_lto: a read is inline, no selection branches, `math.fma` is one instruction, "
+        or "llvm_lto: a read is inline, no selection branches, here or on 64-bit ARM, "
+        "`math.fma` is one instruction, "
         f"C calls both libraries, and 1 processor, {len(every)} and a cache give one file"
     )
     return 1 if bad else 0
