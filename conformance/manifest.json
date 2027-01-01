@@ -7236,6 +7236,45 @@
    ]
   },
   {
+   "path": "yag/fail/names/e250_constructor_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1652"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "E250",
+     "line": 22,
+     "col": 5
+    },
+    {
+     "code": "E250",
+     "line": 29,
+     "col": 5
+    },
+    {
+     "code": "E250",
+     "line": 37,
+     "col": 22
+    },
+    {
+     "code": "E250",
+     "line": 42,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yag/fail/names/e250_duplicate_function.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -7249,6 +7288,55 @@
      "code": "E250",
      "line": 8,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/names/e250_duplicate_items.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1652"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 17,
+     "col": 7
+    },
+    {
+     "code": "E250",
+     "line": 22,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 25,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 28,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 35,
+     "col": 7
+    },
+    {
+     "code": "E250",
+     "line": 39,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 42,
+     "col": 1
     }
    ]
   },
@@ -27964,6 +28052,50 @@
    ]
   },
   {
+   "path": "yn/fail/names/e250_duplicate_items.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1652"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 12,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 15,
+     "col": 6
+    },
+    {
+     "code": "E250",
+     "line": 20,
+     "col": 7
+    },
+    {
+     "code": "E250",
+     "line": 24,
+     "col": 5
+    },
+    {
+     "code": "E250",
+     "line": 27,
+     "col": 16
+    },
+    {
+     "code": "E250",
+     "line": 30,
+     "col": 6
+    }
+   ]
+  },
+  {
    "path": "yn/fail/numbers/e530_unit_mismatch.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -37637,6 +37769,50 @@
      "code": "E221",
      "line": 14,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e250_duplicate_items.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1652"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E250",
+     "line": 19,
+     "col": 1
+    },
+    {
+     "code": "E250",
+     "line": 25,
+     "col": 1
+    },
+    {
+     "code": "E250",
+     "line": 30,
+     "col": 1
+    },
+    {
+     "code": "E250",
+     "line": 34,
+     "col": 1
+    },
+    {
+     "code": "E250",
+     "line": 38,
+     "col": 1
     }
    ]
   },

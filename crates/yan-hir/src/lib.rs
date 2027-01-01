@@ -296,6 +296,8 @@ pub enum TypeRhs {
 pub struct Variant {
     pub decorators: Vec<Decorator>,
     pub name: Name,
+    /// The name as written; the default span when the variant has no source.
+    pub name_span: Span,
     pub fields: Vec<Field>,
 }
 

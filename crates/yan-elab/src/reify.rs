@@ -264,6 +264,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
                     Ok(j::Variant {
                         decorators: Vec::new(),
                         name: v.name.clone(),
+                        name_span: at,
                         fields: hir_fields(v.fields.as_deref().unwrap_or(&[]), at)?,
                     })
                 })
