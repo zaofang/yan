@@ -15261,6 +15261,40 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_concurrent_in_called_function.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.1",
+    "9.2"
+   ],
+   "rows": [
+    "R390"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "idle\ngot 0\ngot 1\n41\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/par_concurrent_two_functions_deep.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.1",
+    "9.2",
+    "6.2"
+   ],
+   "rows": [
+    "R390",
+    "R1101"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "low!\nmid\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_exit_keeps_earlier_writes.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15565,6 +15599,21 @@
   },
   {
    "path": "yag/run/concurrency/shield_holds_cancel.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.4"
+   ],
+   "rows": [
+    "R811"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "caught Timeout()\nBad(n=7)\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/shield_in_called_function_holds_cancel.yag",
    "kind": "run",
    "milestone": "M1",
    "spec": [

@@ -1,0 +1,43 @@
+# spec: 9.4
+# rows: R811
+# note: a shield in a block of a called function is held when a later task of the block around the call fails: the wait inside runs to the shield's own deadline and fails Timeout, and the next wait after the shield fails Cancelled. `shield_two_deep` has the failing task first (#5131)
+# stdout:
+# caught Timeout()
+# Bad(n=7)
+
+@derive(Show)
+class Bad:
+    n: int
+
+def hold(
+    a: Atomic[uint32],
+) -> fail Cancelled | Timeout | ShieldTimeout uses io, nondet, shield, time:
+    with shield(1 * s):
+        a.wait(0, LoadOrdering.Acquire()) else e -> io.print(f"caught {e}")
+    a.wait(0, LoadOrdering.Acquire())?
+    io.print("unreachable")
+
+def boom(n: int) -> fail Bad:
+    fail Bad(n=n)
+
+def idle():
+    pass
+
+def inner(
+    a: Atomic[uint32],
+) -> fail Cancelled | Timeout | ShieldTimeout uses io, nondet, shield, time:
+    par concurrent:
+        hold(a)?
+        idle()
+
+def run() -> str fail Cancelled | Timeout | ShieldTimeout | Bad uses io, nondet, shield, time:
+    a = Atomic[uint32](0)
+    par concurrent:
+        inner(a)?
+        boom(7)?
+    return "ok"
+
+pub def main() uses io, nondet, shield, time:
+    with time = virtual(time.now()):
+        with sched = sequential():
+            io.print(run() else err -> f"{err}")

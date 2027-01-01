@@ -1,0 +1,31 @@
+# spec: 9.1, 9.2, 6.2
+# rows: R390, R1101
+# note: the same two calls deep, where the innermost block waits on an atomic: every block around it gives way, and each function keeps its parameters over the wait (#5131)
+# stdout:
+# low!
+# mid
+# 4
+
+def low(a: Atomic[uint32], name: str) -> int uses io, nondet:
+    par concurrent:
+        a.wait(0, LoadOrdering.SeqCst()) else e -> None
+        io.print(name)
+    return len(name)
+
+def mid(a: Atomic[uint32], name: str) -> int uses io, nondet:
+    n = 0
+    par concurrent:
+        n = low(a, name + "!")
+        io.print("mid")
+    return n
+
+pub def main() uses io, nondet:
+    with sched = sequential():
+        a = Atomic[uint32](0)
+        n = 0
+        par concurrent:
+            n = mid(a, "low")
+            for i in range(1):
+                a.store(1, StoreOrdering.SeqCst())
+                a.notify_all()
+        io.print(f"{n}")
