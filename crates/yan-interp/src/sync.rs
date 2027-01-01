@@ -131,13 +131,13 @@ fn rmw(it: &mut Interp, a: &mut [Value], f: fn(i128, i128) -> i128) -> Value {
 }
 
 /// The park key of a task waiting on an atom: apart from channels and actors (R959).
-const FUTEX_KEY: usize = 1 << 62;
+const FUTEX_KEY: usize = 1 << (usize::BITS - 2);
 /// The park key of a task waiting for a `Mutex` under schedule exploration (R304).
 pub(crate) fn is_mutex_wait(key: usize) -> bool {
     (MUTEX_KEY..FUTEX_KEY).contains(&key)
 }
 
-const MUTEX_KEY: usize = 3 << 60;
+const MUTEX_KEY: usize = 3 << (usize::BITS - 4);
 
 /// Under schedule exploration (R304) a task at task level yields before a synchronizing
 /// operation, and the operation runs when the explorer resumes it; whether it yielded.

@@ -15,6 +15,7 @@ pub const EVERY_STEP: u64 = 2;
 
 static MODE: AtomicU64 = AtomicU64::new(OFF);
 
+#[cfg(unix)]
 pub(crate) fn begin(mode: u64) {
     MODE.store(mode, SeqCst);
 }

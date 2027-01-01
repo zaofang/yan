@@ -380,6 +380,14 @@ jobs:
         run: cargo nextest run --locked --no-fail-fast
       # nextest does not run doctests.
       - run: cargo test --locked --doc
+      # The website's playground: the compiler for WebAssembly builds, and each example of the page runs on it (#3053).
+      - if: github.event_name != 'pull_request'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wasi-libc
+          rustup target add wasm32-wasip1
+          ./playground/build.sh
+          node --test playground/
 
   # One run per program: checks that every benchmark still computes its result; times are indicative.
   # Main pushes and the nightly run only.

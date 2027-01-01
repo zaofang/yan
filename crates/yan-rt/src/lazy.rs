@@ -154,7 +154,7 @@ pub extern "C" fn yan_rt_lazy_init(of: u64) {
 }
 
 /// This thread is a worker of an initializer's `par` block, for the whole of its life.
-#[cfg(all(unix, feature = "hosted"))]
+#[cfg(feature = "hosted")]
 pub(crate) fn work() {
     crate::bound::lazy(1);
     RUNNING.with(|r| r.set(r.get() + 1));
