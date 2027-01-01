@@ -796,6 +796,27 @@
    ]
   },
   {
+   "path": "yag/fail/actor/e201_own_reject_is_no_policy.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.2"
+   ],
+   "rows": [
+    "R974",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 29
+    }
+   ]
+  },
+  {
    "path": "yag/fail/actor/e201_policy_not_a_policy.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14265,6 +14286,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/actor/own_reject_beside_std_reject.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.2"
+   ],
+   "rows": [
+    "R974",
+    "R1274",
+    "R976"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Undelivered(reason=Full(), args=(2,))\n1\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/actor/reentrant_actor_crashed.yag",
    "kind": "run",
    "milestone": "M1",
@@ -21703,6 +21742,23 @@
    "flags": [],
    "expect": [],
    "stdout": "22 11\nTrue False 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/own_record_beside_std_level.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1274",
+    "R1498",
+    "R1500"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "level=info msg=hello n=1\nlevel=info msg=again\n2\n",
    "exit": 0
   },
   {
