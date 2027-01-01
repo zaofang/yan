@@ -21600,6 +21600,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/meta_target.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1685"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/method_receiver_first.yag",
    "kind": "run",
    "milestone": "M1",
@@ -29903,6 +29918,26 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e260_target_has_no_such_feature.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1685"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E260",
+     "line": 7,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e261_depth.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -34742,6 +34777,22 @@
    "flags": [],
    "expect": [],
    "stdout": "Named: Into Shown | Conv: Into | Into:\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/meta/target_branch.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1685"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "same\nwords 1\n2 1\n",
    "exit": 0
   },
   {
@@ -54046,6 +54097,69 @@
    }
   },
   {
+   "path": "cli/check-all-targets",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.1",
+    "10.4"
+   ],
+   "rows": [
+    "R1687",
+    "R1685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.1, 10.4",
+    "rows": [
+     "R1687",
+     "R1685"
+    ],
+    "note": "A check for every supported target: `here` fails for each and is reported once, `wide` only where the branch of its `#if` is taken, with those targets in brackets. `narrow` fails for wasm32 alone, which is of tier 3 and not checked",
+    "commands": [
+     [
+      "check",
+      "--all-targets",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/check-ffi-files-declare-the-same",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.1",
+    "18.1"
+   ],
+   "rows": [
+    "R1686",
+    "R1687"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.1, 18.1",
+    "rows": [
+     "R1686",
+     "R1687"
+    ],
+    "note": "The files of ffi.disk for macOS and for the other systems declare `path` with other types, and only one has `sector`: E024 on the second file, whatever the target. The body that is wrong is in the file for macOS, so those targets alone report it",
+    "commands": [
+     [
+      "check",
+      "--all-targets"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/check-names-the-written-binder",
    "kind": "cli",
    "milestone": "M1",
@@ -55045,6 +55159,54 @@
      ]
     ],
     "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/ffi-file-for-one-system",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.1",
+    "18.1"
+   ],
+   "rows": [
+    "R1686",
+    "R1687"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.1, 18.1",
+    "rows": [
+     "R1686",
+     "R1687"
+    ],
+    "note": "ffi.disk is disk.linux.yn on Linux, disk.windows.yn on Windows and disk.yn elsewhere: one program, three libraries and three values of a constant. The three files declare the same, so a check for every target passes",
+    "commands": [
+     [
+      "check",
+      "--all-targets"
+     ],
+     [
+      "run",
+      "--target",
+      "x86_64-unknown-linux-gnu",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "x86_64-pc-windows-msvc",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "aarch64-apple-darwin",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {
@@ -59177,6 +59339,89 @@
       "src/main.yn"
      ]
     ]
+   }
+  },
+  {
+   "path": "cli/target-names-a-machine",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "17.1",
+    "17.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1684",
+    "R1685"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1, 17.3, 10.4",
+    "rows": [
+     "R1684",
+     "R1685"
+    ],
+    "note": "--target takes each name of the table of 17.1, and meta.target gives that machine: one program for four of them, each with its own branches of `#if`",
+    "commands": [
+     [
+      "run",
+      "--target",
+      "aarch64-apple-darwin",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "x86_64-pc-windows-msvc",
+      "--backend",
+      "machine",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "x86_64-unknown-linux-gnu",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "wasm32",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/target-unknown-name",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1684"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": [
+     "R1684"
+    ],
+    "note": "A name that is no target is refused with the names that are",
+    "commands": [
+     [
+      "run",
+      "--target",
+      "x86_64-unknown-plan9",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 2,
+    "milestone": "M2a"
    }
   },
   {

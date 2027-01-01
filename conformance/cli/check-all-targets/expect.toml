@@ -1,0 +1,6 @@
+spec = "18.1, 10.4"
+rows = ["R1687", "R1685"]
+note = "A check for every supported target: `here` fails for each and is reported once, `wide` only where the branch of its `#if` is taken, with those targets in brackets. `narrow` fails for wasm32 alone, which is of tier 3 and not checked"
+commands = [["check", "--all-targets", "src/main.yn"]]
+exit = 1
+milestone = "M2a"

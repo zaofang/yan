@@ -2,8 +2,8 @@
 //! a lowering holds (#3361, #3407). A `#if` takes the branch its condition selects, and a `#for`
 //! over a literal list follows its copies: a bare `break` or `continue` in a copy is the staged
 //! loop's own (RFC 0117 D4), and a copy that leaves an enclosing runtime loop on every path ends
-//! it. Where a stage-0 value does not fold here, control is taken to reach the end, so a join
-//! keeps the loans of that path.
+//! it. Where a stage-0 value does not fold here, control is taken to go each way that it can, so a
+//! join keeps the loans of that path.
 
 use super::{Sv, fold};
 use super::{fallback_blocks, falls_through, stmt_exprs, sub_blocks};
@@ -87,10 +87,14 @@ fn exits_stmt(s: &j::Stmt, stage: &[(String, Sv)]) -> Exits {
                 },
                 of,
             ),
-            _ => Exits {
-                end: true,
-                ..of(then).or(els.as_deref().map(of).unwrap_or_default())
-            },
+            // The stage-0 evaluator has the value, and one of the branches is taken.
+            _ => of(then).or(els.as_deref().map_or(
+                Exits {
+                    end: true,
+                    ..Exits::default()
+                },
+                of,
+            )),
         },
         K::StageFor { target, iter, body } => Exits {
             end: stage_for_ends(target, iter, body, stage),

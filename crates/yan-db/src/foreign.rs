@@ -107,21 +107,22 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Extern blocks are written in Yan only; a Yan Agent module under `ffi/` counts as a module.
-fn libs_of(file: &Path, served: Option<&Path>) -> Vec<ForeignLib> {
+/// The module of `file` under `ffi/`, when it is written in Yan, as extern blocks are.
+pub(crate) fn parsed(file: &Path, served: Option<&Path>) -> Option<yan_hir::Module> {
     if file.extension().is_none_or(|x| x != "yn") {
-        return Vec::new();
+        return None;
     }
     let src = match served {
-        Some(root) => yan_rt::beneath::read_source(root, file).ok(),
-        None => std::fs::read_to_string(file).ok(),
-    };
-    let Some(src) = src else {
-        return Vec::new();
+        Some(root) => yan_rt::beneath::read_source(root, file).ok()?,
+        None => std::fs::read_to_string(file).ok()?,
     };
     let name = file.display().to_string();
     let (ast, _) = yan_yn::parse(&name, &src);
-    let Ok((hir, _)) = yan_yn::lower(&name, &src, &ast) else {
+    yan_yn::lower(&name, &src, &ast).ok().map(|(m, _)| m)
+}
+
+fn libs_of(file: &Path, served: Option<&Path>) -> Vec<ForeignLib> {
+    let Some(hir) = parsed(file, served) else {
         return Vec::new();
     };
     hir.items

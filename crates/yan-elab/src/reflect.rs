@@ -9,7 +9,7 @@ use yan_diag::Span;
 use yan_hir as j;
 use yan_interp::Stage0;
 
-use crate::lower::{stmt_exprs, sub_blocks, walk};
+use crate::lower::{Sv, fold, stmt_exprs, sub_blocks, walk};
 use crate::reify::{Run, eval, reachable};
 use crate::{Cx, R, derived};
 
@@ -23,7 +23,15 @@ pub(crate) struct Field {
     pub ty_span: Option<Span>,
 }
 
-/// Fills `cx.reflected` with the fields of every `#for` in `m` that reflects on its target.
+fn names(tparams: &[j::TParam]) -> Vec<j::Name> {
+    (tparams.iter())
+        .map(|(j::TParam::Type { name, .. } | j::TParam::Value { name, .. })| name.clone())
+        .collect()
+}
+
+/// Fills `cx.reflected` with the fields of every `#for` in `m` that reflects on its target,
+/// `cx.sequences` with the sequences of the others, and `cx.conditions` with the parts of each
+/// `#if` condition that take the stage-0 evaluator.
 pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     for it in &m.items {
         let fns = match &it.kind {
@@ -35,7 +43,11 @@ pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
         let start = cx.diags.len();
         for f in fns {
             if let Some(body) = &f.body {
-                loops(m, it, &body.stmts, cx)?;
+                let mut staged = names(&f.tparams);
+                if let j::ItemKind::Impl(i) = &it.kind {
+                    staged.extend(names(&i.tparams));
+                }
+                loops(m, it, &body.stmts, &mut staged, cx)?;
             }
         }
         derived::resite(start, cx);
@@ -44,7 +56,14 @@ pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     Ok(())
 }
 
-fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
+/// `staged` has the names that an instance or an enclosing `#for` gives a value.
+fn loops(
+    m: &j::Module,
+    it: &j::Item,
+    stmts: &[j::Stmt],
+    staged: &mut Vec<j::Name>,
+    cx: &mut Cx,
+) -> R<()> {
     for s in stmts {
         if let j::StmtKind::StageFor { target, iter, body } = &s.kind
             && !matches!(iter.kind, j::ExprKind::List(_))
@@ -78,12 +97,122 @@ fn loops(m: &j::Module, it: &j::Item, stmts: &[j::Stmt], cx: &mut Cx) -> R<()> {
             );
             let seq = sequence(m, it, iter, used.then_some(target.as_str()), cx)?;
             cx.sequences.insert((iter.span, cx.site.clone()), seq);
+        } else if let j::StmtKind::StageIf { cond, then, els } = &s.kind {
+            let mut parts = Vec::new();
+            run_parts(cond, false, staged, &mut parts);
+            for (e, int) in parts {
+                let before = cx.diags.len();
+                let v = part(m, it, e, int, cx)?;
+                // One that has no value and no error yet is refused where it is lowered.
+                if v.is_some() || cx.diags.len() > before {
+                    cx.conditions.insert((e.span, cx.site.clone()), v);
+                }
+            }
+            // Nothing of a branch that is never taken runs (10.4).
+            if let Some(Sv::Bool(c)) = evaluated(cond, cx).and_then(|e| fold(&e, &[])) {
+                let taken = if c { Some(then) } else { els.as_ref() };
+                if let Some(b) = taken {
+                    loops(m, it, b, staged, cx)?;
+                }
+                continue;
+            }
         }
+        let target = match &s.kind {
+            j::StmtKind::StageFor { target, .. } => Some(target.clone()),
+            _ => None,
+        };
+        let held = staged.len();
+        staged.extend(target);
         for b in sub_blocks(s) {
-            loops(m, it, b, cx)?;
+            loops(m, it, b, staged, cx)?;
         }
+        staged.truncate(held);
     }
     Ok(())
+}
+
+/// The parts of the `#if` condition `e` that take the stage-0 evaluator, each with whether it is an
+/// `int`: one that calls something, reads a field or has a text. Lowering folds the rest, where a
+/// name in `staged` has the value that an instance or a `#for` gives it.
+fn run_parts<'a>(
+    e: &'a j::Expr,
+    int: bool,
+    staged: &[j::Name],
+    out: &mut Vec<(&'a j::Expr, bool)>,
+) {
+    use j::ExprKind as K;
+    let (mut runs, mut holds) = (false, false);
+    walk(e, &mut |x| match &x.kind {
+        K::Call(..) | K::Attr(..) | K::Lit(j::Lit::Str { .. }) => runs = true,
+        K::Name(n) => holds |= staged.contains(n),
+        _ => {}
+    });
+    if !runs {
+        return;
+    }
+    match &e.kind {
+        K::Binary("and" | "or", a, b) => {
+            run_parts(a, int, staged, out);
+            run_parts(b, int, staged, out);
+        }
+        K::Not(x) => run_parts(x, int, staged, out),
+        K::Compare(_, a, b) | K::Binary(_, a, b) if holds => {
+            run_parts(a, true, staged, out);
+            run_parts(b, true, staged, out);
+        }
+        K::Unary(_, x) if holds => run_parts(x, true, staged, out),
+        _ => out.push((e, int)),
+    }
+}
+
+/// The value at stage 0 of `e`, a part of an `#if` condition, if it has one.
+fn part(m: &j::Module, it: &j::Item, e: &j::Expr, int: bool, cx: &mut Cx) -> R<Option<Sv>> {
+    let ret = if int { "i64" } else { "bool" };
+    let run = Run {
+        it,
+        at: e.span,
+        call: e.clone(),
+        ret: j::Type::Named {
+            path: vec![ret.to_owned()],
+            args: Vec::new(),
+        },
+        items: reachable(m, &[format!("{e:?}")], |_| false),
+        callee: yan_diag::message("reflect.condition", &[]),
+        call_errors: false,
+        tparams: impl_tparams(it),
+    };
+    Ok(match eval(m, run, cx)? {
+        Some((Stage0::Value(y::ConstVal::Lit(y::Literal::Bool(b))), _)) => Some(Sv::Bool(b)),
+        Some((Stage0::Value(y::ConstVal::Lit(y::Literal::Int(n))), _)) => {
+            n.parse().ok().map(Sv::Int)
+        }
+        _ => None,
+    })
+}
+
+/// The condition `cond` of an `#if` with the value of each part that [`expand`] evaluated in its
+/// place; none where one of them reported an error.
+pub(crate) fn evaluated(cond: &j::Expr, cx: &Cx) -> Option<j::Expr> {
+    fn put(e: &mut j::Expr, cx: &Cx) -> bool {
+        let Some(v) = cx.conditions.get(&(e.span, cx.site.clone())) else {
+            let mut all = true;
+            j::children_mut(e, &mut |x| all &= put(x, cx));
+            return all;
+        };
+        let lit = match v {
+            Some(Sv::Bool(b)) => j::Lit::Bool(*b),
+            Some(Sv::Int(n)) => j::Lit::Int(n.unsigned_abs().to_string()),
+            None => return false,
+        };
+        let negative = matches!(v, Some(Sv::Int(n)) if *n < 0);
+        e.kind = j::ExprKind::Lit(lit);
+        if negative {
+            e.kind = j::ExprKind::Unary("-", Box::new(e.clone()));
+        }
+        true
+    }
+    let mut cond = cond.clone();
+    put(&mut cond, cx).then_some(cond)
 }
 
 /// The type annotation of field `name` of the record a `derived` impl is for.

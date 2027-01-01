@@ -236,7 +236,7 @@ fn what_wasm32_does_not_have_is_refused_by_name() {
     );
     let o = yan(&["--target", "pdp11"], &src);
     assert!(
-        text(&o.stderr).contains("there are host, wasm32"),
+        text(&o.stderr).contains("there are host, x86_64-unknown-linux-gnu"),
         "{}",
         text(&o.stderr)
     );

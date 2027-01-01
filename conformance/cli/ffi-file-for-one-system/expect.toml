@@ -1,0 +1,10 @@
+spec = "12.1, 18.1"
+rows = ["R1686", "R1687"]
+note = "ffi.disk is disk.linux.yn on Linux, disk.windows.yn on Windows and disk.yn elsewhere: one program, three libraries and three values of a constant. The three files declare the same, so a check for every target passes"
+commands = [
+    ["check", "--all-targets"],
+    ["run", "--target", "x86_64-unknown-linux-gnu", "src/main.yn"],
+    ["run", "--target", "x86_64-pc-windows-msvc", "src/main.yn"],
+    ["run", "--target", "aarch64-apple-darwin", "src/main.yn"],
+]
+milestone = "M2a"

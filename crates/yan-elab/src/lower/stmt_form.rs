@@ -719,7 +719,10 @@ impl Lower<'_, '_, '_> {
             }
             K::Asm { template, args } => self.asm(template, args, at)?,
             K::StageIf { cond, then, els } => {
-                let Some(Sv::Bool(c)) = fold(cond, &self.stage) else {
+                let Some(cond) = crate::reflect::evaluated(cond, self.cx) else {
+                    return Ok(());
+                };
+                let Some(Sv::Bool(c)) = fold(&cond, &self.stage) else {
                     return unsupported(yan_diag::message("E017.if_condition_stage", &[]));
                 };
                 match (c, els) {

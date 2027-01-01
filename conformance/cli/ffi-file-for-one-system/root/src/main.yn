@@ -1,0 +1,12 @@
+use ffi.disk
+
+first(os: Os) -> str =
+  match os
+    Linux() -> "/dev/sd0 512"
+    Windows() -> "//./PhysicalDrive0 4096"
+    _ -> "/dev/disk0 2048"
+
+main() uses io =
+  let found = "\(disk.path(0)) \(disk.sector)"
+  assert found == first(meta.target().os)
+  io.print(found)

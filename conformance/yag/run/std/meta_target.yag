@@ -1,0 +1,26 @@
+# spec: 17.3
+# rows: R1685
+# note: Yan Agent calls `meta.target` and `meta.target_has` too; a 64-bit processor comes with an operating system and with `fma` or `neon`, and 32-bit WebAssembly with neither
+# stdout:
+# True True
+# True
+# True
+
+def known(os: Os) -> bool:
+    match os:
+        case Linux():
+            return True
+        case Macos():
+            return True
+        case Windows():
+            return True
+        case _:
+            return False
+
+pub def main() uses io:
+    t = meta.target()
+    wide = t.pointer_bits == 64
+    io.print(f"{wide or t.pointer_bits == 32} {t.endian == Little()}")
+    io.print(f"{known(t.os) == wide}")
+    fast = meta.target_has("fma") or meta.target_has("neon")
+    io.print(f"{fast == wide}")

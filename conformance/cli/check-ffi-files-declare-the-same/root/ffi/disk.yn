@@ -1,0 +1,4 @@
+--- The path of disk `n`.
+pkg path(n: u8) -> str = "/dev/sd\(n)"
+
+mounted() -> int = 0

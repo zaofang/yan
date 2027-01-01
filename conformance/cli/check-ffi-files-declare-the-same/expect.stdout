@@ -1,0 +1,2 @@
+E024 ffi/disk.yn:1:1 module `ffi.disk` is not the same as in `ffi/disk.macos.yn`: `path`, `sector` differ; its files for different systems declare the same names with the same types
+E201 ffi/disk.macos.yn:7:20 mounted: `"none"` expected `int`, found `str` [aarch64-apple-darwin, x86_64-apple-darwin]

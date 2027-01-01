@@ -4,12 +4,17 @@
 
 use yan_core::discovery::kind;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use yan_diag::{Diagnostic, Span};
 
+use yan_core::target::{Os, Target};
+
 use crate::graph::{Package, owner};
+
+/// The files of one module, by the system that each is for.
+type BySystem<'a> = BTreeMap<Option<&'a str>, Vec<PathBuf>>;
 
 /// The source roots of a package (D2). A source root is not a namespace: `src/a.yn` is `a`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,6 +67,8 @@ pub struct Located {
     /// Directory path under the source root, then the stem. Under `bin/`, `ffi/`, `ub/`, `tests/`,
     /// `examples/` and `benches/` the root's name leads the path (`ffi.libc`), except under `src/`.
     pub module: Vec<String>,
+    /// The only system the file is for (RFC 0132 D5): `ffi/libc.linux.yn` is `ffi.libc` on Linux.
+    pub os: Option<Os>,
 }
 
 /// The place of `path` in the package that owns it, or `None` outside every package and outside the
@@ -86,6 +93,10 @@ fn place(root: &Path, path: &Path) -> Option<Located> {
     let stem = file
         .strip_suffix(".yn")
         .or_else(|| file.strip_suffix(".yag"))?;
+    let (stem, os) = match stem.rsplit_once('.').map(|(s, os)| (s, Os::of_suffix(os))) {
+        Some((s, Some(os))) if kind == Root::Ffi => (s, Some(os)),
+        _ => (stem, None),
+    };
     parts.push(stem.to_owned());
     if kind != Root::Src {
         parts.insert(0, name.to_owned());
@@ -94,6 +105,7 @@ fn place(root: &Path, path: &Path) -> Option<Located> {
         package: root.to_owned(),
         root: kind,
         module: parts,
+        os,
     })
 }
 
@@ -112,7 +124,8 @@ pub struct Issue {
     pub message: String,
 }
 
-/// Every module of the package rooted at `root`, in path order, and the layout errors.
+/// Every module of the package rooted at `root`, in path order, and the layout errors. A module of
+/// `ffi/` with files for single systems is the one for the target's, else the one without a system.
 pub fn scan(root: &Path) -> (Vec<Module>, Vec<Issue>) {
     scan_scoped(root, None)
 }
@@ -123,7 +136,7 @@ pub fn scan_scoped(root: &Path, served: Option<&Path>) -> (Vec<Module>, Vec<Issu
         collect(&root.join(name), served, &mut files);
     }
     files.sort();
-    let mut modules: BTreeMap<(Root, Vec<String>), Vec<PathBuf>> = BTreeMap::new();
+    let mut modules: BTreeMap<(Root, Vec<String>), BySystem> = BTreeMap::new();
     let mut issues = Vec::new();
     for f in files {
         let Some(at) = place(root, &f) else { continue };
@@ -143,11 +156,18 @@ pub fn scan_scoped(root: &Path, served: Option<&Path>) -> (Vec<Module>, Vec<Issu
                 break;
             }
         }
-        modules.entry((at.root, at.module)).or_default().push(f);
+        (modules.entry((at.root, at.module)).or_default())
+            .entry(at.os.map(Os::suffix))
+            .or_default()
+            .push(f);
     }
     let mut out = Vec::new();
-    for ((kind, path), files) in modules {
-        if let [first, rest @ ..] = &files[..] {
+    let here = Some(Target::current().os.suffix());
+    for ((kind, path), mut by_os) in modules {
+        for files in by_os.values() {
+            let [first, rest @ ..] = &files[..] else {
+                continue;
+            };
             for f in rest {
                 issues.push(Issue {
                     file: f.clone(),
@@ -160,14 +180,50 @@ pub fn scan_scoped(root: &Path, served: Option<&Path>) -> (Vec<Module>, Vec<Issu
                     ),
                 });
             }
+        }
+        if let Some(files) = by_os.remove(&here).or_else(|| by_os.remove(&None)) {
             out.push(Module {
                 root: kind,
                 path,
-                file: first.clone(),
+                file: files[0].clone(),
             });
         }
     }
     (out, issues)
+}
+
+/// The files of `files`, paths below the package's root, but those of `ffi/` whose module is another
+/// file for the target.
+pub fn for_target(files: Vec<PathBuf>) -> Vec<PathBuf> {
+    let root = Path::new("");
+    let here = Target::current().os;
+    let own: BTreeSet<Vec<String>> = (files.iter())
+        .filter_map(|f| place(root, f))
+        .filter(|at| at.os == Some(here))
+        .map(|at| at.module)
+        .collect();
+    (files.into_iter())
+        .filter(|f| match place(root, f) {
+            Some(Located { os: Some(os), .. }) => os == here,
+            Some(at) => !own.contains(&at.module),
+            None => true,
+        })
+        .collect()
+}
+
+/// The modules of `ffi/` that have more than one file, one for each of several systems, with their
+/// files.
+pub fn by_system(root: &Path, served: Option<&Path>) -> Vec<(Vec<String>, Vec<PathBuf>)> {
+    let mut files = Vec::new();
+    collect(&root.join("ffi"), served, &mut files);
+    files.sort();
+    let mut out: BTreeMap<Vec<String>, Vec<PathBuf>> = BTreeMap::new();
+    for f in files {
+        if let Some(at) = place(root, &f) {
+            out.entry(at.module).or_default().push(f);
+        }
+    }
+    out.into_iter().filter(|(_, fs)| fs.len() > 1).collect()
 }
 
 /// E024 on `package.yag` for a dependency local name that cannot be a root (D4, R635): a reserved
@@ -353,6 +409,41 @@ mod tests {
         assert!(issues.is_empty(), "{issues:?}");
         let paths: Vec<String> = mods.iter().map(|m| m.path.join(".")).collect();
         assert_eq!(paths, ["billing", "billing.invoice"]);
+    }
+
+    #[test]
+    fn a_module_of_ffi_is_the_file_for_the_system() {
+        let here = Target::current().os.suffix();
+        let other = if here == "wasi" { "bare" } else { "wasi" };
+        let d = tmp("system");
+        let files = [
+            format!("ffi/both.{here}.yn"),
+            "ffi/both.yn".to_owned(),
+            format!("ffi/gone.{other}.yn"),
+            format!("ffi/plain.{other}.yn"),
+            "ffi/plain.yn".to_owned(),
+            format!("src/not_ffi.{here}.yn"),
+        ];
+        files.iter().for_each(|f| touch(&d, f));
+        let (mods, issues) = scan(&d);
+        let found: Vec<(String, PathBuf)> = (mods.into_iter())
+            .filter(|m| m.root == Root::Ffi)
+            .map(|m| (m.path.join("."), m.file))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("ffi.both".to_owned(), d.join(&files[0])),
+                ("ffi.plain".to_owned(), d.join("ffi/plain.yn")),
+            ]
+        );
+        // Under `src/` the name of a system is part of a name that no module can have.
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(
+            for_target(files.iter().map(PathBuf::from).collect()),
+            [&files[0], "ffi/plain.yn", &files[5]].map(PathBuf::from)
+        );
+        assert_eq!(by_system(&d, None).len(), 2);
     }
 
     #[test]

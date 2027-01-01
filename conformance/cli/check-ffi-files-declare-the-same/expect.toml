@@ -1,0 +1,6 @@
+spec = "12.1, 18.1"
+rows = ["R1686", "R1687"]
+note = "The files of ffi.disk for macOS and for the other systems declare `path` with other types, and only one has `sector`: E024 on the second file, whatever the target. The body that is wrong is in the file for macOS, so those targets alone report it"
+commands = [["check", "--all-targets"]]
+exit = 1
+milestone = "M2a"

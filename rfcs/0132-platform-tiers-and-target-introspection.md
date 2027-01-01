@@ -1,9 +1,9 @@
 # 0132: Platform tiers and target introspection
 
-- Status: draft
+- Status: accepted (2027-01-01, under standing acceptance #2437)
 - Research: [completeness gap audit](../docs/research/2026-11-30-completeness-gap-audit.md), items 3,
   #2202 and #2203; this file (Prior art)
-- Rows: filled in when accepted
+- Rows: R1684 to R1687
 
 ## Summary
 
@@ -51,8 +51,10 @@ without full CI (Intel macOS, Windows until #367) honest about what is tested.
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): as written, with these changes. A tier is a promise of a toolchain release, not of each pull request:
+  CI has x86-64 Linux alone today, and the table would be false on the day it lands. `wasm32` is tier 3 until
+  #2208 gives it a system.
+- Row: R1684
 
 ### D2: The initial table and floors
 
@@ -73,8 +75,10 @@ Release binaries are built against the floor (glibc symbol versions, `MACOSX_DEP
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): as written, with `aarch64-apple-darwin` from the M1 on, which the release code is made for already, and
+  `wasm32` in the place of `wasm32-wasip2` until #2208. The C types of each were compared with what clang 18
+  gives for the triple: `char` has no sign on AArch64 Linux, and `long` has 32 bits on Windows.
+- Row: R1684
 
 ### D3: `std.meta.target()`
 
@@ -111,8 +115,13 @@ new syntax: `comptime if` already checks only its taken branch (10.4).
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): as written, without `platform`. Whether a program has the `std` tier is the choice of its manifest (17.1),
+  on a hosted system too, so it is no fact of the machine; `os` is `Bare()` where there is no system. `features`
+  is a function, `meta.target_has(feature)`: a list would make each call of `meta.target` ask for memory, which
+  a program without an `alloc` handler does not have, and a name that is in no list would be false in silence,
+  the weakness of `cfg` above, where the function's `requires` fails. Its names are what clang 18 lists for the processor
+  of each release, without the settings that are no instructions (`outline-atomics`, `zcm`).
+- Row: R1685
 
 ### D4: Reading the target
 
@@ -125,8 +134,9 @@ directly or through a stage-0 call, the way `embed` records the content hash (10
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): as written. `meta.target` is a function written in Yan whose body is the description of the target, so
+  every backend and stage 0 run the same code, and the hash of an item that calls it covers the body.
+- Row: R1685
 
 ### D5: Per-target files for extern blocks
 
@@ -143,8 +153,12 @@ mechanism.
 
 Recommendation: as written.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): as written, with two changes. A file that names no system serves each system that has no file of its own,
+  so it is no error beside one that does: four systems often share what one does otherwise. And the files are
+  compared in each `yan check`, not only under `--all-targets`, since that costs a parse of the files of `ffi/`.
+  They may differ where systems do: the linked library, a function's body, a constant's value, what a newtype
+  holds and what is private.
+- Row: R1686
 
 ### D6: `yan check --all-targets`
 
@@ -157,8 +171,9 @@ untaken branches rot first; a check costs no runner for that OS, so every suppor
 
 Recommendation: tiers 1 and 2.
 
-- Decision:
-- Row:
+- Decision (2027-01-01): tiers 1 and 2, as recommended. Each target is checked in a process of its own, since a process compiles for
+  one target.
+- Row: R1687
 
 ## Spec changes
 

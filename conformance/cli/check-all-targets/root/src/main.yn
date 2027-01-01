@@ -1,0 +1,17 @@
+here() -> int =
+  "text"
+
+wide() -> int =
+  #if meta.target().os == Macos()
+    True
+  else
+    64
+
+narrow() -> int =
+  #if meta.target().pointer_bits == 32
+    True
+  else
+    64
+
+main() =
+  let _ = here() + wide() + narrow()

@@ -1,0 +1,2 @@
+E201 src/main.yn:2:3 here: `"text"` expected `int`, found `str`
+E201 src/main.yn:6:5 wide: `True` expected `int`, found `bool` [aarch64-apple-darwin, x86_64-apple-darwin]

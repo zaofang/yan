@@ -12,6 +12,7 @@ pub mod ice;
 mod layout;
 mod link;
 mod unit;
+mod variants;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
@@ -22,13 +23,14 @@ pub use graph::{
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
-    diagnostics as layout_diagnostics, locate, path_issue, scan as scan_layout,
+    diagnostics as layout_diagnostics, for_target, locate, path_issue, scan as scan_layout,
     scan_scoped as scan_layout_scoped,
 };
 pub use link::export_collisions;
 pub use unit::{
     Unit, file_diagnostics as unit_diagnostics, linked_of, unit_loaded, unit_of, unit_program,
 };
+pub use variants::issues as system_issues;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -36,6 +38,7 @@ use std::sync::Once;
 
 use yan_core::ast as y;
 use yan_core::hash::Hashed;
+use yan_core::target::Target;
 use yan_diag::{Diagnostic, Severity, Span};
 use yan_surface::TriviaTable;
 
@@ -89,9 +92,11 @@ mod std_deadline_tests {
 /// The std items written in Yan (RFC 0150), as HIR whose spans are `PULLED` lines down: the
 /// elaborator copies them into a module that names them.
 pub fn std_yn_modules() -> Vec<(&'static str, yan_hir::Module)> {
-    yan_std::YN_SOURCES
-        .iter()
-        .map(|&(module, file, src)| {
+    // The text lasts as long as the process, which has one target.
+    let target: &'static str = Target::current().in_yan().leak();
+    (yan_std::YN_SOURCES.iter().copied())
+        .chain([("meta", "alloc/meta.yn", target)])
+        .map(|(module, file, src)| {
             let (ast, diags) = yan_yn::parse_pulled(file, src);
             assert!(diags.is_empty(), "std.{module}: {diags:?}");
             let (m, diags) = yan_yn::lower(file, src, &ast).expect("std lowers");

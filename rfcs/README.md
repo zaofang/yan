@@ -149,7 +149,7 @@ conformance case in the same PR set.
 | [0129](0129-byte-streams.md) | Byte streams: `Reader` and `Writer` with the buffer in the interface, handles, linear writers, text on top | accepted | pending |
 | [0130](0130-stack-overflow.md) | Stack overflow is a panic of kind `stack`: guard pages and a handler, interpreter check, `@stack_bound` | accepted | none; see 0210 |
 | [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | accepted | R1637 to R1640 |
-| [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
+| [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | accepted | R1684 to R1687 |
 | [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |
 | [0136](0136-scoped-and-checking-attributes-on-a-derived-method.md) | Scoped and checking attributes on a method of a `derived` block | accepted | R1256 to R1259 |
 | [0137](0137-checking-attributes-on-a-sub.md) | Checking attributes on a `sub` of an impl | accepted | R1260, R1261 |

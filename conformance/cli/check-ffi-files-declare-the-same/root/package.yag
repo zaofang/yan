@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/check_ffi_files_declare_the_same",
+    version="0.1.0",
+    yan="1.x",
+    edition="next",
+    allow_ffi=["@conf/check_ffi_files_declare_the_same"],
+)

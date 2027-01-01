@@ -1,6 +1,11 @@
 # An Arm Cortex-M0, M0+ or M1, as clang lays C out for `--target=thumbv6m-none-eabi` (R326, tier 2).
 # The CPU has no load-linked and store-conditional pair, so no compare-and-swap (R325, #4745).
 name = "thumbv6m"
+tier = 3
+os = "Bare"
+arch = "Thumb"
+abi = "Eabi"
+features = []
 endian = "little"
 pointer_size = 4
 pointer_align = 4

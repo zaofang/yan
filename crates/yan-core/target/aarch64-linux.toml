@@ -1,0 +1,33 @@
+# Linux on ARMv8 (RFC 0132 D2). C has no sign for a plain `char` here.
+name = "aarch64-unknown-linux-gnu"
+tier = 1
+os = "Linux"
+arch = "Arm64"
+abi = "Gnu"
+features = ["fp-armv8", "neon"]
+endian = "little"
+pointer_size = 8
+pointer_align = 8
+addr_bits = 64
+atomic_access = 16
+atomic_update = 16
+
+# C types of `core.ffi` (12.3), as the Yan scalar each stands for.
+[c]
+c_char = "u8"
+c_schar = "i8"
+c_uchar = "u8"
+c_short = "i16"
+c_ushort = "u16"
+c_int = "i32"
+c_uint = "u32"
+c_long = "int"
+c_longlong = "int"
+c_ssize = "int"
+c_ptrdiff = "int"
+c_ulong = "u64"
+c_ulonglong = "u64"
+c_size = "u64"
+c_float = "f32"
+c_double = "float"
+c_void = "unit"

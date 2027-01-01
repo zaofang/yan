@@ -1,5 +1,10 @@
 # WebAssembly with 32-bit memory, as clang lays C out for `--target=wasm32` (#4697).
 name = "wasm32"
+tier = 3
+os = "Wasi"
+arch = "Wasm32"
+abi = "Native"
+features = ["mutable-globals", "sign-ext", "tail-call"]
 endian = "little"
 pointer_size = 4
 pointer_align = 4

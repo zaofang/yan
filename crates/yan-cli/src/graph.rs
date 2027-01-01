@@ -60,6 +60,7 @@ pub(crate) fn package(
     };
     let (modules, mut layout) = yan_db::scan_layout_scoped(&root, served);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
+    layout.extend(yan_db::system_issues(&root, served));
     Some(Package {
         name: manifest.name.clone(),
         role,

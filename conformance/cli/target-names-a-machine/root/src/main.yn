@@ -1,0 +1,26 @@
+long_bytes() -> int =
+  #if meta.target().os == Windows() or meta.target().pointer_bits == 32
+    4
+  else
+    8
+
+fused() -> str =
+  #if meta.target_has("fma") or meta.target_has("neon")
+    "fused"
+  else
+    "not fused"
+
+-- The machine of each name by the table of 17.1, and what the branches above give for it.
+described(triple: str) -> str =
+  match triple
+    "aarch64-apple-darwin" -> "Macos() Arm64() Native() 64 Little() 8 fused"
+    "x86_64-pc-windows-msvc" -> "Windows() Amd64() Msvc() 64 Little() 4 fused"
+    "x86_64-unknown-linux-gnu" -> "Linux() Amd64() Gnu() 64 Little() 8 fused"
+    "wasm32" -> "Wasi() Wasm32() Native() 32 Little() 4 not fused"
+    _ -> "no such target"
+
+main() uses io =
+  let t = meta.target()
+  let machine = "\(t.os) \(t.arch) \(t.abi) \(t.pointer_bits) \(t.endian)"
+  assert "\(machine) \(long_bytes()) \(fused())" == described(t.triple)
+  io.print("\(t.triple) \(machine)")

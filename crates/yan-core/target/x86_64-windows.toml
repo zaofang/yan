@@ -1,5 +1,10 @@
-# Target description (RFC 0083 D4). The host entry; every layout query takes it.
-name = "host"
+# Windows on x86-64-v3 (RFC 0132 D2). A C `long` has 32 bits here.
+name = "x86_64-pc-windows-msvc"
+tier = 2
+os = "Windows"
+arch = "Amd64"
+abi = "Msvc"
+features = ["avx", "avx2", "bmi", "bmi2", "cmov", "crc32", "cx16", "cx8", "f16c", "fma", "fxsr", "lzcnt", "mmx", "movbe", "popcnt", "sahf", "sse", "sse2", "sse3", "sse4.1", "sse4.2", "ssse3", "x87", "xsave"]
 endian = "little"
 pointer_size = 8
 pointer_align = 8
@@ -16,11 +21,11 @@ c_short = "i16"
 c_ushort = "u16"
 c_int = "i32"
 c_uint = "u32"
-c_long = "int"
+c_long = "i32"
 c_longlong = "int"
 c_ssize = "int"
 c_ptrdiff = "int"
-c_ulong = "u64"
+c_ulong = "u32"
 c_ulonglong = "u64"
 c_size = "u64"
 c_float = "f32"
