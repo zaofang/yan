@@ -4888,3 +4888,8 @@ sections = "6.3"
 rows = "R1662"
 topic = "`Uninit[T]` in `ffi` modules and std: memory for a `T` with no value; `write` and `as_ptr` by `inout`, `assume_init` by `take` in `unsafe` alone (E903) and `ub(6)` before every byte of the value is written; its drop drops no value (RFC 0258 D3, #4835)"
 sections = "3.5, 6.7"
+
+[[entry]]
+rows = "R1663"
+topic = "a `Ptr[T]` holds no `T`: `as_ptr`, a copy and a drop of the pointer, and `take` are allowed where `T` has its own `Drop` or is `@linear`; `read`, which copies the value, is E428 (RFC 0258 D4, #5147)"
+sections = "6.3"

@@ -22,7 +22,7 @@ pub(crate) enum Reach {
     Parts,
     /// Everything a copy duplicates (R1534): also the elements of a built-in or std container, and
     /// a value of a type with a custom `Drop`, which has one owner as a `@linear` one has (R1583).
-    /// A view or an arena reference duplicates nothing when it is itself copied.
+    /// A view, an arena reference or a `Ptr` duplicates nothing when it is itself copied.
     Copy,
 }
 
@@ -88,7 +88,7 @@ impl Globals<'_> {
         let path = n.path.join(".");
         let Some(fields) = self.parts(n) else {
             let container = reach == Reach::Copy
-                && !self.ctors.is_view(&Type::Named(n.clone()))
+                && !self.shows(&Type::Named(n.clone()))
                 && !self.declares_type(&path);
             return container && bits.contains('1');
         };
@@ -98,6 +98,13 @@ impl Globals<'_> {
         fields
             .iter()
             .any(|t| self.holds_in(t, reach, assumed, seen))
+    }
+
+    /// Whether a value of type `t` names values that others own: a view, an arena reference or a
+    /// `Ptr`.
+    fn shows(&self, t: &Type) -> bool {
+        self.ctors.is_view(t)
+            || matches!(t, Type::Named(n) if n.path == ["Ptr"] && !self.declares_type("Ptr"))
     }
 
     /// The types of the fields, payloads or base of record, sum or newtype `n` at its
@@ -167,11 +174,11 @@ impl Cx<'_, '_> {
     }
 
     /// A `let` parameter of type `t` lets the callee copy a `@linear` value: one a copy of the
-    /// value reaches, or one it shows through a view or an arena reference, which the callee can
-    /// read and copy (R1535).
+    /// value reaches, or one it shows through a view, an arena reference or a `Ptr`, which the
+    /// callee can read and copy (R1535).
     pub(crate) fn lends_linear(&self, t: &Type) -> bool {
         match t {
-            Type::Named(n) if self.g.ctors.is_view(t) => {
+            Type::Named(n) if self.g.shows(t) => {
                 (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if self.copy_holds_linear(t)))
             }
             _ => self.copy_holds_linear(t),

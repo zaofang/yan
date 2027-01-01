@@ -2,7 +2,7 @@
 
 - Status: accepted (standing acceptance of 2026-11-30, #2437; decided 2027-01-01)
 - Research: none; the evidence is in the items
-- Rows: R1661, R1662
+- Rows: R1661 to R1663
 
 ## Summary
 
@@ -60,6 +60,19 @@ meets such a byte is `ub(6)`, also when a write through `as_ptr` covered only a 
 
 - Decision: (a) and (a), 2027-01-01
 - Row: R1662
+
+### D4: a `Ptr` to an owned value
+
+`as_ptr` of a cell, an `Uninit` or a list whose `T` has its own `Drop` or is `@linear`, a copy of the
+pointer and `take` were E428, since a `Ptr[T]` counted as holding a `T` (#5147).
+
+Options: (a) a `Ptr[T]` holds no `T`, as the arena reference `Ref[T]` does not; (b) keep the refusal. A
+resource type inside a cell is what an `ffi` module needs a cell for, and under (b) its value cannot be
+reached. A copy of a raw pointer duplicates no value in C or Rust either. What copies the value is `read`,
+which stays E428 under (a) as the body of any function that copies it does.
+
+- Decision: (a), 2027-01-01
+- Row: R1663
 
 ## Spec changes
 

@@ -1,0 +1,53 @@
+-- spec: 6.3, 6.6
+-- rows: R1663, R1661, R1662
+-- note: a pointer to a value whose type has its own `Drop` is made from a cell, an `Uninit` and a list, and copied, and no value is made or dropped by that; a value taken out through one drops once, where it went; a `@linear` value is the same
+-- stdout:
+-- 3 40 500
+-- before 0
+-- taken 40
+-- after 40
+-- end 543
+-- token 7
+
+type Counted = { n: int, total: Ptr[int] }
+
+impl Drop for Counted
+  drop(var self) =
+    unsafe  -- safety: `total` outlives every `Counted` (6.8: targets live)
+      self.total.write(self.total.read() + self.n)
+
+@linear
+type Token = { n: int }
+
+spend(take t: Token) -> int =
+  match t
+    Token(n) -> n
+
+first(p: Ptr[Counted]) -> int =
+  unsafe  -- safety: every caller's pointer is to a live value, whose first field is an `int` (6.8: targets live)
+    p.copy().cast[int]().read()
+
+run(total: Ptr[int]) -> str =
+  let cell = RawCell(Counted(n: 3, total: total.copy()))
+  var room = Uninit[Counted]()
+  room.write(Counted(n: 40, total: total.copy()))
+  let list = [Counted(n: 500, total: total.copy())]
+  let at = room.as_ptr()
+  let seen = "\(first(cell.as_ptr())) \(first(at.copy())) \(first(list.as_ptr()))"
+  unsafe  -- safety: `write` put a value there, which an `Uninit` does not drop
+    let before = total.read()
+    let n = taken(at)
+    "\(seen)\nbefore \(before)\ntaken \(n)\nafter \(total.read())"
+
+taken(p: Ptr[Counted]) -> int =
+  unsafe  -- safety: the one caller gives a live value that nothing else drops
+    p.take().n
+
+main() uses io =
+  let total = RawCell(0)
+  io.print(run(total.as_ptr()))
+  io.print("end \(total.into_inner())")
+  let token = RawCell(Token(n: 7))
+  let at = token.as_ptr()
+  let _ = at.copy()
+  io.print("token \(spend(token.into_inner()))")

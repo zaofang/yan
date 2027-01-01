@@ -1,0 +1,17 @@
+-- spec: 6.3, 4.2
+-- rows: R1663, R1535
+-- note: `read` copies what the pointer shows, and the cell still holds it: both would drop
+-- expect: E428 at 16:13
+
+type Fd = { n: int }
+
+impl Drop for Fd
+  drop(var self) =
+    self.n = 0
+
+main() uses io =
+  let c = RawCell(Fd(n: 3))
+  let p = c.as_ptr()
+  unsafe  -- safety: the cell is live
+    let v = p.read()
+    io.print("\(v.n)")
