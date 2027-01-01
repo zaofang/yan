@@ -1,7 +1,8 @@
 //! The build a run's trace names in its header (7.6, R305): the package edition (20.4) and the
 //! identity hashes (3.6, R348) of the run's root items. A driver names it once per run, before
 //! the run starts (`yan run`, `yan debug`, each test of `yan test`, and the MCP tools that run
-//! code); both backends read it from `yan_rt::tracewire`.
+//! code); both backends read it from `yan_rt::tracewire`. An executable of `yan build` names its
+//! own ([`yan_mir::Program::name_build`]).
 
 use std::path::Path;
 

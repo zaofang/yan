@@ -29,15 +29,23 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
         .unwrap_or_default();
+    let edition = crate::tracebuild::edition(&mut db, file);
     let module = match checked(&mut db, file) {
         Ok(m) => m,
         Err(code) => return code,
     };
-    let (program, inline) =
+    let (mut program, inline) =
         match lower_native_reporting(&file.display().to_string(), &files, module, build) {
             Ok(p) => p,
             Err(code) => return code,
         };
+    match yan_core::hash::hash_module(module) {
+        Ok(hashes) => {
+            let b = crate::tracebuild::build(edition, &hashes, &["main"]);
+            program.name_build(&b.edition, &b.roots);
+        }
+        Err(e) => return tool_failure(&e.to_string()),
+    }
     print_diags(&inline_arms(&file.display().to_string(), &inline));
     if emit == Emit::Mir {
         return match std::fs::write(output, program.to_string()) {

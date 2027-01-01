@@ -583,6 +583,21 @@ fn strs(xs: &[String]) -> i64 {
     l as i64
 }
 
+/// Names the build of this executable, which each trace it makes carries: the edition and the
+/// identity hashes of its root items, one to a line.
+///
+/// # Safety
+/// Both are live `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_rec_build(edition: *const String, roots: *const String) {
+    // SAFETY: the caller's contract.
+    let [edition, roots] = [edition, roots].map(|s| unsafe { &*s }.clone());
+    crate::tracewire::set_build(crate::tracewire::Build {
+        edition,
+        roots: roots.lines().map(str::to_owned).collect(),
+    });
+}
+
 /// A part of `trace()`'s `Trace` of recorder `id`, built as a native block, in the order of the
 /// fields of `TraceHeader` and `Trace`: 0 the toolchain, 1 the root item hashes, 2 the edition,
 /// 3 the bindings, 4 the seeds, 5 the entries.

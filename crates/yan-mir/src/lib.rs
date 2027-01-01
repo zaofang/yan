@@ -417,6 +417,9 @@ pub enum RtFn {
     /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
     /// 2 edition, 3 bindings, 4 seeds, 5 entries.
     RecPart,
+    /// `(edition, hashes)`: names the build of an executable, whose traces carry it: the edition
+    /// and the identity hashes of its root items, one to a line ([`Program::name_build`]).
+    RecBuild,
     /// `(entries) -> handler`: the handler of `replay(trace)`.
     ReplayNew,
     /// `(part) -> word`: a field of the last `ReplayDiverged` (0 task, 1 index, 2 expected,
@@ -1857,4 +1860,36 @@ pub struct Program {
     /// Takes no arguments and returns `unit`: a failing `main` is wrapped (`lower/entry.rs`).
     pub main: FuncId,
     pub strings: Vec<String>,
+}
+
+impl Program {
+    /// Has `main` first name the build that a trace's header carries (7.6), where a trace of this
+    /// program is read: its edition, and the identity hashes of its root items.
+    pub fn name_build(&mut self, edition: &str, roots: &[String]) {
+        let part = |i: &Inst| {
+            matches!(
+                i,
+                Inst::Rt {
+                    f: RtFn::RecPart,
+                    ..
+                }
+            )
+        };
+        let mut blocks = self.funcs.iter().flat_map(|f| &f.blocks);
+        if !blocks.any(|b| b.insts.iter().any(part)) {
+            return;
+        }
+        let at = self.strings.len() as u32;
+        self.strings.extend([edition.to_owned(), roots.join("\n")]);
+        let entry = &mut self.funcs[self.main as usize].blocks[0];
+        entry.lines.insert(0, 0);
+        entry.insts.insert(
+            0,
+            Inst::Rt {
+                dst: None,
+                f: RtFn::RecBuild,
+                args: vec![Operand::Str(at), Operand::Str(at + 1)],
+            },
+        );
+    }
 }

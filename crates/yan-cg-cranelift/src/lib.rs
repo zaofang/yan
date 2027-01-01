@@ -999,6 +999,7 @@ const RT: &[RtFn] = &[
     RtFn::RecStart,
     RtFn::RecThrough,
     RtFn::RecPart,
+    RtFn::RecBuild,
     RtFn::ReplayNew,
     RtFn::ReplayDiv,
     RtFn::RandNextOp,
@@ -1525,6 +1526,12 @@ fn rt_fn(
             yan_rt::replay::yan_rt_rec_part as *const u8,
             &[I64, I64],
             Some(I64),
+        ),
+        RtFn::RecBuild => (
+            "yan_rt_rec_build",
+            yan_rt::replay::yan_rt_rec_build as *const u8,
+            &[I64, I64],
+            None,
         ),
         RtFn::ReplayNew => (
             "yan_rt_replay_new",
