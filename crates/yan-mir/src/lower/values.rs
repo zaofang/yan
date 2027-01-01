@@ -1195,6 +1195,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     name: n.clone(),
                     shape: v.shape,
                     handler: v.handler,
+                    served: v.served,
                     by_ref: true,
                 });
                 if let Some(t) = self.tys.get(n) {
@@ -1220,6 +1221,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 name: n.clone(),
                 shape: v.shape,
                 handler: v.handler,
+                served: v.served,
                 by_ref: false,
             });
             if let Some(t) = self.tys.get(n) {
@@ -1236,6 +1238,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     name: n,
                     shape: v.shape.clone(),
                     handler: v.handler,
+                    served: v.served,
                     by_ref: false,
                 });
             }

@@ -350,10 +350,11 @@ pub fn lower_in(
         let me = prog.funcs.len();
         let todo = mono.borrow().todo[me].clone();
         let func = match todo {
-            Todo::Def(def) => {
+            Todo::Def(def, served) => {
                 let f: &y::FnDef = mono.borrow().defs[def];
                 let item = mono.borrow().item_hashes[def].clone();
-                let func = Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?;
+                let func =
+                    Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item, &served)?;
                 crate::Func {
                     allocator: allocators.get(&def).cloned(),
                     ..func
@@ -403,7 +404,8 @@ struct Mono<'m> {
     by_name: HashMap<String, usize>,
     /// What the drop of each type that has its own runs, by the type's text.
     drops: HashMap<String, DropBody>,
-    insts: HashMap<usize, FuncId>,
+    /// By definition and who serves each handler it takes.
+    insts: HashMap<(usize, Vec<Served>), FuncId>,
     sigs: Vec<Sig>,
     /// What each instance lowers, in id order.
     todo: Vec<Todo<'m>>,
@@ -431,13 +433,15 @@ struct Capture {
     name: String,
     shape: Shape,
     handler: Option<&'static str>,
+    served: Served,
     /// The environment holds the address of its cell (`by_ref.rs`), not its words.
     by_ref: bool,
 }
 
 #[derive(Clone)]
 enum Todo<'m> {
-    Def(usize),
+    /// A definition, and who serves each handler it takes: empty where nothing is known.
+    Def(usize, Vec<Served>),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
     Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
@@ -452,8 +456,19 @@ enum Todo<'m> {
 }
 
 impl Mono<'_> {
+    /// The instance of `def` whose handlers may be any.
     fn instance(&mut self, types: &Types, def: usize) -> R<FuncId> {
-        if let Some(&id) = self.insts.get(&def) {
+        self.instance_for(types, def, Vec::new())
+    }
+
+    /// The instance of `def` where `served` says who serves each handler it takes, in the order
+    /// of its parameters. Where nothing is known of any, that is the one of [`Self::instance`].
+    fn instance_for(&mut self, types: &Types, def: usize, mut served: Vec<Served>) -> R<FuncId> {
+        if served.iter().all(|s| *s == Served::Any) {
+            served.clear();
+        }
+        let key = (def, served);
+        if let Some(&id) = self.insts.get(&key) {
             return Ok(id);
         }
         let f = self.defs[def];
@@ -472,8 +487,8 @@ impl Mono<'_> {
         };
         let id = self.sigs.len() as FuncId;
         self.sigs.push(sig);
-        self.todo.push(Todo::Def(def));
-        self.insts.insert(def, id);
+        self.todo.push(Todo::Def(def, key.1.clone()));
+        self.insts.insert(key, id);
         Ok(id)
     }
 }
@@ -500,6 +515,14 @@ fn handler_cap<'p>(types: &Types, p: &'p y::Param) -> Option<(&'p str, &'static 
         y::Param::Cap { name, ty } if ty.path == ["Fault"] => Some((name, "Fault")),
         _ => None,
     }
+}
+
+/// The parameters of `f` that are handlers in native code.
+fn handler_params<'p>(
+    types: &'p Types,
+    f: &'p y::FnDef,
+) -> impl Iterator<Item = (&'p str, &'static str)> {
+    f.params.iter().filter_map(|p| handler_cap(types, p))
 }
 
 /// The kind of the handler of a user capability, one word like the others (`yan_handler`).
@@ -703,6 +726,18 @@ struct Var {
     locals: Vec<Local>,
     shape: Shape,
     handler: Option<&'static str>,
+    served: Served,
+}
+
+/// Who serves the operations of a handler, as far as is known where the code is lowered (7.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+enum Served {
+    #[default]
+    Any,
+    /// A handler of the host: `yan_rt`'s own, or one that it made.
+    Host,
+    /// A handler written in Yan, of the type at this place among `handler_types`.
+    Yan(usize),
 }
 
 /// Where a place's slots are.
@@ -796,6 +831,8 @@ struct Fn<'a, 'm> {
     deadline_depth: Option<Local>,
     /// The `shield` blocks open at this point of the function (R812).
     shields: u32,
+    /// Who serves the handler parameters of this function, where that is known.
+    served: HashMap<String, Served>,
     /// The host handlers bound at entry to `main`, by name and capability trait.
     host_handlers: Vec<(String, &'static str)>,
     /// The names of `Rand` handlers, which a `par` splits per branch.
@@ -856,6 +893,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
+            served: HashMap::new(),
             host_handlers: Vec::new(),
             rands: Vec::new(),
             hooking: false,
@@ -883,10 +921,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(def) = found.or_else(|| self.method_def(c)) else {
             return Ok(None);
         };
-        self.mono.borrow_mut().instance(self.types, def).map(Some)
+        let served = self.served_args(def, c);
+        let mut mono = self.mono.borrow_mut();
+        mono.instance_for(self.types, def, served).map(Some)
     }
 
-    fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
+    fn func(mut self, f: &'m y::FnDef, item: Option<String>, served: &[Served]) -> R<Func> {
         self.line = f.name_span.line;
         self.item = item;
         let names: Vec<&str> = params(self.types, f)?
@@ -910,6 +950,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                 .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
+        self.served = handler_params(self.types, f)
+            .map(|(n, _)| n.to_owned())
+            .zip(served.iter().copied())
+            .collect();
         self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
         let mut out = self.body(
             &f.path.join("."),
@@ -938,6 +982,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
             let mut v = self.var(shape.clone());
             v.handler = handler_id::param_handler(self.types, params, name);
+            v.served = self.served.get(*name).copied().unwrap_or_default();
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }
@@ -961,6 +1006,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         for (n, kind) in std::mem::take(&mut self.host_handlers) {
             let mut var = self.var(Shape::Scalar(I64));
             var.handler = Some(kind);
+            var.served = Served::Host;
             self.copy_to(&var.locals.clone(), vec![Operand::Int(0)]);
             self.names.insert(n, var);
         }
@@ -1031,6 +1077,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             locals,
             shape,
             handler: None,
+            served: Served::Any,
         }
     }
 
@@ -1296,6 +1343,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         locals: vec![t],
                         shape: Shape::Scalar(ty),
                         handler: None,
+                        served: Served::Any,
                     }),
                 )?;
                 Ok(Operand::Local(t))

@@ -73,7 +73,7 @@ impl Fn<'_, '_> {
     /// capability arguments at the positions of those parameters.
     pub(super) fn rand_args(&mut self, func: FuncId, c: &y::Call) -> R<Vec<Operand>> {
         let def: Option<&y::FnDef> = match self.mono.borrow().todo.get(func as usize) {
-            Some(Todo::Def(d)) => Some(self.mono.borrow().defs[*d]),
+            Some(Todo::Def(d, _)) => Some(self.mono.borrow().defs[*d]),
             _ => None,
         };
         let Some(def) = def else {

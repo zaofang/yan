@@ -3,6 +3,10 @@
 //! holding its type's index among the program's trait implementers and then its slots, with
 //! [`TAG`] set. A capability operation on a tagged word calls the type's method on the slots
 //! in the block, which keeps them; an untagged word takes the std operation, as in the interpreter.
+//!
+//! Where a handler is bound, its type is known, and a function has an instance for each type of
+//! handler it is called with ([`Served`]), so an operation is a direct call there (7.3, #4839).
+//! What holds a handler some other way, such as an actor, tests the word.
 
 use super::*;
 
@@ -67,6 +71,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             .get(name)
             .and_then(|v| v.handler)
             .or_else(|| (name == "fs").then_some("Fs"));
+        var.served = Served::Yan(index);
         self.copy_to(&var.locals.clone(), vec![Operand::Local(word)]);
         let outer = self.names.insert(name.to_owned(), var);
         self.scopes.push(Scope::Handler(block.clone()));
@@ -102,7 +107,17 @@ impl<'a, 'm> Fn<'a, 'm> {
         if impls.is_empty() {
             return Ok(false);
         }
+        let served = self.served(h);
+        if served == Served::Host {
+            return Ok(false);
+        }
         let word = Self::ops(self.name(h)?)[0].clone();
+        if let Some(&(_, def)) = impls.iter().find(|(i, _)| served == Served::Yan(*i)) {
+            let addr = self.untagged(word);
+            let args = Self::value_args(c)?.split_off(usize::from(user));
+            self.yan_method_call(def, Operand::Local(addr), (c, args), dst)?;
+            return Ok(true);
+        }
         let join = self.block_new();
         // No host has a handler of a user capability.
         if !user {
@@ -131,13 +146,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
             self.cur = yan;
         }
-        let addr = self.local(I64);
-        self.emit(Inst::Scalar {
-            dst: Some(addr),
-            op: ScalarOp::Xor,
-            ty: I64,
-            args: vec![word, Operand::Int(TAG)],
-        });
+        let addr = self.untagged(word);
         let index = self.local(I64);
         self.emit(Inst::Load {
             dst: index,
@@ -165,6 +174,37 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         self.cur = join;
         Ok(true)
+    }
+
+    /// The address in the word of a Yan handler.
+    fn untagged(&mut self, word: Operand) -> Local {
+        let addr = self.local(I64);
+        self.emit(Inst::Scalar {
+            dst: Some(addr),
+            op: ScalarOp::Xor,
+            ty: I64,
+            args: vec![word, Operand::Int(TAG)],
+        });
+        addr
+    }
+
+    /// Who serves the handler in scope `h`.
+    pub(super) fn served(&self, h: &str) -> Served {
+        self.names.get(h).map_or(Served::Any, |v| v.served)
+    }
+
+    /// Who serves each handler that the call `c` of `def` passes, in the order of its parameters.
+    pub(super) fn served_args(&self, def: usize, c: &y::Call) -> Vec<Served> {
+        let def = self.mono.borrow().defs[def];
+        let mut given = c.args.iter().filter_map(|a| match a {
+            y::Arg::Cap(n, _) => Some(n),
+            y::Arg::Value(..) | y::Arg::Place(..) => None,
+        });
+        let caps = (def.params.iter()).filter(|p| matches!(p, y::Param::Cap { .. }));
+        let caps = caps.map(|p| (handler_cap(self.types, p).is_some(), given.next()));
+        caps.filter(|(handler, _)| *handler)
+            .map(|(_, n)| n.map_or(Served::Any, |n| self.served(n)))
+            .collect()
     }
 
     /// The methods that run the operation `op` of the trait `tr`, each with its type's position in
