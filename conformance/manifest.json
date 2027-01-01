@@ -4551,6 +4551,74 @@
    ]
   },
   {
+   "path": "yag/fail/ffi/e907_export_c_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 9,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 21,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ffi/e907_export_library_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 11,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 23,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 29,
+     "col": 9
+    },
+    {
+     "code": "E907",
+     "line": 35,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ffi/e907_export_list_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -26976,6 +27044,99 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e907_export_c_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 14,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 26,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 32,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 38,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 44,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 50,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e907_export_library_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E907",
+     "line": 13,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 19,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 25,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 31,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 37,
+     "col": 5
+    },
+    {
+     "code": "E907",
+     "line": 43,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e907_export_non_profile.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -26989,6 +27150,26 @@
      "code": "E907",
      "line": 6,
      "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e909_export_imported_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.8",
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 11,
+     "col": 5
     }
    ]
   },
@@ -36069,6 +36250,71 @@
    ]
   },
   {
+   "path": "yir/fail/e146_export_library_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 9,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 14,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_export_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 17,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 27,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 32,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 37,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e146_std_declaration_differs.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -42032,6 +42278,46 @@
      "code": "E903",
      "line": 28,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e909_export_imported_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.8",
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 13,
+     "col": 4
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e909_export_same_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.8",
+    "12.7"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E909",
+     "line": 14,
+     "col": 4
     }
    ]
   },
@@ -48574,6 +48860,29 @@
    }
   },
   {
+   "path": "pkg/e909_export_imported_elsewhere",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "12.8"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.8",
+    "rows": "R1656",
+    "note": "a module exports the name of a C function that another module of the program declares, and that module's calls would reach the export: E909 at link time",
+    "command": [
+     "check",
+     "src/main.yn"
+    ],
+    "code": "E909"
+   }
+  },
+  {
    "path": "pkg/edition_named_year",
    "kind": "pkg",
    "milestone": "M1",
@@ -50295,6 +50604,27 @@
     ],
     "as": "yag",
     "note": "an update written x = x op e, on a name and on a field, prints back expanded; one written x op= e stays augmented (#2798)"
+   }
+  },
+  {
+   "path": "view/export_yir_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": [
+     "R1656"
+    ],
+    "as": "yag",
+    "note": "`@export` of Yan Core always has the C name; a surface writes it only where it is not the name of the function"
    }
   },
   {
@@ -52066,6 +52396,25 @@
    }
   },
   {
+   "path": "mir/library_exports",
+   "kind": "mir",
+   "milestone": "M1",
+   "spec": [
+    "22.4"
+   ],
+   "rows": [
+    "R1654"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "22.4",
+    "rows": [
+     "R1654"
+    ]
+   }
+  },
+  {
    "path": "mir/string_escapes",
    "kind": "mir",
    "milestone": "M1",
@@ -52741,6 +53090,45 @@
      ]
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/build-c-library",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "12.7"
+   ],
+   "rows": [
+    "R1654",
+    "R1655",
+    "R1656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.7",
+    "rows": [
+     "R1654",
+     "R1655",
+     "R1656"
+    ],
+    "note": "a thread of the host makes the first call into the library; an export of a module that the root uses is there though nothing calls it, and no other name of the library is",
+    "commands": [
+     [
+      "build",
+      "--emit",
+      "cdylib",
+      "-o",
+      "libp.so",
+      "p/src/lib.yn"
+     ],
+     [
+      "run",
+      "ffi/host.yn"
+     ]
+    ],
+    "milestone": "M2"
    }
   },
   {

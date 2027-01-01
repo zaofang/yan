@@ -465,6 +465,40 @@ fn callback(decls: &HashMap<String, Decl>, f: &y::FnType) -> Result<Callback, St
     Ok(Callback { params, ret })
 }
 
+/// The C signature of `f`, which C calls by name (12.7).
+pub(crate) fn exported(decls: &HashMap<String, Decl>, f: &y::FnDef) -> Result<Callback, String> {
+    let of = |what: &str| Err(format!("an exported function that {what}"));
+    if f.fail.is_some() {
+        return of("fails");
+    }
+    let mut params = Vec::new();
+    for p in &f.params {
+        match p {
+            y::Param::Value { conv, ty, .. } if *conv != y::Conv::Inout => params.push(ty),
+            y::Param::Value { .. } => return of("changes an argument in place"),
+            y::Param::Cap { .. } => return of("uses a capability"),
+        }
+    }
+    let one = |t: &y::Type| match crossing(decls, t) {
+        Ok(Scalar::CStr | Scalar::View(_)) | Err(_) => Err(format!(
+            "a `{}` in an exported function",
+            yan_core::type_text(t)
+        )),
+        s => s,
+    };
+    let params: Vec<Scalar> = params.into_iter().map(one).collect::<Result<_, _>>()?;
+    // macOS packs the arguments that the registers do not hold.
+    let ints = params.iter().filter(|p| p.is_int_class()).count();
+    if ints > INTS || params.len() - ints > FLOATS {
+        return of("has more parameters than registers hold");
+    }
+    let ret = match &f.ret {
+        y::Type::Named(n) if n.path == ["Unit"] => None,
+        t => Some(one(t)?),
+    };
+    Ok(Callback { params, ret })
+}
+
 fn signature(
     decls: &HashMap<String, Decl>,
     x: &y::Extern,

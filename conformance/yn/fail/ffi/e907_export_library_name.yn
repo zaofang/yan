@@ -1,0 +1,57 @@
+-- spec: 12.7
+-- rows: R1656
+-- note: an export takes no name that the C library has, which the runtime and compiled code call: a program with a `free` of its own would run it in the place of C's. The names are one list for every platform. A name that only has one of them in it is fine
+-- expect: E907 at 13:5
+-- expect: E907 at 19:5
+-- expect: E907 at 25:5
+-- expect: E907 at 31:5
+-- expect: E907 at 37:5
+-- expect: E907 at 43:5
+
+--- The runtime calls it for each value on the heap.
+@export(name: "malloc")
+pub f0(a: i64) -> i64 =
+  ex f0(1) == 1
+  a
+
+--- The function's own name counts too.
+@export
+pub free(a: i64) -> i64 =
+  ex free(1) == 1
+  a
+
+--- A compiler calls it where no program does.
+@export(name: "memcpy")
+pub f2(a: i64) -> i64 =
+  ex f2(1) == 1
+  a
+
+--- `io.print` calls it.
+@export(name: "write")
+pub f3(a: i64) -> i64 =
+  ex f3(1) == 1
+  a
+
+--- And so does the end of a program.
+@export(name: "exit")
+pub f4(a: i64) -> i64 =
+  ex f4(1) == 1
+  a
+
+--- C keeps every name that starts with `_`.
+@export(name: "_start_all")
+pub f5(a: i64) -> i64 =
+  ex f5(1) == 1
+  a
+
+--- Only part of it is C's.
+@export
+pub free_all(a: i64) -> i64 =
+  ex free_all(1) == 1
+  a
+
+--- Only part of it is C's.
+@export
+pub my_write(a: i64) -> i64 =
+  ex my_write(1) == 1
+  a

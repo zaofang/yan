@@ -414,7 +414,7 @@ mod tests {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}\n{src}");
         let m = m.unwrap();
-        lower_located(&m, &m, Default::default())
+        lower_located(&m, &m, Default::default(), crate::Made::Program)
             .map(|_| ())
             .map_err(|r| r.what)
     }

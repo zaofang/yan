@@ -1778,6 +1778,8 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
+            // The machine has one thread.
+            RtFn::LazyWait => Val::U,
             // The machine finds what an item holds by reachability (`crate::lazy`).
             RtFn::LazyInit => {
                 yan_rt::bound::lazy(a[0].int() as u64);
@@ -2960,7 +2962,8 @@ mod channel_tests {
     fn program() -> yan_mir::Program {
         yan_mir::Program {
             funcs: Vec::new(),
-            main: 0,
+            main: Some(0),
+            exports: Vec::new(),
             strings: Vec::new(),
         }
     }

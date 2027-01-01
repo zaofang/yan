@@ -1,0 +1,22 @@
+-- spec: 3.5, 12.7
+-- rows: R1656
+-- note: `@export` of Yan Core takes no name that the C library has, here `free`, which the runtime calls, and none that starts with `_`
+-- expect: E146 at 9:1
+-- expect: E146 at 14:1
+
+module conf.e146_export_library_name
+
+@export("free")
+fn free(let n: i64) -> i64 {
+    ret n
+}
+
+@export("_hidden")
+fn hidden(let n: i64) -> i64 {
+    ret n
+}
+
+@export("free_all")
+fn free_all(let n: i64) -> i64 {
+    ret n
+}

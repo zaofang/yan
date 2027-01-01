@@ -61,6 +61,7 @@ use yan_db::{Database, Loaded};
 use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, finish};
 use yan_ide::ViewError;
 use yan_interp::{EXIT_PANIC, Stop};
+use yan_mir::Made;
 
 /// Exit status for a failure of the tool itself, as opposed to errors in the program.
 const TOOL_FAILURE: u8 = 2;
@@ -1842,10 +1843,11 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         Err(code) => return code,
     };
     let build = yan_core::build_mode::BuildMode::CheckedAll;
-    match lower_native_reporting(&file.display().to_string(), &files, module, build) {
+    let name = file.display().to_string();
+    match lower_native_reporting(&name, &files, module, build, Made::Program) {
         Ok((p, inline)) => {
             print!("{p}");
-            print_diags(&inline_arms(&file.display().to_string(), &inline));
+            print_diags(&inline_arms(&name, &inline));
             let violations = if check {
                 p.validate(yan_mir::Form::Backend)
             } else {
@@ -2180,7 +2182,7 @@ fn run_program(
     }
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
-        && let Ok((p, _)) = yan_mir::lower_in(&m, module, build)
+        && let Ok((p, _)) = yan_mir::lower_in(&m, module, build, Made::Program)
         && (touches_raw_memory(&p)
             || p.calls_back()
             || reads_pointers(&m)
@@ -2513,7 +2515,7 @@ fn lower_native(
     m: &yan_core::ast::Module,
     build: yan_core::build_mode::BuildMode,
 ) -> Result<yan_mir::Program, ExitCode> {
-    lower_native_reporting(file, files, m, build).map(|(p, _)| p)
+    lower_native_reporting(file, files, m, build, Made::Program).map(|(p, _)| p)
 }
 
 /// [`lower_native`], with the plain `par` blocks whose arms stay off the worker pool.
@@ -2522,6 +2524,7 @@ fn lower_native_reporting(
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
     build: yan_core::build_mode::BuildMode,
+    made: Made,
 ) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
     let optimized = match yan_opt::optimize(file, m) {
         Ok(m) => m,
@@ -2535,7 +2538,7 @@ fn lower_native_reporting(
             )));
         }
     };
-    yan_mir::lower_located(&optimized, m, build).map_err(|r| {
+    yan_mir::lower_located(&optimized, m, build, made).map_err(|r| {
         print_diags(&[native_refusal(file, files, &r)]);
         ExitCode::FAILURE
     })
@@ -2873,7 +2876,8 @@ main() uses io =
             let (prof, _) = yan_interp::prof::run(&run_m, &m, &mut Vec::new(), Vec::new());
             named(prof.map(|_| ()), "profile");
             let opt = yan_opt::optimize("t.yir", &m).expect("optimizes");
-            let (prog, _) = yan_mir::lower_in(&opt, &m, BuildMode::CheckedAll).expect("lowers");
+            let (prog, _) =
+                yan_mir::lower_in(&opt, &m, BuildMode::CheckedAll, Made::Program).expect("lowers");
             let native: Vec<&str> = (prog.funcs.iter().flat_map(|f| &f.blocks))
                 .filter_map(|b| match &b.term {
                     yan_mir::Term::PanicFields { kind, fields, .. }

@@ -22,7 +22,8 @@ fn a_stopped_main_leaves_no_group_behind() {
                 term: Term::Panic("contract"),
             }],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: Vec::new(),
     };
     yan_rt::cluster::group("g", "int").unwrap();

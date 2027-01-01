@@ -27,9 +27,9 @@ pub struct Func {
 }
 
 #[derive(Clone)]
-struct Section {
-    data: EndianVec<RunTimeEndian>,
-    relocs: Vec<Relocation>,
+pub struct Section {
+    pub data: EndianVec<RunTimeEndian>,
+    pub relocs: Vec<Relocation>,
 }
 
 impl RelocateWriter for Section {

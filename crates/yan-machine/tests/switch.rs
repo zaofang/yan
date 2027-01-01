@@ -46,7 +46,8 @@ fn program(i: i128) -> Program {
                 block(Term::Panic("bounds")),
             ],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: Vec::new(),
     }
 }

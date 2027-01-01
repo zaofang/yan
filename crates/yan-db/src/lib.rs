@@ -797,6 +797,19 @@ pub fn program(db: &dyn Db, file: SourceFile) -> Result<Program<'_>, String> {
     })
 }
 
+/// [`program`] for `yan build`, whose result has the `@export` functions of every module linked
+/// with `file`, called or not (12.7); `None` when [`program`] has them all.
+#[salsa::tracked(returns(ref))]
+pub fn exporting(db: &dyn Db, file: SourceFile) -> Result<Option<Loaded>, String> {
+    let exports = link::exports_of_others(db, file)?;
+    match program_front(db, file).clone()? {
+        Front::Hir(h, diags) if !exports.is_empty() => {
+            elaborate(db, file, &h, diags, &exports).map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
 /// [`program`] with its trivia, as [`load`] gives a module's (`yan test`).
 pub fn program_loaded(db: &dyn Db, file: SourceFile) -> Result<&Loaded, String> {
     if let Some(l) = unit::unit_loaded(db, file).as_ref().map_err(Clone::clone)? {
@@ -840,7 +853,7 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             if reverse {
                 h.items.reverse();
             }
-            elaborate(db, file, &h, diags)?
+            elaborate(db, file, &h, diags, &[])?
         }
         Front::Stopped(d) => Loaded::Stopped(d),
     })
@@ -863,12 +876,14 @@ fn is_library(p: &Package, path: &std::path::Path) -> bool {
             .any(|m| m.root == Root::Src && m.file == path)
 }
 
-/// The shared IR to Yan Core, for both surfaces; `diags` are the front end's warnings.
+/// The shared IR to Yan Core, for both surfaces; `diags` are the front end's warnings. The
+/// functions `exports`, each by its module and name, are in the result though nothing names them.
 fn elaborate(
     db: &dyn Db,
     file: SourceFile,
     m: &yan_hir::Module,
     diags: Vec<Diagnostic>,
+    exports: &[(String, String)],
 ) -> Result<Loaded, String> {
     let path = file.path(db);
     let settings = Settings::get(db);
@@ -891,7 +906,7 @@ fn elaborate(
             || {
                 yan_elab::with_analysis(settings.analysis(db), || {
                     let run = |added: &yan_elab::UnitNames| -> Result<Result<_, Vec<Diagnostic>>, String> {
-                        let linking = env.map(|env| yan_elab::link_pkg_with(m, env, added));
+                        let linking = env.map(|env| yan_elab::link_pkg_with(m, env, added, exports));
                         // A module that needs an item, impl or alias of one the front end stopped
                         // on, directly or through an item it copies, stops with that module's
                         // errors, not with follow-on errors at its uses (#2785).

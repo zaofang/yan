@@ -1,14 +1,23 @@
-//! Checks that need the whole linked program: E909 across modules and packages (12.8).
+//! What needs the whole linked program: its `@export` functions, and E909 across modules and
+//! packages (12.8).
 
 use std::collections::HashMap;
 
 use yan_diag::Diagnostic;
 
-use crate::{Db, Front, SourceFile, front, linked_modules};
+use crate::{Db, Front, SourceFile, front, linked_modules, module_files};
 
-/// E909: two modules linked with `file` export the same symbol. A repeat inside one module is
-/// the elaborator's.
+/// E909: two modules linked with `file` export the same symbol, or one exports what another calls
+/// of a C library. What one module has alone is the elaborator's.
 pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
+    let mut imported: HashMap<&str, (SourceFile, &str)> = HashMap::new();
+    for &f in linked_modules(db, file) {
+        if let Ok(Front::Hir(h, _)) = front(db, f) {
+            for (sym, lib) in yan_elab::imported_symbols(&h.items) {
+                imported.entry(sym).or_insert((f, lib));
+            }
+        }
+    }
     let mut first: HashMap<String, (SourceFile, String)> = HashMap::new();
     let mut out = Vec::new();
     for &f in linked_modules(db, file) {
@@ -19,6 +28,17 @@ pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
         for (sym, name, span) in yan_elab::export_symbols(&h.items) {
             if here.contains(&sym) {
                 continue;
+            }
+            if let Some((g, lib)) = imported.get(sym.as_str())
+                && *g != f
+            {
+                out.push(Diagnostic::error(
+                    "E909",
+                    &f.path(db).display().to_string(),
+                    span,
+                    &name,
+                    yan_diag::message("E909.export_name_imported", &[("sym", &sym), ("lib", lib)]),
+                ));
             }
             match first.get(&sym) {
                 Some((g, other)) if *g != f => out.push(Diagnostic::error(
@@ -38,4 +58,28 @@ pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// The `@export` functions of every module linked with `file` but its own, each by its module, as
+/// `file` names it, and its name.
+pub(crate) fn exports_of_others(
+    db: &dyn Db,
+    file: SourceFile,
+) -> Result<Vec<(String, String)>, String> {
+    let names = module_files(db, file);
+    let mut out = Vec::new();
+    for &f in linked_modules(db, file).iter().filter(|f| **f != file) {
+        let Ok(Front::Hir(h, _)) = front(db, f) else {
+            continue;
+        };
+        for (symbol, name, _) in yan_elab::export_symbols(&h.items) {
+            let path = f.path(db);
+            let module = names.iter().find(|(_, p)| p == path).ok_or_else(|| {
+                let path = path.display();
+                format!("not supported yet: the export `{symbol}` of {path}, a module of a dependency's own dependency")
+            })?;
+            out.push((module.0.clone(), name));
+        }
+    }
+    Ok(out)
 }

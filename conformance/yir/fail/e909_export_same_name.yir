@@ -1,0 +1,16 @@
+-- spec: 12.8, 12.7
+-- rows: R1656
+-- note: two functions of one C name are E909 at the second
+-- expect: E909 at 14:4
+
+module conf.e909_export_same_name
+
+@export("yan_sum")
+fn first(let n: i64) -> i64 {
+    ret n
+}
+
+@export("yan_sum")
+fn second(let n: i64) -> i64 {
+    ret n
+}

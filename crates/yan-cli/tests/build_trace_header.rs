@@ -51,3 +51,35 @@ fn a_built_programs_trace_names_its_edition_and_its_root() {
         assert_eq!(text(&mut Command::new(&exe)), run, "{level:?}");
     }
 }
+
+/// A library has no `main`: its roots are its exports, whichever C calls.
+#[test]
+#[cfg(unix)]
+fn a_trace_made_in_a_library_names_its_exports() {
+    let dir = TempDir::new("yan-library-trace-header");
+    let file = dir.join("lib.yag");
+    std::fs::write(
+        &file,
+        "@export\npub def yan_roots() -> int:\n    with rand = seeded(7):\n        \
+         r = record([rand])\n        a = rand.next_u64()\n        \
+         n = trace(r).header.roots.len()\n        return n if a > 0 else 0\n\n\
+         @export\npub def yan_same(n: int) -> int:\n    return n\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("host.c"),
+        "long yan_roots(void);\nlong yan_same(long);\n\
+         int main(void) { return yan_same(yan_roots()) == 2 ? 0 : 1; }\n",
+    )
+    .unwrap();
+    let ran = |c: &mut Command| {
+        let out = c.current_dir(&*dir).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}");
+    };
+    ran(Command::new(common::yan())
+        .args(["build", "--emit", "staticlib", "-o", "l.a"])
+        .arg(&file));
+    ran(Command::new("cc").args(["host.c", "l.a", "-lpthread", "-ldl", "-lm", "-o", "host"]));
+    ran(&mut Command::new(dir.join("host")));
+}

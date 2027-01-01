@@ -507,7 +507,7 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
                             crate::abort::handle();
                         }
                         if in_lazy {
-                            crate::lazy::yan_rt_lazy_init(1);
+                            crate::lazy::work();
                         }
                         let result = catch_unwind(AssertUnwindSafe(|| {
                             debug_mode.enter(|| work(&r));

@@ -1,0 +1,8 @@
+--- One more.
+@export
+pub sum_all(a: i64) -> i64 =
+  ex sum_all(1) == 2
+  a + 1
+
+main() uses io =
+  io.print(ffi.ext.total(sum_all(2)))

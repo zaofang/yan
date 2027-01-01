@@ -172,7 +172,7 @@ pub fn linked_of(db: &dyn Db, files: &[SourceFile]) -> (Vec<Diagnostic>, Vec<Sou
                 }
             }
         }
-        // E909 needs two of them to export one symbol: only then is each file's own set judged.
+        // E909 needs one symbol that two of them have: only then is each file's own set judged.
         if shares_a_symbol(db, &seen) {
             for &g in own {
                 collisions.extend(crate::export_collisions(db, g));
@@ -183,20 +183,22 @@ pub fn linked_of(db: &dyn Db, files: &[SourceFile]) -> (Vec<Diagnostic>, Vec<Sou
     (collisions, named)
 }
 
-/// Whether two of `files` export the same symbol.
+/// Whether two of `files` export the same symbol, or one exports what one calls of a C library.
 fn shares_a_symbol(db: &dyn Db, files: &[SourceFile]) -> bool {
     let mut first: HashMap<String, SourceFile> = HashMap::new();
+    let mut imported: HashSet<&str> = HashSet::new();
     for &f in files {
         let Ok(Front::Hir(h, _)) = front(db, f) else {
             continue;
         };
+        imported.extend(yan_elab::imported_symbols(&h.items).into_keys());
         for (sym, _, _) in yan_elab::export_symbols(&h.items) {
             if first.entry(sym).or_insert(f) != &f {
                 return true;
             }
         }
     }
-    false
+    first.keys().any(|sym| imported.contains(sym.as_str()))
 }
 
 /// The unit elaborated and checked once, or `None` when it stops: a module the front end stopped

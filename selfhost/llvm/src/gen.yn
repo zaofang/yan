@@ -11,6 +11,8 @@ pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], fact
   var g = shared(p, target, facts)
   let source = ffi.llvm.source_file(&g.m, files[0])
   ffi.llvm.debug_info(&g.m, source)
+  for e in g.p.exports.copy()
+    let _ = code.entry_named(&g, e.id, e.symbol, ffi.llvm.External())
   var opened: Map[str, ffi.llvm.Place] = {}
   for i in range(len(g.p.funcs))
     let path = files[i + 1].copy()
@@ -21,11 +23,13 @@ pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], fact
     function(&g, i, origin)
   ffi.llvm.from_line(&g.m, None, 0)
   ffi.llvm.debug_info_ends(&g.m)
+  let before = if len(g.p.exports) > 0 then Some(once(&g, hosted)) else None
   for i in range(len(g.p.funcs))
     let from_c = g.entries[i].copy()
     if from_c is not None
-      c_entry(&g, i, from_c)
-  start(&g, hosted)
+      c_entry(&g, i, from_c, if exported(g.p, i) then before.copy() else None)
+  if g.p.main is Some(main)
+    start(&g, main, before, hosted)
   g.m
 
 shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G uses llvm =
@@ -113,16 +117,18 @@ never_returns(var m: ffi.llvm.Module, f: ffi.llvm.Func) uses llvm =
     let a = ffi.llvm.attribute(&m, name, 0)
     ffi.llvm.on_function(m, f, a)
 
---- C's `main`: makes the block of each text, runs the program's `main` and leaves through the runtime. With no
---- operating system it is `_start`, which returns when `main` does.
-start(var g: code.G, hosted: bool) uses llvm =
+exported(p: mir.Program, id: int) -> bool uses none =
+  for e in p.exports
+    if e.id == id
+      return True
+  False
+
+--- What comes before the first function of a program: asks whether the processor is one it is built for, and makes the
+--- block of each text.
+first(var g: code.G, hosted: bool) uses llvm =
   let word = ffi.llvm.int_ty(&g.m, 64)
   let ptr = ffi.llvm.ptr_ty(&g.m)
-  let int32 = ffi.llvm.int_ty(&g.m, 32)
-  let static_str = code.outside(&g, "yan_rt_static_str", Some(ptr.copy()), [ptr.copy(), word.copy()])
-  let main = if hosted then code.runtime(&g.m, "main", Some(int32), []) else code.runtime(&g.m, "_start", None, [])
-  let b = ffi.llvm.block(&g.m, main)
-  ffi.llvm.enter(&g.m, b)
+  let static_str = code.outside(&g, "yan_rt_static_str", Some(ptr.copy()), [ptr, word])
   if hosted
     let processor = code.outside(&g, "yan_rt_processor", None, [])
     let _ = ffi.llvm.call(&g.m, processor, [], ffi.llvm.NoTail())
@@ -134,7 +140,40 @@ start(var g: code.G, hosted: bool) uses llvm =
     let made = ffi.llvm.call(&g.m, static_str, [there, size], ffi.llvm.NoTail())
     let slot = g.strs[i].copy()
     ffi.llvm.store(&g.m, v: made, to: slot, align: 8, order: None)
-  let run = g.fns[g.p.main].copy()
+
+--- Where C may call an export before `main` runs, or there is no `main`, each export runs `init` first, and `run` of the
+--- runtime lets it run a single time; `ready` is what it keeps.
+type Once = { run: ffi.llvm.Func, ready: ffi.llvm.Value, init: ffi.llvm.Value }
+
+once(var g: code.G, hosted: bool) -> Once uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  let nothing = ffi.llvm.void_ty(&g.m)
+  let t = ffi.llvm.fn_ty(&g.m, nothing, [])
+  let init = ffi.llvm.function(&g.m, "yan.init", t, ffi.llvm.CCall(), ffi.llvm.Internal())
+  let b = ffi.llvm.block(&g.m, init)
+  ffi.llvm.enter(&g.m, b)
+  first(&g, hosted)
+  ffi.llvm.ret(&g.m, None)
+  let run = code.outside(&g, "yan_rt_once", None, [ptr.copy(), ptr])
+  Once(run: run, ready: ffi.llvm.variable(&g.m, "yan.ready", word, 8), init: ffi.llvm.address_of(&g.m, init))
+
+run_once(var g: code.G, o: Once) uses llvm =
+  let _ = ffi.llvm.call(&g.m, o.run, [o.ready.copy(), o.init.copy()], ffi.llvm.NoTail())
+
+--- C's `main`: runs the program's, which is function `id`, and leaves through the runtime. With no operating system it
+--- is `_start`, which returns when `main` does.
+start(var g: code.G, id: int, o: Once?, hosted: bool) uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let int32 = ffi.llvm.int_ty(&g.m, 32)
+  let main = if hosted then code.runtime(&g.m, "main", Some(int32), []) else code.runtime(&g.m, "_start", None, [])
+  let b = ffi.llvm.block(&g.m, main)
+  ffi.llvm.enter(&g.m, b)
+  if o is Some(made)
+    run_once(&g, made)
+  else
+    first(&g, hosted)
+  let run = g.fns[id].copy()
   if not hosted
     let _ = ffi.llvm.call(&g.m, run, [], ffi.llvm.NoTail())
     ffi.llvm.ret(&g.m, None)
@@ -148,14 +187,16 @@ start(var g: code.G, hosted: bool) uses llvm =
   let _ = ffi.llvm.call(&g.m, exit, [zero], ffi.llvm.NoTail())
   ffi.llvm.dead_end(&g.m)
 
---- Function `i` in C's convention: calls it with what it is given and gives back what that gives.
-c_entry(var g: code.G, i: int, from_c: ffi.llvm.Func) uses llvm =
+--- Function `i` in C's convention: calls it with what it is given and gives back what that gives. An export has an `o`.
+c_entry(var g: code.G, i: int, from_c: ffi.llvm.Func, o: Once?) uses llvm =
   let f = g.p.funcs[i].copy()
   let to = g.fns[i].copy()
   let back = code.held(g.p, f.results)
   let takes = code.held(g.p, mir.Run(at: f.locals.at, len: f.params))
   let b = ffi.llvm.block(&g.m, from_c)
   ffi.llvm.enter(&g.m, b)
+  if o is Some(made)
+    run_once(&g, made)
   var args: List[ffi.llvm.Value] = []
   for k in range(len(takes) + (if code.by_area(back) then 1 else 0))
     args.append(ffi.llvm.param(&g.m, from_c, k))

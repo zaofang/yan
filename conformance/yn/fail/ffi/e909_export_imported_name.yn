@@ -1,0 +1,19 @@
+-- spec: 12.8, 12.7
+-- rows: R1656
+-- note: an export takes no name that an extern block of the program has, since the calls of that block would then reach the export: E909 at the function
+-- expect: E909 at 11:5
+
+unsafe extern "C" lib sum link "sum"
+  safe sum_all(x: i64) -> i64 uses none
+
+--- The library's function has the name.
+@export(name: "sum_all")
+pub own(a: i64) -> i64 =
+  ex own(1) == 1
+  a
+
+--- And none has this one.
+@export(name: "sum_most")
+pub most(a: i64) -> i64 =
+  ex most(1) == 1
+  a

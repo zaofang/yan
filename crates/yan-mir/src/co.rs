@@ -899,7 +899,8 @@ mod tests {
         );
         let mut program = Program {
             funcs: vec![outer, inner],
-            main: 0,
+            main: Some(0),
+            exports: Vec::new(),
             strings: vec![],
         };
         run(&mut program);

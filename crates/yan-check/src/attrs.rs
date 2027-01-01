@@ -1,9 +1,9 @@
 //! E146: an item attribute Yan Core does not define where it is written (3.5, decision for
 //! #2782 item 2). The set and its rules are `yan_core::attrs`; this reports each problem there,
-//! at the attribute.
+//! at the attribute. E909 too: a C name that two functions have (12.8).
 
 use yan_core::arbitrary::DRAWS;
-use yan_core::ast::{ConstVal, Item, ItemKind, Module, Param};
+use yan_core::ast::{ConstVal, Item, ItemKind, Module, Param, XItem};
 use yan_core::type_text;
 use yan_diag::{Diagnostic, Span};
 
@@ -38,6 +38,40 @@ pub(crate) fn check(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnosti
                 yan_diag::message(key, &args),
             ));
         }
+    }
+}
+
+/// E909 for each function of `m` whose C name an earlier one has, or an extern block.
+pub(crate) fn exports(file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnostic>) {
+    let module = m.path.join(".");
+    let mut imported = std::collections::HashMap::new();
+    for it in &m.items {
+        let ItemKind::Extern(x) = &it.kind else {
+            continue;
+        };
+        for i in &x.items {
+            if let XItem::Fn { name, .. } | XItem::Static { name, .. } = i {
+                imported.insert(name.as_str(), x.lib.as_str());
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for it in &m.items {
+        let (Some(symbol), ItemKind::Fn(f)) = (yan_core::attrs::exported(it), &it.kind) else {
+            continue;
+        };
+        let message = if let Some(lib) = imported.get(symbol) {
+            yan_diag::message(
+                "E909.export_name_imported",
+                &[("sym", symbol), ("lib", lib)],
+            )
+        } else if !seen.insert(symbol) {
+            yan_diag::message("E909.export_name_already", &[("sym", symbol)])
+        } else {
+            continue;
+        };
+        let item = qualified(&module, &name(&it.kind));
+        diags.push(error(file, src, &item, "E909", f.name_span, message));
     }
 }
 

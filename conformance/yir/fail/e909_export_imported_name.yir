@@ -1,0 +1,15 @@
+-- spec: 12.8, 12.7
+-- rows: R1656
+-- note: an export takes no name that an extern block of the program has, since the calls of that block would then reach the export: E909 at the function
+-- expect: E909 at 13:4
+
+module conf.e909_export_imported_name
+
+unsafe extern "C" lib sum link "sum" {
+    safe fn sum_all(x: i64) -> i64 uses none
+}
+
+@export("sum_all")
+fn own(let n: i64) -> i64 {
+    ret n
+}

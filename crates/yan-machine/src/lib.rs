@@ -360,7 +360,8 @@ impl<'p> Machine<'p> {
         // The root ends and what its actors drop is disposed even when main stops, as natively
         // (`yan_rt_exit`), so a later run on this thread starts with no actor or group (R1450).
         // The stop wins over a failure while disposing.
-        let r = self.call(self.prog.main, vec![]);
+        let main = self.prog.main.expect("a program with a `main`");
+        let r = self.call(main, vec![]);
         let r = self.aborted(r);
         yan_rt::actor::end_root();
         self.deliver_stopped();

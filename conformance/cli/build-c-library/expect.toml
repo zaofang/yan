@@ -1,0 +1,8 @@
+spec = "12.7"
+rows = ["R1654", "R1655", "R1656"]
+note = "a thread of the host makes the first call into the library; an export of a module that the root uses is there though nothing calls it, and no other name of the library is"
+commands = [
+    ["build", "--emit", "cdylib", "-o", "libp.so", "p/src/lib.yn"],
+    ["run", "ffi/host.yn"],
+]
+milestone = "M2"

@@ -1,0 +1,5 @@
+spec = "12.8"
+rows = "R1656"
+note = "a module exports the name of a C function that another module of the program declares, and that module's calls would reach the export: E909 at link time"
+command = ["check", "src/main.yn"]
+code = "E909"

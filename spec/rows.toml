@@ -3370,7 +3370,7 @@ sections = "16.5"
 
 [[entry]]
 rows = "R1354"
-topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@replay`, `@draws`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
+topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@replay`, `@draws`, `@tool`, `@export`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
 sections = "3.5"
 
 [[entry]]
@@ -4563,6 +4563,21 @@ sections = "12.5"
 rows = "R1585"
 topic = "a `scoped fn` parameter of an extern item is two C parameters, a function and its context, and an `escaping fn` one is three, with the function that drops the context; the function takes the declared parameters, then the context; the call lends a `scoped` closure and takes an `escaping` one; a panic in a callback ends the process and unwinds no C frame (RFC 0240, #1524 item 3)"
 sections = "12.5, 12.7"
+
+[[entry]]
+rows = "R1654"
+topic = "`yan build --emit staticlib` writes an archive with the code of the file and the runtime, and `--emit cdylib` a shared library: each has, under its C name, every `@export` function of the file and of the modules linked with it, called or not, and no `main`, and a file with none is a tool failure; a shared library shows no other name, and an executable has none of them; MIR text has an `export \"name\" fnN` line for each and no `main` line in a library (RFC 0254 D1 to D3, #4841)"
+sections = "12.7, 18.1, 22.4"
+
+[[entry]]
+rows = "R1655"
+topic = "C may call any export of a library first and from any thread, and the library gets ready on that call, once; it installs no signal handler, and a panic in an export writes its message and ends the process with status 101 (RFC 0254 D4, D5, #4841)"
+sections = "12.7"
+
+[[entry]]
+rows = "R1656"
+topic = "the C name of an `@export` function, its `name` or its own, has ASCII letters, digits and `_`, no digit or `_` first, and is no keyword of C and no name that C or the runtime has already: not `main`, none in one fixed list of what the C libraries of Linux and macOS have, and none that starts with `yan_rt_`, `blake3_` or `cr_`, else E907; in Yan Core the function carries the item attribute `@export(\"name\")`, E146 with any other argument or on a generic function, and two functions of one C name are E909, and so is an export with the name of a function or static of an extern block that the program has (RFC 0254 D6, #4841)"
+sections = "3.5, 12.7, 12.8, 25"
 
 [[entry]]
 rows = "R1586"

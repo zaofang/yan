@@ -376,7 +376,7 @@ pub extern "C" fn yan_rt_heap_host(on: u64) {
     });
 }
 
-/// An initializer of a `lazy` item starts (1) or has ended (0) in this task.
+/// An initializer of a `lazy` item starts (not 0) or has ended (0) in this task.
 pub fn lazy(on: u64) {
     yan_rt_heap_host(on);
     LAZY.set(match on {

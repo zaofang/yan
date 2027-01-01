@@ -1,0 +1,30 @@
+# spec: 12.7
+# rows: R1656
+# note: an export's C name is a C identifier that no program has already, whether `name` gives it or the function does
+# expect: E907 at 9:9
+# expect: E907 at 15:9
+# expect: E907 at 21:9
+
+@export(name="my-add")
+pub def add(a: int) -> int:
+    """Gives `a`."""
+    ex add(1) == 1
+    return a
+
+@export(name="main")
+pub def entry(a: int) -> int:
+    """Gives `a`."""
+    ex entry(1) == 1
+    return a
+
+@export
+pub def yan_rt_add(a: int) -> int:
+    """Gives `a`."""
+    ex yan_rt_add(1) == 1
+    return a
+
+@export(name="yan_rtx")
+pub def near(a: int) -> int:
+    """Gives `a`."""
+    ex near(1) == 1
+    return a

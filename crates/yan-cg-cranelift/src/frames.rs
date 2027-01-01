@@ -1,10 +1,16 @@
-//! Keep unwind tables for JIT functions registered for as long as their code is callable.
+//! The unwind tables of compiled functions: those of a JIT stay registered for as long as their code
+//! is callable, and those of an object are its `.eh_frame` section.
 
+use crate::debug::Section;
 use cranelift_codegen::Context;
 use cranelift_codegen::isa::{TargetIsa, unwind};
 use cranelift_jit::JITModule;
 use cranelift_module::{FuncId, Module};
-use gimli::write::{Address, EhFrame, EndianVec, FrameTable, Writer};
+use cranelift_object::ObjectProduct;
+use gimli::write::{Address, EhFrame, EndianVec, FrameTable, RelocationTarget, Writer};
+use gimli::{RunTimeEndian, constants};
+use object::write::{Relocation, StandardSection, SymbolSection};
+use object::{RelocationEncoding, RelocationFlags, RelocationKind};
 
 #[derive(Default)]
 pub(crate) struct Frames {
@@ -32,7 +38,7 @@ impl Frames {
         {
             match code.create_unwind_info(isa).map_err(super::err)? {
                 Some(unwind::UnwindInfo::SystemV(info)) => self.pending.push((id, info)),
-                _ => return Err(super::err("missing JIT unwind information")),
+                _ => return Err(super::err("missing unwind information")),
             }
         }
         Ok(())
@@ -54,6 +60,56 @@ impl Frames {
         section.write_u32(0).map_err(super::err)?;
         self.registered
             .push(Registration::new(section.0.into_vec()));
+        Ok(())
+    }
+
+    /// Write the tables into `product`, each with the distance to its function. `cranelift-object`
+    /// writes the function's address instead, which the loader of a position-independent program
+    /// or library has to write into a read-only page.
+    pub(crate) fn write(self, product: &mut ObjectProduct, isa: &dyn TargetIsa) -> super::R<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let mut frames = FrameTable::default();
+        let mut cie = isa.create_systemv_cie().expect("System V CIE");
+        cie.fde_address_encoding =
+            constants::DwEhPe(constants::DW_EH_PE_pcrel.0 | constants::DW_EH_PE_sdata4.0);
+        let cie = frames.add_cie(cie);
+        let mut at = Vec::new();
+        for (symbol, (id, info)) in self.pending.into_iter().enumerate() {
+            at.push(product.function_symbol(id));
+            frames.add_fde(cie, info.to_fde(Address::Symbol { symbol, addend: 0 }));
+        }
+        let mut section = EhFrame::from(Section {
+            data: EndianVec::new(RunTimeEndian::Little),
+            relocs: Vec::new(),
+        });
+        frames.write_eh_frame(&mut section).map_err(super::err)?;
+        let obj = &mut product.object;
+        let id = obj.section_id(StandardSection::EhFrame);
+        obj.append_section_data(id, section.data.slice(), 8);
+        for r in &section.relocs {
+            let RelocationTarget::Symbol(i) = r.target else {
+                return Err(super::err("an unwind table names a section"));
+            };
+            // A linker takes no distance to a name that another library may define.
+            let symbol = obj.symbol(at[i]);
+            let SymbolSection::Section(code) = symbol.section else {
+                return Err(super::err("a compiled function is in no section"));
+            };
+            let addend = symbol.value as i64 + r.addend;
+            let relocation = Relocation {
+                offset: r.offset as u64,
+                symbol: obj.section_symbol(code),
+                addend,
+                flags: RelocationFlags::Generic {
+                    kind: RelocationKind::Relative,
+                    encoding: RelocationEncoding::Generic,
+                    size: r.size * 8,
+                },
+            };
+            obj.add_relocation(id, relocation).map_err(super::err)?;
+        }
         Ok(())
     }
 }

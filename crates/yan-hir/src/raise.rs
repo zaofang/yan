@@ -730,11 +730,12 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
         .chain(
             it.attrs
                 .iter()
-                .filter(|a| a.name != "doc")
+                .filter(|a| a.name != "doc" && a.name != yan_core::attrs::EXPORT)
                 .map(attrs::decorator),
         )
         .collect::<R<_>>()?;
-    decorated::insert(marks, &kind, &traits, &mut decorators);
+    let exported = yan_core::attrs::exported(it);
+    decorated::insert(marks, &kind, &traits, exported, &mut decorators);
     Ok(Some(Item {
         decorators,
         vis,

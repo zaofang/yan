@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use yan_core::ast as y;
 use yan_hir as j;
 
 use crate::Cx;
@@ -24,6 +25,22 @@ fn symbol(it: &j::Item, fallback: &str) -> Option<String> {
     Some(named.unwrap_or_else(|| fallback.to_string()))
 }
 
+/// The Yan Core attribute that keeps the C name of `it`, a function copied from another module
+/// under that module's name or one of the module's own.
+pub(crate) fn attr(it: &j::Item) -> Option<y::Attr> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let own = f.name.rsplit('.').next().unwrap_or(&f.name);
+    Some(y::Attr {
+        name: yan_core::attrs::EXPORT.into(),
+        args: Some(vec![y::AttrArg {
+            name: None,
+            value: y::ConstVal::Lit(y::Literal::Str(symbol(it, own)?)),
+        }]),
+    })
+}
+
 /// The `@export` functions of `items` with their symbol, name and name span.
 pub fn export_symbols(items: &[j::Item]) -> Vec<(String, String, yan_diag::Span)> {
     items
@@ -37,10 +54,33 @@ pub fn export_symbols(items: &[j::Item]) -> Vec<(String, String, yan_diag::Span)
         .collect()
 }
 
-/// E909: two `@export` items of the module have the same symbol.
+/// The names that the extern blocks of `items` have of a C library, each with the library.
+pub fn imported_symbols(items: &[j::Item]) -> HashMap<&str, &str> {
+    let mut out = HashMap::new();
+    for it in items {
+        let j::ItemKind::Extern(x) = &it.kind else {
+            continue;
+        };
+        for i in &x.items {
+            if let j::XItem::Fn { name, .. } | j::XItem::Static { name, .. } = i {
+                out.entry(name.as_str()).or_insert(x.lib.as_str());
+            }
+        }
+    }
+    out
+}
+
+/// E909: two `@export` items of the module have the same symbol, or one has that of a C function
+/// that the module calls.
 pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
     let mut seen: HashSet<String> = HashSet::new();
+    let imported = imported_symbols(items);
     for (sym, name, span) in export_symbols(items) {
+        if let Some(lib) = imported.get(sym.as_str()) {
+            let message =
+                yan_diag::message("E909.export_name_imported", &[("sym", &sym), ("lib", lib)]);
+            cx.err("E909", span, &name, message);
+        }
         if !seen.insert(sym.clone()) {
             cx.err(
                 "E909",

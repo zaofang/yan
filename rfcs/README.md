@@ -268,3 +268,4 @@ conformance case in the same PR set.
 | [0251](0251-the-abort-handler.md) | The abort handler of a freestanding program | accepted | R1617 to R1619, R1645 |
 | [0252](0252-shared-state-without-compare-and-swap.md) | Shared state on a CPU without compare-and-swap | accepted | R1623 to R1626 |
 | [0253](0253-c-enums.md) | C enums | accepted | R1646 to R1649 |
+| [0254](0254-c-libraries.md) | C libraries | accepted | R1654 to R1656 |

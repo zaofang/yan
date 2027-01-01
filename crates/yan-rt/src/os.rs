@@ -5,7 +5,7 @@
 #[cfg(feature = "hosted")]
 mod imp {
     pub(crate) use std::collections::{HashMap, HashSet, hash_map};
-    pub(crate) use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+    pub(crate) use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
     pub(crate) use std::thread_local as per_thread;
 
     use std::io::Write;
@@ -224,6 +224,24 @@ mod imp {
     impl<T> DerefMut for MutexGuard<'_, T> {
         fn deref_mut(&mut self) -> &mut T {
             &mut self.0
+        }
+    }
+
+    /// Nothing waits on one: what a thread would wait for is its own to do.
+    pub(crate) struct Condvar;
+
+    impl Condvar {
+        pub(crate) const fn new() -> Self {
+            Condvar
+        }
+
+        pub(crate) fn notify_all(&self) {}
+
+        pub(crate) fn wait<'a, T>(
+            &self,
+            _: MutexGuard<'a, T>,
+        ) -> Result<MutexGuard<'a, T>, PoisonError<MutexGuard<'a, T>>> {
+            unreachable!("the one thread waits for itself")
         }
     }
 

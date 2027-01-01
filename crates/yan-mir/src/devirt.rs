@@ -301,7 +301,8 @@ mod tests {
         );
         let mut p = Program {
             funcs: vec![waits, plain, caller, main],
-            main: 3,
+            main: Some(3),
+            exports: Vec::new(),
             strings: vec![],
         };
         let walks: Vec<Walk> = p.funcs.iter().map(walk).collect();
