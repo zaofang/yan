@@ -1,0 +1,6 @@
+pub def user_io() -> int uses io:
+    """Calls counting's function from two branches."""
+    par:
+        a = counting.one()
+        b = counting.one()
+    return a + b

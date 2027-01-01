@@ -1,0 +1,22 @@
+# spec: 7.1, 25
+# rows: R1642
+# note: a capability is told apart by its name alone, so a `@capability` trait named like a built-in capability's interface (`Io`) or binding a built-in's name (`Alloc`) is E346 at the trait, as a library named like one is E913 (R1059): `uses io` names std's `io` in every module (#4663)
+# expect: E346 at 8:7
+# expect: E346 at 12:7
+
+@capability
+trait Io:
+    def poke(self: Self) -> int: ...
+
+@capability
+trait Alloc:
+    def grab(self: Self) -> int: ...
+
+def f() -> int uses io:
+    return io.poke()
+
+def g() -> int uses io:
+    par:
+        a = f()
+        b = f()
+    return a + b

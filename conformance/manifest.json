@@ -1040,6 +1040,73 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e200_acronym_capability_binding.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1643",
+    "R1644"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N07",
+     "line": 9,
+     "col": 7
+    },
+    {
+     "code": "E200",
+     "line": 12,
+     "col": 23
+    },
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 24
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e200_uses_names_no_capability.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1643"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 12,
+     "col": 23
+    },
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 24
+    },
+    {
+     "code": "E200",
+     "line": 21,
+     "col": 27
+    },
+    {
+     "code": "E200",
+     "line": 24,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e301_callee_needs_capability.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1753,6 +1820,78 @@
      "code": "E344",
      "line": 7,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e346_capability_named_like_built_in.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1642"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E346",
+     "line": 8,
+     "col": 7
+    },
+    {
+     "code": "E346",
+     "line": 12,
+     "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e346_uses_built_in_hidden_by_own_trait.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1642"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E346",
+     "line": 9,
+     "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e402_acronym_capability_is_exclusive.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.3",
+    "7.1",
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1644"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N07",
+     "line": 8,
+     "col": 7
+    },
+    {
+     "code": "E402",
+     "line": 17,
+     "col": 13
     }
    ]
   },
@@ -6893,6 +7032,58 @@
     {
      "code": "E100",
      "line": 5,
+     "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/names/e112_renamed_spelling_written.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1644"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 9,
+     "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/names/e112_two_names_renamed_to_one.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1644"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N07",
+     "line": 8,
+     "col": 7
+    },
+    {
+     "code": "E112",
+     "line": 11,
+     "col": 7
+    },
+    {
+     "code": "N07",
+     "line": 14,
      "col": 7
     }
    ]
@@ -23950,6 +24141,31 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e200_uses_names_no_capability.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1643"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 7,
+     "col": 19
+    },
+    {
+     "code": "E200",
+     "line": 9,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e201_record_not_handle.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24376,6 +24592,26 @@
      "code": "E338",
      "line": 9,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e346_capability_named_like_built_in.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1642"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E346",
+     "line": 7,
+     "col": 7
     }
    ]
   },
@@ -35272,6 +35508,31 @@
    ]
   },
   {
+   "path": "yir/fail/e200_cap_type_names_no_capability.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1643"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 13,
+     "col": 4
+    },
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 4
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_contract_clause_names.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -37997,6 +38258,26 @@
      "code": "E328",
      "line": 9,
      "col": 53
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e346_trait_named_like_built_in.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1642"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E346",
+     "line": 8,
+     "col": 1
     }
    ]
   },
@@ -46036,6 +46317,30 @@
    }
   },
   {
+   "path": "pkg/e200_uses_names_no_capability_in_package",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1643"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1, 25",
+    "rows": "R1643",
+    "note": "`uses nosuch` names no capability that main, its sibling or the package declares, though the ceiling lists it, so it is E200 at the entry, and the two `par` branches that call the sibling's function never share it (#4678)",
+    "command": [
+     "check"
+    ],
+    "code": "E200",
+    "at": "src/main.yag:1:28"
+   }
+  },
+  {
    "path": "pkg/e201_abort_handler_type",
    "kind": "pkg",
    "milestone": "M1",
@@ -47248,6 +47553,30 @@
     ],
     "code": "E345",
     "at": "http/package.yag:1:1"
+   }
+  },
+  {
+   "path": "pkg/e346_capability_named_like_built_in_of_another_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "25"
+   ],
+   "rows": [
+    "R1642"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.1, 25",
+    "rows": "R1642",
+    "note": "counting's `@capability trait Io` is named like the built-in `io`, so it is E346 at the trait: lib's `uses io` names std's `io`, and its two `par` branches would pass std's split handle where counting's exclusive capability is needed (#4663)",
+    "command": [
+     "check"
+    ],
+    "code": "E346",
+    "at": "src/counting.yag:2:11"
    }
   },
   {
@@ -53791,6 +54120,31 @@
     ],
     "exit": 101,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/n07-renamed-type-shows-renamed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1644"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.4, 16.1",
+    "rows": [
+     "R1644"
+    ],
+    "note": "N07 renames `HTTPError` to `HttpError` throughout the module, in interpolations too, before anything reads the name, so the shown value has the renamed name (#4678)",
+    "command": [
+     "run",
+     "m.yag"
+    ]
    }
   },
   {

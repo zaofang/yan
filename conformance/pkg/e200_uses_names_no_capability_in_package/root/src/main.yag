@@ -1,0 +1,6 @@
+pub def both() -> int uses nosuch:
+    """Uses it from two branches."""
+    par:
+        a = other.f()
+        b = other.f()
+    return a + b
