@@ -253,7 +253,8 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: uv sync --locked
       - run: uv run python tools/third_party.py --check
-      - run: cargo build --locked --release -p yan-cli
+      # Native builds link libyan_rt.a from beside the executable, in cases of conformance/cli too.
+      - run: cargo build --locked --release -p yan-rt -p yan-cli
       # Gate every case. Known failures are listed in tools/conform_xfail.toml with an issue; a listed case that passes fails the gate.
       - run: >-
           uv run python tools/conform.py --json conformance-summary.json
@@ -293,8 +294,7 @@ jobs:
           uv run python -m tools.threadmatrix
           --yan ${{ github.workspace }}/target/release/yan
       # selfhost/llvm builds a module with the LLVM of the pinned Rust toolchain (RFC 0242 D2), so a toolchain
-      # that moves LLVM or drops a function fails here. Native builds link libyan_rt.a from beside the executable.
-      - run: cargo build --locked --release -p yan-rt
+      # that moves LLVM or drops a function fails here.
       - run: >-
           uv run python -m tools.llvm_probe
           --yan ${{ github.workspace }}/target/release/yan
@@ -398,7 +398,7 @@ jobs:
           # v1: caches before #1962 hold core-math-sys objects built with -march=native; cargo does not rebuild them when TARGET_CPU changes.
           prefix-key: v1-rust
       - run: uv sync --locked
-      - run: cargo build --locked --release -p yan-cli
+      - run: cargo build --locked --release -p yan-rt -p yan-cli
       - run: uv run python bench/run.py --runs 1 --json bench-summary.json
       # Every case for the status page, report-only; the gate is in the rust job.
       - run: >-
