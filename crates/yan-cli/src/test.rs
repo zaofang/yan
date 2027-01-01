@@ -60,6 +60,8 @@ pub struct Record {
     /// The command that repeats a failure, where `yan test --only <id>` does not: a schedule
     /// `yan test --explore` found (R304).
     pub repro: Option<String>,
+    /// The backend that ran the test, where it is not the interpreter.
+    pub backend: Option<&'static str>,
 }
 
 impl Record {
@@ -79,6 +81,7 @@ impl Record {
             snapshots: Vec::new(),
             trace: None,
             repro: None,
+            backend: None,
         }
     }
 }
@@ -183,7 +186,7 @@ impl Report {
             .map(|d| serde_json::to_value(d).expect("records serialize"))
             .collect();
         out.extend(self.tests.iter().map(|t| {
-            serde_json::json!({
+            let mut test = serde_json::json!({
                 "kind": "test",
                 "id": t.id,
                 "hash": t.hash,
@@ -198,7 +201,11 @@ impl Report {
                 "counterexample": t.counterexample,
                 "repro": t.repro.clone().unwrap_or_else(|| repro(&t.id, t.sim.as_ref())),
                 "snapshots": t.snapshots.iter().map(snapshot::Outcome::json).collect::<Vec<_>>(),
-            })
+            });
+            if let Some(b) = t.backend {
+                test["backend"] = b.into();
+            }
+            test
         }));
         out.extend(self.bench.iter().map(crate::bench::Benched::json));
         out.extend(self.explore.iter().map(crate::explore::Explored::json));
@@ -876,6 +883,7 @@ fn replay_test(
         instructions: Some(steps),
         snapshots: Vec::new(),
         trace: Some(trace.to_owned()),
+        backend: None,
     }
 }
 
@@ -1224,7 +1232,7 @@ pub fn run_fuzz_ub(
         Snapshots::Propose,
         None,
         None,
-        Some(seed),
+        Some(Engine::Ub(seed)),
     )
 }
 
@@ -1250,28 +1258,64 @@ pub fn run_ub(
         Snapshots::Propose,
         None,
         None,
-        Some(seed),
+        Some(Engine::Ub(seed)),
     )
 }
 
-/// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
-/// its record without its hash and reach, and a W862 leak report for each allocation still live
-/// when it returned (6.9, R1380). A test the checked interpreter cannot run has no record and an
-/// E017 record at the test instead (R1381); a machine fault is a tool failure. A property test
-/// runs the cases `cases` chooses, each on the machine.
+/// `yan --backend cranelift test` (RFC 0128 D6): run every selected test as native code, each in
+/// a process of its own, none from the cache.
+pub fn run_native(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    cases: Option<u32>,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        filter,
+        gate,
+        None,
+        None,
+        None,
+        cases,
+        false,
+        None,
+        false,
+        Snapshots::Propose,
+        None,
+        None,
+        Some(Engine::Native),
+    )
+}
+
+/// The name of [`Engine::Native`] as `--backend` has it.
+const NATIVE: &str = "cranelift";
+
+/// What runs the tests in place of the interpreter.
+#[derive(Clone, Copy)]
+enum Engine {
+    /// The checked interpreter (6.7), under the seed of `--seed`, if any.
+    Ub(Option<u64>),
+    /// Native code (RFC 0128 D6).
+    Native,
+}
+
+/// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) that `ran` on
+/// another engine than the interpreter, which `repro` repeats: its record without its hash and
+/// reach, and a W862 leak report for each allocation still live when it returned (6.9, R1380). A
+/// test the engine cannot run has no record and an E017 record at the test instead (R1381); a
+/// fault of the engine is a tool failure.
 #[allow(clippy::too_many_arguments)]
-fn ub_record(
-    m: &y::Module,
+fn engine_record(
+    ran: Result<crate::ubtest::Ran, crate::ubtest::Refused>,
     (fname, id): (&str, &str),
     (shown, text): (&str, &str),
     ex: Option<&examples::Example>,
     exs: &[examples::Example],
     at: Span,
-    (pinned, seed): (Option<u64>, u64),
-    cases: Option<crate::ubtest::Cases>,
+    repro: String,
 ) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
-    // The budget of a test that is not an I/O test, which the interpreter gives it (R309).
-    let ran = match crate::ubtest::run(m, fname, shown, seed, cases, Limits::default()) {
+    let ran = match ran {
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
@@ -1282,9 +1326,10 @@ fn ub_record(
         }
         Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
     };
-    let verdict = match ran.ub {
-        Some((item, what)) => Verdict::Fail(format!("ub({item}): {what}")),
-        None => verdict_of(ran.result, ran.gave_up, ex, shown, text, id)?,
+    let verdict = match (ran.ub, ran.died) {
+        (Some((item, what)), _) => Verdict::Fail(format!("ub({item}): {what}")),
+        (None, Some(how)) => Verdict::Fail(format!("its process {how}")),
+        (None, None) => verdict_of(ran.result, ran.gave_up, ex, shown, text, id)?,
     };
     let counterexample = ran.counterexample.filter(|_| verdict != Verdict::Pass);
     let leaks = crate::ubtest::leak_warnings(&ran.leaks, (shown, at), (fname, id));
@@ -1301,10 +1346,8 @@ fn ub_record(
         instructions: None,
         snapshots: Vec::new(),
         trace: None,
-        repro: Some(match pinned {
-            Some(n) => format!("yan test --ub --only {id} --seed {n}"),
-            None => format!("yan test --ub --only {id}"),
-        }),
+        repro: Some(repro),
+        backend: None,
     };
     Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
@@ -1342,8 +1385,7 @@ pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String
 /// any, or with `fuzz` the property tests `filter` selects, fuzzed (R303). With `coverage`
 /// every test runs under the exact coverage sink and the reports are written (R303). `snapshots`
 /// says what becomes of snapshots that differ from their files (R302). With `bench` the `bench_`
-/// functions run too (R307). With `ub` every test runs in the checked interpreter (6.7), none
-/// from the cache.
+/// functions run too (R307). With `engine` every test runs on it, none from the cache.
 #[allow(clippy::too_many_arguments)]
 fn run_all(
     root: &Path,
@@ -1359,7 +1401,7 @@ fn run_all(
     snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
     explore: Option<&crate::explore::Opts>,
-    ub: Option<Option<u64>>,
+    engine: Option<Engine>,
 ) -> Result<Report, String> {
     // Every test run is a local debug run (8.3): a failed `assert` shows an excerpt of a text
     // side, so a verdict reads the same whichever command ran the tests. The mode is this
@@ -1547,6 +1589,30 @@ fn run_all(
             ),
             None => (None, None),
         };
+        let mut native = match engine {
+            Some(Engine::Native) => {
+                let named = m.items.iter().enumerate().filter_map(|(i, it)| {
+                    let ItemKind::Fn(fd) = &it.kind else {
+                        return None;
+                    };
+                    let fname = fd.path.join(".");
+                    let id = match exs.iter().find(|x| x.name == fname) {
+                        Some(x) => x.id(&name),
+                        None => {
+                            format!("{name}.{}", fname.strip_prefix("test_").and(Some(&fname))?)
+                        }
+                    };
+                    let whole = || !reach(&m, &hashes, i).iter().any(|j| holes.contains_key(j));
+                    (selected(&id, filter) && whole()).then_some(fname)
+                });
+                let names: Vec<String> = named.collect();
+                match names.is_empty() {
+                    true => None,
+                    false => Some(crate::nativetest::build(&m, &names, &shown)?),
+                }
+            }
+            _ => None,
+        };
         for (i, it) in m.items.iter().enumerate() {
             let ItemKind::Fn(fd) = &it.kind else {
                 continue;
@@ -1594,14 +1660,14 @@ fn run_all(
                     snapshots: Vec::new(),
                     trace: None,
                     repro: None,
+                    backend: None,
                 });
                 continue;
             }
             // Under `--fuzz` a property test is fuzzed on the checked interpreter, below.
-            if let (Some(pinned), None) = (ub, fuzz) {
-                let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
+            if let (Some(engine), None) = (engine, fuzz) {
                 // A property test draws its cases as in a plain run, from the same seed and saved
-                // examples, which a `--ub` run reads and leaves as they are (R301).
+                // examples, which another engine's run reads and leaves as they are (R301).
                 let replay = match fd
                     .params
                     .iter()
@@ -1616,23 +1682,54 @@ fn run_all(
                 };
                 let cases = replay.as_deref().map(|replay| crate::ubtest::Cases {
                     seed: prop_seed(&hash),
-                    budget: case_budget(it, None),
+                    budget: case_budget(it, cases),
                     replay,
                 });
-                let (record, ds) = ub_record(
-                    &m,
+                let (ran, repro) = match engine {
+                    Engine::Ub(pinned) => {
+                        let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
+                        // The budget that the interpreter gives a test that is not an I/O test
+                        // (R309).
+                        let limits = Limits::default();
+                        (
+                            crate::ubtest::run(&m, &fname, &shown, seed, cases, limits),
+                            match pinned {
+                                Some(n) => format!("yan test --ub --only {id} --seed {n}"),
+                                None => format!("yan test --ub --only {id}"),
+                            },
+                        )
+                    }
+                    Engine::Native => {
+                        let limit = match binds(&m, &reached) {
+                            Binds::Real => IO_TIMEOUT,
+                            _ => crate::nativetest::LIMIT,
+                        };
+                        let ran = match ex.is_none() && stored_trace(it).is_some() {
+                            true => Err(crate::ubtest::Refused::Unsupported(
+                                "a test that replays a trace in native code".into(),
+                            )),
+                            false => native
+                                .as_mut()
+                                .expect("built for these tests")
+                                .run(&m, &fname, cases, limit),
+                        };
+                        (ran, format!("yan --backend {NATIVE} test --only {id}"))
+                    }
+                };
+                let (record, ds) = engine_record(
+                    ran,
                     (&fname, &id),
                     (&shown, &text),
                     ex,
                     &exs,
                     it.span,
-                    (pinned, seed),
-                    cases,
+                    repro,
                 )?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
                     reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     hash,
+                    backend: matches!(engine, Engine::Native).then_some(NATIVE),
                     ..r
                 }));
                 continue;
@@ -1715,6 +1812,7 @@ fn run_all(
                     snapshots: Vec::new(),
                     trace: None,
                     repro: o.repro,
+                    backend: None,
                 });
                 continue;
             }
@@ -1725,29 +1823,32 @@ fn run_all(
                 }
                 // `--fuzz NAME --ub`: lowered once for the machine, which runs every case under
                 // the test's seed (R1486); a test it cannot run is an E017 (R1381).
-                let ub = match ub {
-                    None => None,
-                    Some(pinned) => match crate::ubtest::prepare(written, &fname, &shown, true) {
-                        Ok(prepared) => Some(crate::fuzz::Ub {
-                            prepared,
-                            seed: pinned.unwrap_or_else(|| ub_seed(&hash)),
-                            pinned,
-                            at: it.span,
-                        }),
-                        Err(crate::ubtest::Refused::Unsupported(what)) => {
-                            let d = yan_db::unsupported_record(&shown, text, &what, Some(it.span))
-                                .with_item(&id);
-                            diags.push(named(d));
-                            continue;
+                let ub = match engine {
+                    None | Some(Engine::Native) => None,
+                    Some(Engine::Ub(pinned)) => {
+                        match crate::ubtest::prepare(written, &fname, &shown, true) {
+                            Ok(prepared) => Some(crate::fuzz::Ub {
+                                prepared,
+                                seed: pinned.unwrap_or_else(|| ub_seed(&hash)),
+                                pinned,
+                                at: it.span,
+                            }),
+                            Err(crate::ubtest::Refused::Unsupported(what)) => {
+                                let d =
+                                    yan_db::unsupported_record(&shown, text, &what, Some(it.span))
+                                        .with_item(&id);
+                                diags.push(named(d));
+                                continue;
+                            }
+                            Err(crate::ubtest::Refused::Diag(d)) => {
+                                diags.push(named(*d));
+                                continue;
+                            }
+                            Err(crate::ubtest::Refused::Fault(why)) => {
+                                return Err(format!("{id}: {why}"));
+                            }
                         }
-                        Err(crate::ubtest::Refused::Diag(d)) => {
-                            diags.push(named(*d));
-                            continue;
-                        }
-                        Err(crate::ubtest::Refused::Fault(why)) => {
-                            return Err(format!("{id}: {why}"));
-                        }
-                    },
+                    }
                 };
                 targets.push(crate::fuzz::Target {
                     id,
@@ -1913,6 +2014,7 @@ fn run_all(
                 snapshots: outcomes,
                 trace: None,
                 repro: None,
+                backend: None,
             });
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {

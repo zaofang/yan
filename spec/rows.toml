@@ -3534,6 +3534,11 @@ topic = "`yan test --ub` does not run a test whose `uses` names a capability oth
 sections = "18.4"
 
 [[entry]]
+rows = "R1653"
+topic = "`yan --backend cranelift test` runs every selected `test_` function, `ex` line and doc fence as native code under the test handlers of 7.3, none from the cache, each test and each case of a property test in a process of its own started by exec, with the interpreter's verdicts, messages, output and counterexamples; a process that ends before it says how its test ended fails the test, whatever its status, and the processes that a test leaves behind end with it, a wall-clock limit of 60 s stands in for the step budget, a test native code cannot run is an E017 while the others run, and the repro and the JSON record name the backend (RFC 0128 D6, #4844)"
+sections = "18.4"
+
+[[entry]]
 rows = "R1382"
 topic = "a `dict` key or `set` element type that holds a float (the scalar, a tuple, option, list or array element, a record or sum field, a stored type argument) is E221 wherever the type is formed: an annotation, a signature, a field, a `dict` or `set` literal, a comprehension and the type a generic call returns, with a note naming `sorted_dict` and `sorted_set` (decision #2893, #2892)"
 sections = "7.7, 10.2"

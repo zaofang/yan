@@ -97,6 +97,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             (id::STD_TEST_NOTE | id::STD_TEST_TARGET, [(_, v)]) => {
                 self.atom_any(v)?;
             }
+            (id::STD_TEST_SNAP | id::STD_TEST_SNAP_TEXT, _) if TEST.get() => {
+                return unsupported("a snapshot in a test");
+            }
             (id::STD_TEST_SNAP | id::STD_TEST_SNAP_TEXT, [(_, v)]) => {
                 self.atom_any(v)?;
                 self.end(Term::PanicFields {

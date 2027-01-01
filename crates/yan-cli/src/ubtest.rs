@@ -26,6 +26,9 @@ pub(crate) struct Ran {
     pub result: Result<bool, Stop>,
     /// A UB report (6.7 item and message), which fails the test whatever `result` says.
     pub ub: Option<(u8, String)>,
+    /// What the process of a test in native code did where it gave no verdict: it ended with a
+    /// signal or an exit of its own, say.
+    pub died: Option<String>,
     /// What the test printed.
     pub output: String,
     /// Allocations still live when the test returned (the 6.9 leak report, R1098): size and the
@@ -180,6 +183,7 @@ pub(crate) fn run(
         return Ok(Ran {
             result,
             ub,
+            died: None,
             output,
             leaks,
             counterexample: witness,
@@ -215,6 +219,7 @@ pub(crate) fn run(
     Ok(Ran {
         result,
         ub,
+        died: None,
         output,
         leaks,
         counterexample: None,
@@ -431,7 +436,11 @@ struct Machined {
 }
 
 /// The interpreter's panic for one the machine raised, with its operand fields (R796).
-fn panic(kind: &str, message: String, fields: Vec<(String, yan_rt::abi::PanicOperand)>) -> Stop {
+pub(crate) fn panic(
+    kind: &str,
+    message: String,
+    fields: Vec<(String, yan_rt::abi::PanicOperand)>,
+) -> Stop {
     Stop::Panic(Box::new(yan_interp::Panic {
         kind: kind.to_owned(),
         message,
@@ -650,6 +659,36 @@ fn entry_module(
             _ => None,
         })
         .ok_or_else(|| Refused::Fault(format!("no function `{fname}` to test")))?;
+    bind_handlers(def, &UNDER_UB)?;
+    let Some(a) = arb else {
+        def.path = vec!["main".to_owned()];
+        return Ok(m);
+    };
+    // The test keeps its name, parameters and contracts, so its `requires` is checked after the
+    // draws as in a plain run; `main` draws the arguments and calls it.
+    let main = property_main(def, a)?;
+    m.items.push(main);
+    add_generators(&mut m, a, &UNDER_UB)?;
+    Ok(m)
+}
+
+/// How an engine other than the interpreter names itself where it refuses a test.
+pub(crate) struct Named {
+    /// After a construct it cannot run.
+    pub place: &'static str,
+    /// Whose test handlers a capability outside [`UB_CAPS`] is not one of.
+    pub owner: &'static str,
+}
+
+const UNDER_UB: Named = Named {
+    place: "under `--ub`",
+    owner: "the checked interpreter's",
+};
+
+/// Binds the capabilities of test `def` to their test handlers ([`TEST_HANDLERS`]) around its
+/// body, or says why `by` cannot run it: it uses a capability outside [`UB_CAPS`].
+pub(crate) fn bind_handlers(def: &mut y::FnDef, by: &Named) -> Result<(), Refused> {
+    let place = by.place;
     if let Some(cap) = def.params.iter().find_map(|p| match p {
         y::Param::Cap { ty, .. }
             if !matches!(ty.path.as_slice(), [cap] if UB_CAPS.iter().any(|name| yan_core::facts::capability_type(name) == *cap)) =>
@@ -659,8 +698,9 @@ fn entry_module(
         _ => None,
     }) {
         return Err(Refused::Unsupported(format!(
-            "`uses {cap}` in a test under `--ub` (its test handler, 7.3, is not the checked \
-             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log`)"
+            "`uses {cap}` in a test {place} (its test handler, 7.3, is not {}; a test there uses \
+             only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log`)",
+            by.owner
         )));
     }
     for (cap, setup) in TEST_HANDLERS {
@@ -674,7 +714,7 @@ fn entry_module(
         };
         if name != cap {
             return Err(Refused::Unsupported(format!(
-                "`uses {cap} as {name}` in a test under `--ub` (the test handler binds `{cap}` by \
+                "`uses {cap} as {name}` in a test {place} (the test handler binds `{cap}` by \
                  its own name)"
             )));
         }
@@ -707,14 +747,15 @@ fn entry_module(
         }
         def.body = Some(y::Block { stmts });
     }
-    let Some(a) = arb else {
-        def.path = vec!["main".to_owned()];
-        return Ok(m);
-    };
-    // The test keeps its name, parameters and contracts, so its `requires` is checked after the
-    // draws as in a plain run; `main` draws the arguments and calls it.
-    let main = property_main(def, a)?;
-    m.items.push(main);
+    Ok(())
+}
+
+/// Adds the generators `a` to `m`, and the std types that they name.
+pub(crate) fn add_generators(
+    m: &mut y::Module,
+    a: &yan_core::arbitrary::Arbitrary,
+    by: &Named,
+) -> Result<(), Refused> {
     // The generators' names start with a prefix no item of `m` starts with; the other functions
     // there are `m`'s own.
     let of = |it: &y::Item| match &it.kind {
@@ -730,22 +771,30 @@ fn entry_module(
     // module does not, so the machine has their layouts: a character's draw names `chr`'s
     // `EncodingError` (#4098). The module's own declaration of one of them, or of a type their
     // fields name, with another layout leaves the draw no `EncodingError` to fail with (#4102).
-    let std = yan_elab::std_types(&a.std_types, &m).map_err(|name| {
+    let std = yan_elab::std_types(&a.std_types, m).map_err(|name| {
         Refused::Unsupported(format!(
             "the module's own `{name}`, whose layout differs from the std's that the generators \
-             of this test's parameters name, under `--ub`"
+             of this test's parameters name, {}",
+            by.place
         ))
     })?;
     m.items.extend(std);
-    Ok(m)
+    Ok(())
 }
 
-/// The entry of property test `def`: `main` draws each value argument with its generator in
-/// `arb`, in order, then calls the test with them and returns, or fails, as it does. `main`
-/// holds the capabilities the test still takes once its test handlers bind theirs ([`UB_CAPS`]
-/// less [`TEST_HANDLERS`]) and passes them on, as the entry of a test that is not a property
-/// test holds them itself.
-fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result<y::Item, Refused> {
+/// What the entry of a test does before it calls the test, and the call's arguments.
+pub(crate) struct Draws {
+    /// One line for each value argument, drawn by its generator.
+    pub lines: String,
+    /// The arguments of the call, capabilities among them.
+    pub args: String,
+    /// The capabilities that the entry takes, `(name, type)`: those the test still takes once its
+    /// test handlers bind theirs ([`UB_CAPS`] less [`TEST_HANDLERS`]).
+    pub caps: Vec<(String, String)>,
+}
+
+/// The draws of test `def`, each value argument by its generator in `params`, in order.
+pub(crate) fn draws(def: &y::FnDef, params: &[String], by: &Named) -> Result<Draws, Refused> {
     let mut lines = String::new();
     let mut args = Vec::new();
     let mut caps = Vec::new();
@@ -759,22 +808,21 @@ fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result
                 ty,
             } => (comptime, conv, name, ty),
             y::Param::Cap { name, ty } => {
-                caps.push(format!(
-                    "cap {name}: {}",
-                    yan_core::type_text(&y::Type::Named(ty.clone()))
-                ));
+                let ty = yan_core::type_text(&y::Type::Named(ty.clone())).to_string();
+                caps.push((name.clone(), ty));
                 args.push(format!("cap {name}"));
                 continue;
             }
         };
-        let Some(f) = arb.params.get(drawn) else {
+        let Some(f) = params.get(drawn) else {
             return Err(Refused::Fault(format!(
                 "no generator for the parameter `{name}` of a property test"
             )));
         };
         if *comptime {
             return Err(Refused::Unsupported(format!(
-                "the `comptime` parameter `{name}` of a property test under `--ub`"
+                "the `comptime` parameter `{name}` of a property test {}",
+                by.place
             )));
         }
         let (binding, pass) = match conv {
@@ -789,24 +837,48 @@ fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result
         args.push(format!("{pass} {name}"));
         drawn += 1;
     }
+    Ok(Draws {
+        lines,
+        args: args.join(", "),
+        caps,
+    })
+}
+
+/// The parameters of an entry that takes `caps`.
+pub(crate) fn cap_params(caps: &[(String, String)]) -> String {
+    let caps: Vec<String> = (caps.iter())
+        .map(|(name, ty)| format!("cap {name}: {ty}"))
+        .collect();
+    caps.join(", ")
+}
+
+/// The one function that `src` declares.
+pub(crate) fn entry(src: &str) -> Result<y::Item, Refused> {
+    match yan_core::parse("test_entry", &format!("module test_entry\n\n{src}")) {
+        (Some(w), _) if w.items.len() == 1 => Ok(w.items.into_iter().next().expect("one item")),
+        _ => Err(Refused::Fault(format!(
+            "the entry of a test does not parse: {src}"
+        ))),
+    }
+}
+
+/// The entry of property test `def`: `main` draws each value argument with its generator in
+/// `arb`, in order, then calls the test with them and returns, or fails, as it does. `main`
+/// passes on the capabilities that it holds, as the entry of a test that is not a property test
+/// holds them itself.
+fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result<y::Item, Refused> {
+    let Draws { lines, args, caps } = draws(def, &arb.params, &UNDER_UB)?;
     let ret = yan_core::type_text(&def.ret);
     let (fail, propagate) = match &def.fail {
         Some(e) => (format!(" fail {}", yan_core::type_text(e)), "?"),
         None => (String::new(), ""),
     };
-    let src = format!(
-        "module ub_entry\n\nfn main({}) -> {ret}{fail} {{\n{lines}    \
-         let _yan_ret: {ret} = {}({}){propagate}\n    ret _yan_ret\n}}\n",
-        caps.join(", "),
+    entry(&format!(
+        "fn main({}) -> {ret}{fail} {{\n{lines}    \
+         let _yan_ret: {ret} = {}({args}){propagate}\n    ret _yan_ret\n}}\n",
+        cap_params(&caps),
         def.path.join("."),
-        args.join(", ")
-    );
-    match yan_core::parse("ub_entry", &src) {
-        (Some(w), _) if w.items.len() == 1 => Ok(w.items.into_iter().next().expect("one item")),
-        _ => Err(Refused::Fault(format!(
-            "the entry of a property test does not parse: {src}"
-        ))),
-    }
+    ))
 }
 
 #[cfg(test)]

@@ -1,0 +1,7 @@
+E017 src/m.yag:51:1 m.test_socket: `def` `uses net` in a test in native code (its test handler, 7.3, is not one that native code binds; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log`): not supported by this toolchain yet
+FAIL m.test_index (proposed) failed: panic(bounds): index 7 is out of range for length 3 | repro: yan --backend cranelift test --only m.test_index
+FAIL m.test_prints (proposed) failed: assert failed at src/m.yag:33: `half(6) == 4`; left is 3, right is 4 | output: one\npanic(assert): two | repro: yan --backend cranelift test --only m.test_prints
+FAIL m.test_fails (proposed) failed: returned a failure | repro: yan --backend cranelift test --only m.test_fails
+FAIL m.test_bound (proposed) failed: assert failed at src/m.yag:48: `n < 10`; left is 10, right is 10 | counterexample: n = 10 | repro: yan --backend cranelift test --only m.test_bound
+FAIL m.half#ex3 (proposed) failed: `half(2) == 7` does not hold | repro: yan --backend cranelift test --only m.half#ex3
+4 of 9 tests passed

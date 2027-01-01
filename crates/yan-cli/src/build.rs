@@ -209,6 +209,17 @@ fn same_sources(runtime: &Path) -> Result<(), String> {
     ))
 }
 
+/// The executable of `object`, a debug build's for the host, linked inside `root`.
+pub(crate) fn host_executable(object: &[u8], root: &Path) -> Result<PathBuf, String> {
+    let host = Target::current();
+    let rt = runtime_library(host)
+        .ok_or_else(|| format!("{} not found beside the yan executable", runtime_name(host)))?;
+    same_sources(&rt)?;
+    let exe = root.join("program");
+    link(object, &rt, None, root, &exe)?;
+    Ok(exe)
+}
+
 /// Links inside `root` with relative input names, so the root's path never reaches the output.
 /// On macOS the debug map records object paths; `-oso_prefix` strips the root from them. With `lto`
 /// the program is bitcode, which lld optimizes with the runtime's.
