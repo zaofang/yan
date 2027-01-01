@@ -135,6 +135,9 @@ impl Fn<'_, '_> {
         if matches!(s, Shape::Scalar(Ty::F64)) {
             return Ok(self.rt(RtFn::FloatCmp, I64, vec![a[0].clone(), b[0].clone()]));
         }
+        if *s == Shape::Str {
+            return Ok(self.rt(RtFn::StrCmp, I64, vec![a[0].clone(), b[0].clone()]));
+        }
         // An integer in place, by its sign and width: -1, 0 or 1.
         if let Shape::Scalar(t @ Ty::Int(_)) = s {
             let (x, y) = (a[0].clone(), b[0].clone());
@@ -155,13 +158,13 @@ impl Fn<'_, '_> {
             }
             return Ok(Operand::Local(o));
         }
+        // An aggregate field by field, in place, but for one of std that compares as one value.
+        let parts = matches!(s, Shape::Tuple(_) | Shape::Rec(..)) && !self.one_key(s);
         let mut schema = String::new();
-        if self.key_schema(s, &mut schema).is_ok() {
+        if !parts && self.key_schema(s, &mut schema).is_ok() {
             let schema = self.lit(&schema);
             let (x, y) = (self.key_buf(a.to_vec()), self.key_buf(b.to_vec()));
             let o = self.rt(RtFn::KeyCmp, I64, vec![schema, x.clone(), y.clone()]);
-            self.free(RtFn::EnvFree, x);
-            self.free(RtFn::EnvFree, y);
             return Ok(o);
         }
         if let Some(o) = self.walk_pair(knot::Walk::Cmp, s, a, b) {

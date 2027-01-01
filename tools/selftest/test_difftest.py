@@ -45,8 +45,7 @@ def test_e017_refusal_is_its_own_field() -> None:
     got = Outcome(
         "",
         1,
-        "E017 m.yag:9:48 main: `[` call of `std.list.repeat` in native code: "
-        "not supported by this toolchain yet\n",
+        "E017 m.yag:9:4 f: `1.5` type `f32` in native code: not supported by this toolchain yet\n",
     )
     assert [m.field for m in difftest.compare("p", "cranelift", oracle, got)] == ["refused"]
 

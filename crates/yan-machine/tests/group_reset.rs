@@ -14,6 +14,7 @@ fn a_stopped_main_leaves_no_group_behind() {
             ret: vec![Ty::Unit],
             locals: Vec::new(),
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {

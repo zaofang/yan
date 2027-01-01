@@ -1,0 +1,19 @@
+--- A pointer writes to what a key was read from, between two uses of the key.
+set(p: Ptr[int], x: int) =
+  unsafe  -- safety: the caller's `int` lives (6.8: targets live)
+    p.write(x)
+
+main() uses io =
+  var i = 1
+  var q: Map[int, int] = {}
+  let p = Ptr.of(&i)
+  q[i] += 1
+  set(p, 9)
+  q[i] += 1
+  io.print("\(q)")
+  var xs = [1, 2]
+  let r = xs.as_ptr()
+  q[xs[0]] += 1
+  set(r, 9)
+  q[xs[0]] += 1
+  io.print("\(q)")

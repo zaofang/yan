@@ -40,7 +40,7 @@ impl Fn<'_, '_> {
             let local = s.word;
             return self.addr_of(local);
         }
-        let word = self.pin_words((m.elem.size as usize).div_ceil(8), |_| I64);
+        let word = self.pin_words(false, (m.elem.size as usize).div_ceil(8), |_| I64);
         self.shared.push(Shared {
             locals: locals.to_vec(),
             spots: m.cells,
@@ -49,13 +49,18 @@ impl Fn<'_, '_> {
         self.addr_of(word)
     }
 
-    /// Words in memory, of the types `ty` gives, and the first of them.
-    pub(super) fn pin_words(&mut self, n: usize, ty: impl std::ops::Fn(usize) -> Ty) -> Local {
+    /// Words in memory, of the types `ty` gives, and the first of them; `key` as in [`Pin`].
+    pub(super) fn pin_words(
+        &mut self,
+        key: bool,
+        n: usize,
+        ty: impl std::ops::Fn(usize) -> Ty,
+    ) -> Local {
         let slots = (0..n).map(|i| (self.local(ty(i)), Cell::word(i as u32)));
         let slots: Vec<_> = slots.collect();
         let first = slots[0].0;
         let size = 8 * n as u32;
-        self.pinned.push(Pin { size, slots });
+        self.pinned.push(Pin { size, key, slots });
         first
     }
 

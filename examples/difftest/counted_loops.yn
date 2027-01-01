@@ -1,0 +1,53 @@
+--- Sums of a loop's counter and a number that stays the same, near both ends of `int`, and lists read in loops.
+sums(base: int, n: int) -> int =
+  var t = 0
+  for j in range(0, n)
+    t = wrapping(t, base + j)
+  t
+
+wrapping(a: int, b: int) -> int = ((a % 1000003) * 31) % 1000003 + b % 1000003
+
+picked(xs: List[int], base: int, n: int) -> int =
+  var t = 0
+  for j in range(0, n)
+    t += xs[base + j]
+  t
+
+grid(n: int, m: int) -> List[float] =
+  var c = [0.0] * (n * m)
+  for i in range(0, n)
+    for j in range(0, m)
+      c[i * m + j] += float(i) * 0.5 + float(j)
+  c
+
+grow(n: int) -> int =
+  var xs = [1, 2, 3]
+  var t = 0
+  for i in range(0, n)
+    xs.append(i)
+    t += xs[i + 2]
+  t + xs.len()
+
+swap(n: int) -> int =
+  var a = [1] * 8
+  var b = [2] * 4
+  var t = 0
+  for i in range(0, n)
+    for j in range(0, a.len())
+      t += a[j]
+    let c = a.copy()
+    a = b
+    b = c
+  t
+
+main() uses io =
+  let big = 9223372036854775800
+  io.print("\(sums(base: big, n: 8)) \(sums(base: -big, n: 20)) \(sums(base: -5, n: 11))")
+  io.print(
+      "\(picked([1, 2, 3, 4, 5], base: 1, n: 4)) \(picked([1, 2, 3], base: 3, n: 0)) \(picked([7, 8, 9], base: 1, n: 2))",
+  )
+  let g = grid(n: 5, m: 7)
+  io.print("\(sum(g)) \(g[34]) \(g[12])")
+  io.print("\(grow(20)) \(swap(5))")
+  let nan = (g[34] - g[34]) / (g[0] * 0.0)
+  io.print("\(nan) \([nan, 1.0]) \(nan == nan) \(math.sqrt(-1.0)) \(-nan)")

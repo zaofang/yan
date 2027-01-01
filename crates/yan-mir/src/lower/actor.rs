@@ -625,6 +625,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ret: vec![Ty::Unit],
             locals: self.locals,
             pinned: self.pinned,
+            lists: self.lists,
             blocks: self.blocks,
         }
     }

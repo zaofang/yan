@@ -1,7 +1,13 @@
-//! `sort`, `sort_unstable`, `reverse` and `sorted` without a key function (17.3, R494, R496):
-//! the list block ordered by its element schema, as `heap` is.
+//! `sort`, `sort_unstable`, `reverse`, `sorted` and the bisections (17.3, R494, R496, R659).
 
 use super::*;
+
+fn list_of(s: &Shape) -> R<&Shape> {
+    match s {
+        Shape::List(e) => Ok(e),
+        _ => unsupported("a sort of a non-list"),
+    }
+}
 
 impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn ordering_call(
@@ -48,11 +54,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ],
             ) if !keyed(key) => {
                 let list = self.name(l)?.clone();
-                self.sort_list(&list.shape, Self::ops(&list)[0].clone(), *rev)?;
+                self.sort_by_value(Self::ops(&list)[0].clone(), list_of(&list.shape)?, *rev)?;
             }
             (id::STD_LIST_SORT_UNSTABLE, [(_, y::Atom::Name(l, _)), (_, key)]) if !keyed(key) => {
                 let list = self.name(l)?.clone();
-                self.sort_list(&list.shape, Self::ops(&list)[0].clone(), false)?;
+                self.sort_by_value(Self::ops(&list)[0].clone(), list_of(&list.shape)?, false)?;
             }
             (
                 id::STD_PRELUDE_SORTED,
@@ -77,7 +83,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         Ok(())
                     })?;
                 }
-                self.sort_list(&s, copy.clone(), *rev)?;
+                self.sort_by_value(copy.clone(), list_of(&s)?, *rev)?;
                 if let Some(d) = &dst {
                     self.copy_to(&d.locals.clone(), vec![copy]);
                 }
@@ -230,7 +236,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("call of `{name}`"));
                 };
                 let kf = self.key_fn(key)?;
-                self.sort_keyed(&name, Self::ops(&list)[0].clone(), e, &kf, *rev)?;
+                self.sort_keyed(Self::ops(&list)[0].clone(), e, &kf, *rev)?;
             }
             (id::STD_LIST_SORT_UNSTABLE, [(_, y::Atom::Name(l, _)), (_, key)]) => {
                 let list = self.name(l)?.clone();
@@ -238,7 +244,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("call of `{name}`"));
                 };
                 let kf = self.key_fn(key)?;
-                self.sort_keyed(&name, Self::ops(&list)[0].clone(), e, &kf, false)?;
+                self.sort_keyed(Self::ops(&list)[0].clone(), e, &kf, false)?;
             }
             (
                 id::STD_PRELUDE_SORTED,
@@ -265,7 +271,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         Ok(())
                     })?;
                 }
-                self.sort_keyed(&name, copy.clone(), e, &kf, *rev)?;
+                self.sort_keyed(copy.clone(), e, &kf, *rev)?;
                 if let Some(d) = &dst {
                     self.copy_to(&d.locals.clone(), vec![copy]);
                 }
@@ -284,10 +290,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let l = self.view_list(&v);
         match key {
-            None => self.sort_list(&Shape::List(e.clone()), l.clone(), rev)?,
+            None => self.sort_by_value(l.clone(), e, rev)?,
             Some(key) => {
                 let kf = self.key_fn(key)?;
-                self.sort_keyed(name, l.clone(), e, &kf, rev)?;
+                self.sort_keyed(l.clone(), e, &kf, rev)?;
             }
         }
         self.each(v[2].clone(), |me, i| {
@@ -313,82 +319,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             let (x, y) = (me.read(&a, e), me.read(&b, e));
             me.write(&a, y);
             me.write(&b, x);
-            Ok(())
-        })
-    }
-
-    /// A stable insertion sort of list block `l` by `key(element)`, comparing keys by schema
-    /// order; with `reverse`, equal keys still keep their order. The key closure runs on each
-    /// comparison, and each key value is freed after it.
-    fn sort_keyed(
-        &mut self,
-        name: &str,
-        l: Operand,
-        e: &Shape,
-        key: &(Vec<Operand>, Shape),
-        reverse: bool,
-    ) -> R<()> {
-        let ks = &key.1;
-        let mut schema = String::new();
-        if self.key_schema(ks, &mut schema).is_err() {
-            return unsupported(format!("call of `{name}` with this key type"));
-        }
-        let schema = self.lit(&schema);
-        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-        let j = self.local(I64);
-        self.each(n, |me, i| {
-            let at_i = me.elem_at(l.clone(), i.clone(), e);
-            let x = me.read(&at_i, e);
-            let kx = me.call_closure(&key.0, &[(e, &x)], ks);
-            me.emit(Inst::Copy {
-                dst: j,
-                src: i.clone(),
-            });
-            let head = me.block_new();
-            me.goto(head);
-            let more = me.scalar_op(ScalarOp::Ge, I64, vec![Operand::Local(j), Operand::Int(1)]);
-            let (check, place) = me.branch(more);
-            me.cur = check;
-            let prev = me.scalar_op(
-                ScalarOp::SubChecked,
-                I64,
-                vec![Operand::Local(j), Operand::Int(1)],
-            );
-            let at_p = me.elem_at(l.clone(), prev, e);
-            let p = me.read(&at_p, e);
-            let kp = me.call_closure(&key.0, &[(e, &p)], ks);
-            let (pb, xb) = (me.key_buf(kp.clone()), me.key_buf(kx.clone()));
-            let o = me.rt(
-                RtFn::KeyCmp,
-                I64,
-                vec![schema.clone(), pb.clone(), xb.clone()],
-            );
-            me.free(RtFn::EnvFree, pb);
-            me.free(RtFn::EnvFree, xb);
-            me.glue(ks, &kp);
-            // Shift while the previous key sorts after `x` (before it, when reversed).
-            let shift = if reverse {
-                me.scalar_op(ScalarOp::Le, I64, vec![o, Operand::Int(-1)])
-            } else {
-                me.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(1)])
-            };
-            let (go, stop) = me.branch(shift);
-            me.cur = go;
-            let at_j = me.elem_at(l.clone(), Operand::Local(j), e);
-            let p2 = me.read(&at_p, e);
-            me.write(&at_j, p2);
-            let down = me.scalar_op(
-                ScalarOp::SubChecked,
-                I64,
-                vec![Operand::Local(j), Operand::Int(1)],
-            );
-            me.emit(Inst::Copy { dst: j, src: down });
-            me.goto(head);
-            me.cur = stop;
-            me.goto(place);
-            let at_j = me.elem_at(l.clone(), Operand::Local(j), e);
-            me.write(&at_j, x);
-            me.glue(ks, &kx);
             Ok(())
         })
     }
@@ -457,8 +387,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         if key.is_some() {
             self.glue(ke, &m);
         }
-        self.free(RtFn::EnvFree, mb);
-        self.free(RtFn::EnvFree, xb);
         let bound = Operand::Int(if right { 0 } else { -1 });
         let before = self.scalar_op(ScalarOp::Le, I64, vec![o, bound]);
         let (lt, ge) = self.branch(before);
@@ -493,77 +421,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         let schema = self.lit(&schema);
         let (a, b) = (self.key_buf(a), self.key_buf(b));
         let r = self.rt(RtFn::KeyEq, Ty::Bool, vec![schema, a.clone(), b.clone()]);
-        self.free(RtFn::EnvFree, a);
-        self.free(RtFn::EnvFree, b);
         Ok(r)
-    }
-
-    fn sort_list(&mut self, shape: &Shape, list: Operand, reverse: bool) -> R<()> {
-        let Shape::List(e) = shape else {
-            return unsupported("a sort of a non-list");
-        };
-        let mut schema = String::new();
-        if self.key_schema(e, &mut schema).is_err() {
-            return self.sort_by_cmp(list, e, reverse);
-        }
-        let schema = self.lit(&schema);
-        self.emit(Inst::Rt {
-            dst: None,
-            f: RtFn::HeapSort,
-            args: vec![list.clone(), schema],
-        });
-        if reverse {
-            self.emit(Inst::Rt {
-                dst: None,
-                f: RtFn::ListReverse,
-                args: vec![list],
-            });
-        }
-        Ok(())
-    }
-
-    /// Sorts the list block `l` of elements `e` in place, stably, by [`Self::cmp_value`]: an
-    /// insertion sort for elements that have no key schema, such as views and lists (#3001
-    /// item 5). `reverse` sorts in descending order and keeps equal elements in their order, as
-    /// Python's `reverse=True` does. It moves slots and copies no element.
-    fn sort_by_cmp(&mut self, l: Operand, e: &Shape, reverse: bool) -> R<()> {
-        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-        let slot = |me: &mut Self, k: Operand| me.elem_at(l.clone(), k, e);
-        self.each(n, |me, i| {
-            let at = slot(me, i.clone());
-            let x = me.read(&at, e);
-            let j = me.local(I64);
-            me.emit(Inst::Copy { dst: j, src: i });
-            let head = me.block_new();
-            me.goto(head);
-            let more = me.scalar_op(ScalarOp::Gt, I64, vec![Operand::Local(j), Operand::Int(0)]);
-            let (body, exit) = me.branch(more);
-            me.cur = body;
-            let before = me.scalar_op(
-                ScalarOp::SubChecked,
-                I64,
-                vec![Operand::Local(j), Operand::Int(1)],
-            );
-            let at = slot(me, before.clone());
-            let prev = me.read(&at, e);
-            let c = me.cmp_value(e, &prev, &x)?;
-            let op = if reverse { ScalarOp::Lt } else { ScalarOp::Gt };
-            let after = me.scalar_op(op, I64, vec![c, Operand::Int(0)]);
-            let (shift, stop) = me.branch(after);
-            me.cur = shift;
-            let at = slot(me, Operand::Local(j));
-            me.write(&at, prev);
-            me.emit(Inst::Copy {
-                dst: j,
-                src: before,
-            });
-            me.goto(head);
-            me.cur = stop;
-            me.goto(exit);
-            me.cur = exit;
-            let at = slot(me, Operand::Local(j));
-            me.write(&at, x);
-            Ok(())
-        })
     }
 }

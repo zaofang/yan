@@ -36,6 +36,7 @@ fn program(free_first: bool) -> Program {
                 }),
             ],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {
@@ -74,6 +75,7 @@ fn main_of(insts: Vec<Inst>, locals: usize) -> Program {
             ret: vec![Ty::Unit],
             locals: vec![Ty::Ptr; locals],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {

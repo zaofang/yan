@@ -1012,6 +1012,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::Pow, Ty::F64, vec![x, y]);
                 set(self, r);
             }
+            (id::STD_MATH_SQRT, [(_, x), (_, round)]) if self.nearest_even(round) => {
+                let x = self.scalar1(x)?;
+                let r = self.rt(RtFn::Sqrt, Ty::F64, vec![x]);
+                set(self, r);
+            }
             (_, [(_, x), (_, round)]) if math::MATH1.contains(&id) && self.nearest_even(round) => {
                 let op = math::MATH1.iter().position(|&i| i == id).unwrap_or(0) as i128;
                 let x = self.scalar1(x)?;
@@ -1282,7 +1287,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some(e) = self.targ(c)? else {
                     return unsupported("`std.list.new` without its element type");
                 };
-                let r = self.list_new(&e);
+                let r = match self.literals.start() {
+                    Some(n) => self.list_filled(&e, n),
+                    None => self.list_new(&e),
+                };
                 set(self, r);
             }
             (id::STD_LIST_APPEND, [(_, y::Atom::Name(l, _)), (_, x)]) => {
@@ -1291,7 +1299,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("call of `{name}`"));
                 };
                 let v = self.atom(x, e)?;
-                self.append(&Self::ops(&list)[0], e, v);
+                if let Some(i) = self.literals.next(l) {
+                    let at = self.elem_at(Self::ops(&list)[0].clone(), Operand::Int(i), e);
+                    self.write(&at, v);
+                } else {
+                    self.append(&Self::ops(&list)[0], e, v);
+                }
             }
             (id::STD_LIST_POP, [(_, y::Atom::Name(l, _))]) => {
                 let list = self.name(l)?.clone();
@@ -1380,6 +1393,25 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.each(n, |me, i| {
                         let x = me.element(&src, i, e)?;
                         me.append(&out, e, x);
+                        Ok(())
+                    })?;
+                }
+                set(self, out);
+            }
+            (id::STD_LIST_REPEAT, [(_, a), (_, n)]) => {
+                let (av, s) = self.atom_any(a)?;
+                let Shape::List(e) = &s else {
+                    return unsupported(format!("call of `{name}`"));
+                };
+                let n = self.scalar1(n)?;
+                let out = self.rt(RtFn::ListRepeat, Ty::Ptr, vec![av[0].clone(), n]);
+                if self.has_heap(e) {
+                    let len = self.rt(RtFn::ListLen, I64, vec![out.clone()]);
+                    self.each(len, |me, i| {
+                        let at = me.elem_at(out.clone(), i, e);
+                        let x = me.read(&at, e);
+                        let x = me.clone_value(x, e)?;
+                        me.write(&at, x);
                         Ok(())
                     })?;
                 }

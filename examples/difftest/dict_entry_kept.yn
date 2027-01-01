@@ -1,0 +1,60 @@
+grow(var m: Map[str, int], x: int) -> int =
+  for i in range(0, 50)
+    m["k\(x) \(i)"] = i
+  m["a"] = 100 * x
+  x
+
+each(f: (int) -> int, x: int) -> int = f(x)
+
+main() uses io =
+  var m: Map[str, int] = {"a": 1}
+  let k = "a".lower()
+  if k in m
+    let g = each(x -> grow(&m, x), x: 3)
+    io.print("\(g)")
+    io.print("\(m[k])")
+  m[k] += 1
+  let h = each(x -> grow(&m, x), x: 4)
+  io.print("\(h)")
+  m[k] += 1
+  io.print("\(m[k]) \(m.len())")
+  let xs = ["a", "b"]
+  var i = 0
+  var n: Map[str, int] = {}
+  while i < 4
+    n[xs[i % 2].copy()] += 1
+    i += 1
+  var ys = [1, 2, 3]
+  var q: Map[int, int] = {}
+  q[ys[0]] += 1
+  ys[0] = 2
+  q[ys[0]] += 5
+  io.print("\(n) \(q)")
+  if ys[0] in q
+    ys[0] = 9
+    q[ys[0]] += 1
+  else
+    q[ys[0]] = 4
+  q[ys[0]] += 1
+  io.print("\(q)")
+  if ys[1] in q
+    let _ = q.remove(ys[1])
+  q[ys[1]] += 3
+  io.print("\(q)")
+  for j in range(0, 20)
+    if ys[1] in q
+      q = {}
+    else
+      q[ys[1]] = j
+    q[ys[1]] += 1
+  io.print("\(q)")
+  var w = "a".lower()
+  var t: Map[str, int] = {}
+  t[w] += 1
+  let u = each(x -> longer(&w, x), x: 3)
+  t[w] += u
+  io.print("\(t) \(w)")
+
+longer(var w: str, x: int) -> int =
+  w = w + "b"
+  x

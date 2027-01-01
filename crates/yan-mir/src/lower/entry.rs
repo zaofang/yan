@@ -55,6 +55,7 @@ impl Fn<'_, '_> {
             ret: vec![Ty::Unit],
             locals: self.locals,
             pinned: self.pinned,
+            lists: self.lists,
             blocks: self.blocks,
         })
     }

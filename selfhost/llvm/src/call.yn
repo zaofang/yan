@@ -28,6 +28,24 @@ pkg give_back(var g: code.G, b: code.Body, dsts: mir.Run, results: mir.Run, area
       code.set(&g, b, g.p.ids[dsts.at + i], held)
       k += 1
 
+--- The functions that give a block that nothing else has the address of.
+makers() -> List[str] uses none = ["bytes_copy", "bytes_of_str", "bytes_slice", "concat", "list_copy", "list_filled", "list_new", "list_repeat", "map_new"]
+
+--- The functions that keep no address they are given: LLVM then knows what a list still holds after other calls.
+borrowers() -> List[str] uses none = ["bytes_copy", "bytes_free", "bytes_index", "bytes_len", "bytes_of_str", "bytes_slice", "concat", "list_at", "list_copy", "list_free", "list_push", "list_repeat", "map_at", "map_find", "map_find_part", "map_free", "map_len", "map_push", "str_eq", "str_free"]
+
+--- How many elements the list has that the function `name` makes of `given`, where they say.
+length_of(var g: code.G, name: str, given: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  if name == "list_filled"
+    return Some(given[2].copy())
+  if name == "list_repeat"
+    let each = listat.length(&g, given[0], None)
+    let none = code.number(&g, 0)
+    let some = ffi.llvm.int_test(&g.m, ffi.llvm.SGt(), a: given[1], b: none)
+    let times = ffi.llvm.select(&g.m, cond: some, yes: given[1], no: none)
+    return Some(ffi.llvm.int_op(&g.m, ffi.llvm.IMul(), a: each, b: times))
+  None
+
 --- A call of function `f` of the runtime.
 pkg runtime(var g: code.G, b: code.Body, dst: int?, f: int, args: mir.Run) uses llvm =
   let known = g.p.calls[f].copy()
@@ -43,7 +61,19 @@ pkg runtime(var g: code.G, b: code.Body, dst: int?, f: int, args: mir.Run) uses 
   if known.gives is Some(w)
     result = Some(word_ty(&g, w))
   let to = declared(&g, known, result, takes)
+  let length = length_of(&g, known.name, given)
   let r = ffi.llvm.call(&g.m, to, given, ffi.llvm.NoTail())
+  if known.name in makers()
+    let alone = ffi.llvm.attribute(&g.m, "noalias", 0)
+    ffi.llvm.on_call(g.m, r, 0, alone)
+  -- An arm of a `par` keeps the addresses of what it reads.
+  if g.arms is None and known.name in borrowers()
+    let passing = ffi.llvm.attribute(&g.m, "captures", 0)
+    for (i, w) in enumerate(known.takes.copy().filter(w -> w != rt.Constant()))
+      if w == rt.Address()
+        ffi.llvm.on_call(g.m, r, i + 1, passing)
+  if length is Some(n)
+    listat.has_length(&g, list: r, n: n)
   if known.gives is Some(w)
     if dst is not None
       let t = g.p.tys[b.f.locals.at + dst].copy()

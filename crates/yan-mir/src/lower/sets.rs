@@ -65,13 +65,11 @@ impl<'m> Fn<'_, 'm> {
                 self.cur = old;
                 self.glue(&k, &key);
                 self.goto(join);
-                self.free(RtFn::EnvFree, buf);
             }
             id::STD_SET_CONTAINS => {
                 let key = self.atom(key, &k)?;
                 let buf = self.key_buf(key);
                 let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m, buf.clone()]);
-                self.free(RtFn::EnvFree, buf);
                 let r = self.scalar_op(ScalarOp::Ne, I64, vec![p, Operand::Int(0)]);
                 set(self, vec![r]);
             }
@@ -80,7 +78,6 @@ impl<'m> Fn<'_, 'm> {
                 let buf = self.key_buf(key);
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(k.width() as i128)]);
                 let r = self.rt(RtFn::MapRemove, I64, vec![m, buf.clone(), out.clone()]);
-                self.free(RtFn::EnvFree, buf);
                 let missing = self.scalar_op(ScalarOp::Eq, I64, vec![r, Operand::Int(0)]);
                 let (none, some) = self.branch(missing);
                 let join = self.block_new();
@@ -141,7 +138,6 @@ impl<'m> Fn<'_, 'm> {
                 Ty::Ptr,
                 vec![probe.clone(), probe_buf.clone()],
             );
-            me.free(RtFn::EnvFree, probe_buf);
             let found = me.scalar_op(ScalarOp::Ne, I64, vec![p, Operand::Int(0)]);
             let (yes, no) = me.branch(found);
             let join = me.block_new();
@@ -150,7 +146,6 @@ impl<'m> Fn<'_, 'm> {
             let x = me.clone_value(kv, &k)?;
             let buf = me.key_buf(x);
             me.rt(RtFn::MapPush, Ty::Ptr, vec![out.clone(), buf.clone()]);
-            me.free(RtFn::EnvFree, buf);
             me.goto(join);
             me.cur = skip;
             me.goto(join);

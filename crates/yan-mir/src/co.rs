@@ -416,14 +416,9 @@ impl Cx {
             locals: std::iter::once(Ty::Ptr)
                 .chain(g.locals.iter().copied())
                 .collect(),
-            pinned: g
-                .pinned
-                .iter()
-                .map(|p| Pin {
-                    size: p.size,
-                    slots: p.slots.iter().map(|(l, at)| (l + 1, *at)).collect(),
-                })
-                .collect(),
+            pinned: g.pinned.iter().map(|p| p.renamed(|l| l + 1)).collect(),
+            // Each is read from the frame where it is used.
+            lists: Vec::new(),
             blocks: g.blocks.clone(),
         };
         for b in &mut f.blocks {
@@ -867,11 +862,13 @@ mod tests {
             ret: vec![],
             locals,
             pinned: vec![],
+            lists: vec![],
             blocks: vec![],
         };
         let mut outer = base("outer", vec![I64]);
         outer.pinned = vec![Pin {
             size: 8,
+            key: false,
             slots: vec![(0, Cell::word(0))],
         }];
         new_block(

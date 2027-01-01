@@ -1,0 +1,63 @@
+--- Loops that take elements of a list in some of their turns, or in none: the list is the one in a case of a sum, which
+--- `==` tests first, one that a loop of no turn has, or one that only some turns read.
+type Shape = Line(at: List[int]) | Dot(x: int)
+
+same(a: List[int]?, b: List[int]?, n: int) -> int =
+  var s = 0
+  for i in range(0, n)
+    if a == b
+      s += i + 1
+  s
+
+alike(a: Shape, b: Shape, n: int) -> int =
+  var s = 0
+  for i in range(0, n)
+    if a == b
+      s += i + 1
+  s
+
+some(k: int) -> List[int]? = if k % 2 == 0 then None else Some([k, 2])
+
+shape(k: int) -> Shape = if k % 2 == 0 then Dot(k) else Line([k, 2])
+
+rest(o: List[int]?, n: int) -> int =
+  var s = 0
+  for i in range(0, n)
+    match o
+      Some(xs) ->
+        s += xs[i % 2]
+      None ->
+        s += 1
+  s
+
+some_turns(xs: List[int], n: int) -> int =
+  var s = 0
+  for i in range(0, n)
+    if i % 3 == 1
+      s += xs[i // 3]
+  s
+
+moved(take xs: List[int], n: int, give: bool) -> int =
+  var s = 0
+  if give
+    let kept = xs
+    for i in range(0, n)
+      s += kept[i]
+  else
+    for i in range(0, n)
+      for j in range(0, i)
+        if s % 2 == 0
+          s += xs[j]
+  s
+
+main() uses io =
+  let n = io.read_all().split().len()
+  var out: List[int] = []
+  for k in range(0, 4)
+    out.append(same(a: some(k + n), b: some(k), n: n + 3))
+    out.append(alike(a: shape(k + n), b: shape(k), n: n + 3))
+  io.print("\(out)")
+  let none: List[int] = []
+  io.print("\(rest(None, n + 3)) \(rest(Some([4, 5]), n + 3)) \(rest(Some(none.copy()), n))")
+  io.print("\(some_turns([7, 8], n + 6)) \(some_turns(none, n)) \(some_turns(none, n + 1))")
+  io.print("\(moved([1, 2, 3], n: n + 3, give: True)) \(moved([1, 2, 3], n: n + 3, give: False)) \(moved(none.copy(), n: n, give: False))")

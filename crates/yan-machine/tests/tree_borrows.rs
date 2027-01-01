@@ -36,6 +36,7 @@ fn program(after: Vec<Inst>) -> Program {
             ret: vec![Ty::Unit],
             locals: vec![Ty::Ptr, INT, INT, INT],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {

@@ -47,6 +47,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.rt(RtFn::ListNew, Ty::Ptr, how.into())
     }
 
+    /// A new list of `n` elements, for the program to write.
+    pub(super) fn list_filled(&mut self, e: &Shape, n: i128) -> Operand {
+        let [size, text] = self.stored(e);
+        self.rt(RtFn::ListFilled, Ty::Ptr, vec![size, text, Operand::Int(n)])
+    }
+
     /// An empty `deque` or `heap` block, which holds images: `yan-rt` orders and moves them.
     fn images_new(&mut self, e: &Shape) -> Operand {
         let size = Operand::Int(8 * e.width() as i128);
@@ -183,7 +189,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.glue(&e, &old);
                     self.goto(join);
                 }
-                self.free(RtFn::EnvFree, xb);
                 self.free(RtFn::EnvFree, out);
             }
             (id::STD_COLLECTIONS_DEQUE_POP | id::STD_COLLECTIONS_DEQUE_POPLEFT, []) => {
@@ -271,7 +276,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.key_schema(&e, &mut schema)?;
                 let schema = self.lit(&schema);
                 let r = self.rt(RtFn::DqContains, I64, vec![l, schema, xb.clone()]);
-                self.free(RtFn::EnvFree, xb);
                 let r = self.scalar_op(ScalarOp::Ne, I64, vec![r, Operand::Int(0)]);
                 set(self, vec![r]);
             }
@@ -670,7 +674,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                     vec![l, schema, xb.clone(), out.clone()],
                 );
                 let v = self.read(&At::Words(out.clone(), 0), &e);
-                self.free(RtFn::EnvFree, xb);
                 self.free(RtFn::EnvFree, out);
                 set(self, v);
             }
@@ -717,7 +720,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.glue(e, &x);
             me.goto(join);
             me.cur = join;
-            me.free(RtFn::EnvFree, buf);
             Ok(())
         })?;
         if matches!(conv, y::Conv::Sink) {
@@ -804,7 +806,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.glue(e, &prev);
             me.write(&At::Words(p, 0), val);
             me.goto(join);
-            me.free(RtFn::EnvFree, buf);
             Ok(())
         })?;
         if matches!(conv, y::Conv::Sink) {
@@ -843,6 +844,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some((_, m)) = args.first() else {
             return unsupported(format!("call of `{}`", c.path.join(".")));
         };
+        let map = *m;
         let (m, k, e) = self.map_arg(m)?;
         let kw = k.width() as u32;
         match (id, &args[1..]) {
@@ -850,24 +852,23 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::MapLen, I64, vec![m]);
                 set(self, vec![r]);
             }
-            (id::STD_DICT_CONTAINS_KEY, [(_, key)]) => {
-                let key = self.atom(key, &k)?;
-                let buf = self.key_buf(key);
-                let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m, buf.clone()]);
-                self.free(RtFn::EnvFree, buf);
+            (id::STD_DICT_CONTAINS_KEY, [(_, name)]) => {
+                let key = self.key_of(name, &k)?;
+                let p = self.entry_of(map, name, &m, &key);
                 let r = self.scalar_op(ScalarOp::Ne, I64, vec![p, Operand::Int(0)]);
                 set(self, vec![r]);
             }
-            (id::STD_DICT_INDEX, [(_, key)]) => {
+            (id::STD_DICT_INDEX, [(_, name)]) => {
                 let ty = Self::key_type(c)?;
-                let key = self.atom(key, &k)?;
-                let buf = self.key_buf(key.clone());
-                let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m.clone(), buf.clone()]);
+                let key = self.key_of(name, &k)?;
+                let p = self.entry_of(map, name, &m, &key);
                 let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (missing, present) = self.branch(none);
                 self.cur = missing;
                 // The runtime panics showing the key as its static type says (R884); the term is
                 // not reached.
+                let key = self.key_made(name, key);
+                let buf = self.key_buf(key.clone());
                 let [ty, shown, code] = self.missing_key_operands(&key, &k, &ty)?;
                 self.emit(Inst::Rt {
                     dst: None,
@@ -876,7 +877,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 });
                 self.finish(Term::Panic("bounds"));
                 self.cur = present;
-                self.free(RtFn::EnvFree, buf);
                 let v = self.read(&At::Words(p, 0), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
@@ -889,7 +889,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let key = self.atom(key, &k)?;
                 let buf = self.key_buf(key);
                 let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m, buf.clone()]);
-                self.free(RtFn::EnvFree, buf);
                 let missing = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (none, some) = self.branch(missing);
                 let join = self.block_new();
@@ -902,17 +901,30 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, Self::variant_value(&ds, "Some", v));
                 self.goto(join);
             }
-            (id::STD_DICT_INSERT | id::STD_DICT_SETDEFAULT, [(kc, key), (vc, val)]) => {
-                let key = self.owned(kc, key, &k)?;
+            (id::STD_DICT_INSERT | id::STD_DICT_SETDEFAULT, [(kc, name), (vc, val)]) => {
+                let lent = matches!(name, y::Atom::Name(n, _) if self.keys.lent.contains_key(n));
+                let key = if lent {
+                    self.key_of(name, &k)?
+                } else {
+                    self.owned(kc, name, &k)?
+                };
                 let val = self.owned(vc, val, &e)?;
-                let buf = self.key_buf(key.clone());
-                let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m.clone(), buf.clone()]);
+                let p = self.entry_of(map, name, &m, &key);
                 let missing = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (new, old) = self.branch(missing);
                 let join = self.block_new();
                 self.cur = new;
+                let own = if self.part(name).is_some() {
+                    self.key_made(name, Vec::new())
+                } else if lent {
+                    self.clone_value(key.clone(), &k)?
+                } else {
+                    key.clone()
+                };
+                let buf = self.key_buf(own);
                 let q = self.rt(RtFn::MapPush, Ty::Ptr, vec![m, buf.clone()]);
                 self.write(&At::Words(q.clone(), 0), val.clone());
+                self.added(map, name, &q);
                 if id == id::STD_DICT_SETDEFAULT {
                     let v = self.read(&At::Words(q, 0), &e);
                     let v = self.clone_value(v, &e)?;
@@ -920,7 +932,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 self.goto(join);
                 self.cur = old;
-                self.glue(&k, &key);
+                if !lent {
+                    self.glue(&k, &key);
+                }
                 if id == id::STD_DICT_SETDEFAULT {
                     self.glue(&e, &val);
                     let v = self.read(&At::Words(p, 0), &e);
@@ -932,7 +946,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.write(&At::Words(p, 0), val);
                 }
                 self.goto(join);
-                self.free(RtFn::EnvFree, buf);
             }
             (id::STD_DICT_REMOVE, [(_, key)]) => {
                 let key = self.atom(key, &k)?;
@@ -943,7 +956,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                     vec![Operand::Int(i128::from(kw) + e.width() as i128)],
                 );
                 let r = self.rt(RtFn::MapRemove, I64, vec![m, buf.clone(), out.clone()]);
-                self.free(RtFn::EnvFree, buf);
                 let ds = dst.as_ref().map(|d| d.shape.clone());
                 let missing = self.scalar_op(ScalarOp::Eq, I64, vec![r, Operand::Int(0)]);
                 let (none, some) = self.branch(missing);
@@ -1018,6 +1030,6 @@ mod tests {
             .filter_map(|l| l.split_once("rt.list_at(")?.1.split_once(')'))
             .filter_map(|(args, _)| args.rsplit(", ").next())
             .collect();
-        assert_eq!(widths, ["16", "8"], "{text}");
+        assert_eq!(widths, ["16", "8", "8"], "{text}");
     }
 }

@@ -35,6 +35,7 @@ report(var c: C, code: str, message: str) uses none =
 function(m: mir.Program, id: int) -> List[str] uses none =
   var c = C(f: m.funcs[id].copy(), block: None, inst: None, out: [])
   pinned(m, &c)
+  lists(m, &c)
   shared(m, &c)
   if c.f.blocks.len == 0
     report(&c, "I102", message: "no entry block")
@@ -49,6 +50,17 @@ function(m: mir.Program, id: int) -> List[str] uses none =
     term(m, &c, k.term)
   defs(m, &c)
   c.out.copy()
+
+--- What holds a list is an address, and nothing but its own writes changes it.
+lists(m: mir.Program, var c: C) uses none =
+  for k in range(c.f.lists.at, c.f.lists.at + c.f.lists.len)
+    let id = m.ids[k]
+    if id >= c.f.locals.len
+      report(&c, "I101", message: "list %\(id) is not a local")
+    else if m.tys[c.f.locals.at + id] != mir.Ptr()
+      report(&c, "I105", message: "list %\(id) is a \(print.ty(m.tys[c.f.locals.at + id]))")
+    else if is_pinned(m, c.f, id)
+      report(&c, "I107", message: "list %\(id) is pinned")
 
 --- A local is in one pinned value at most, and each part of a value lies in it.
 pinned(m: mir.Program, var c: C) uses none =

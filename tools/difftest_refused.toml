@@ -27,7 +27,6 @@ what = "one construct each, listed in the issue"
 programs = [
     "conformance/yag/run/dist/cluster_group_array_or_list.yag",
     "conformance/yag/run/lenient/n37_iter_used_as_list.yag",
-    "conformance/yag/run/std/crypto_rand_fill_in_place.yag",
     "conformance/yag/run/std/crypto_rand_release_ignores_fake.yag",
     "conformance/yir/run/fn_decreases_comptime_fn_head.yir",
     "conformance/yir/run/fn_decreases_comptime_generic_head.yir",

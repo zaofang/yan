@@ -402,13 +402,18 @@ impl Func {
             writeln!(f, "  local %{i}: {t}")?;
         }
         for group in &self.pinned {
-            f.write_str("  pin ")?;
+            f.write_str(if group.key { "  pin key " } else { "  pin " })?;
             if group.is_words() {
                 list(f, &group.slots, |f, (l, _)| write!(f, "%{l}"))?;
             } else {
                 write!(f, "{}: ", group.size)?;
                 list(f, &group.slots, |f, (l, at)| write!(f, "%{l}{at}"))?;
             }
+            f.write_char('\n')?;
+        }
+        if !self.lists.is_empty() {
+            f.write_str("  lists ")?;
+            list(f, &self.lists, |f, l| write!(f, "%{l}"))?;
             f.write_char('\n')?;
         }
         for (i, b) in self.blocks.iter().enumerate() {
@@ -482,10 +487,12 @@ pub(crate) mod tests {
             pinned: vec![
                 crate::Pin {
                     size: 8,
+                    key: true,
                     slots: vec![(1, Cell::word(0))],
                 },
                 crate::Pin {
                     size: 16,
+                    key: false,
                     slots: vec![
                         (2, Cell::new(8, 1)),
                         (
@@ -498,6 +505,7 @@ pub(crate) mod tests {
                     ],
                 },
             ],
+            lists: vec![3],
             blocks: vec![
                 blk(
                     vec![
@@ -601,6 +609,7 @@ pub(crate) mod tests {
             ret: vec![I64, I64],
             locals: vec![I64],
             pinned: vec![],
+            lists: vec![],
             blocks: vec![blk(
                 vec![],
                 Term::Return(vec![Operand::Local(0), Operand::Local(0)]),
@@ -625,8 +634,9 @@ fn 0 "main"() -> (unit) {
   local %2: bool
   local %3: ptr
   local %4: f64
-  pin %1
+  pin key %1
   pin 16: %2[+8:1], %4[+0:8/2]
+  lists %3
 bb0:
   %0 = copy -7 @3
   %1 = i64.add_checked %0, 1

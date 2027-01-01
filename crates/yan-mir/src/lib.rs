@@ -759,6 +759,8 @@ pub enum RtFn {
     Copysign,
     /// `(f64, f64) -> i64`: -1, 0 or 1 in the order `Ord` gives floats (7.7, #2881).
     FloatCmp,
+    /// `(Str, Str) -> i64`: -1, 0 or 1 by their UTF-8 bytes.
+    StrCmp,
     /// `(f64) -> bool`
     IsNan,
     /// `(f64) -> bool`
@@ -768,6 +770,8 @@ pub enum RtFn {
     /// `(f64) -> f64`: `math.roundeven`, `math.round` (ties away) and `math.logb` (RFC 0172 D3, D4).
     RoundEven,
     RoundAway,
+    /// `f64 -> f64`, to nearest: one instruction, so native code calls it by name and not through `Math1`.
+    Sqrt,
     Logb,
     /// `(f64) -> u64`, the encoding unchanged (`math.to_bits`, RFC 0172 D9).
     F64ToBits,
@@ -780,6 +784,8 @@ pub enum RtFn {
     /// `(size, Str layout) -> List` with elements of `size` bytes, laid out as `layout` says
     /// (`yan_rt::elem`), or as images, one word a slot, when it is null.
     ListNew,
+    /// `(size, Str layout, i64 n) -> List`: as `ListNew`, with `n` elements, which the program then writes.
+    ListFilled,
     /// `(List, size, Str layout)`: the list holds its elements so from now on, as for `ListNew`.
     ListStoreAs,
     /// `(List, n) -> bool`: room for `n` more elements, or false when the heap has none.
@@ -795,10 +801,15 @@ pub enum RtFn {
     ListAt,
     /// `(List) -> List`, a copy of the slots.
     ListCopy,
+    /// `(List, i64 n) -> List`: the slots `n` times over, none when `n` is not positive; panics `alloc`.
+    ListRepeat,
     /// `(key words, value words, Str key schema) -> Map`.
     MapNew,
     /// `(Map, Ptr key) -> Ptr` to the entry's value slots, or null.
     MapFind,
+    /// `(Map, Bytes, i64 start, i64 stop) -> Ptr`: as `MapFind`, for the key that is that part of the bytes, which has
+    /// both ends.
+    MapFindPart,
     /// `(Map, Ptr key, Str ty, Str shown, i64 code)`: indexing with a key of static type `ty`
     /// the map does not hold; panics `bounds` with the text of
     /// `yan_rt::panic_text::missing_key`, the key shown as the side `code` names
@@ -1342,17 +1353,20 @@ impl RtFn {
                 | SumF64
                 | Copysign
                 | FloatCmp
+                | StrCmp
                 | IsNan
                 | IsInf
                 | IsFinite
                 | RoundEven
                 | RoundAway
+                | Sqrt
                 | Logb
                 | F64ToBits
                 | FloatHex
                 | ParseHexFloat
                 | F64FromBits
                 | ListNew
+                | ListFilled
                 | ListStoreAs
                 | ListPush
                 | ListReserve
@@ -1360,8 +1374,10 @@ impl RtFn {
                 | ListData
                 | ListAt
                 | ListCopy
+                | ListRepeat
                 | MapNew
                 | MapFind
+                | MapFindPart
                 | MapMissing
                 | SortedMissing
                 | AssertText
@@ -1540,17 +1556,20 @@ impl RtFn {
                 | SumF64
                 | Copysign
                 | FloatCmp
+                | StrCmp
                 | IsNan
                 | IsInf
                 | IsFinite
                 | RoundEven
                 | RoundAway
+                | Sqrt
                 | Logb
                 | F64ToBits
                 | FloatHex
                 | ParseHexFloat
                 | F64FromBits
                 | ListNew
+                | ListFilled
                 | ListStoreAs
                 | ListReserve
                 | ListPush
@@ -1558,8 +1577,10 @@ impl RtFn {
                 | ListData
                 | ListAt
                 | ListCopy
+                | ListRepeat
                 | MapNew
                 | MapFind
+                | MapFindPart
                 | MapMissing
                 | SortedMissing
                 | AssertText
@@ -1712,8 +1733,10 @@ impl RtFn {
                 | RtFn::BigTruncF64
                 | RtFn::TimeShow
                 | RtFn::ListNew
+                | RtFn::ListFilled
                 | RtFn::ListPush
                 | RtFn::ListCopy
+                | RtFn::ListRepeat
                 | RtFn::Select
                 | RtFn::MapNew
                 | RtFn::MapPush
@@ -1813,6 +1836,12 @@ pub struct Func {
     pub locals: Vec<Ty>,
     /// Values that live in memory, because their address is taken (`Inst::AddrOf`).
     pub pinned: Vec<Pin>,
+    /// The locals that hold a list from where they are first written for as long as they are used, on
+    /// every path: those of a name of a list type, or of such a field of its record. The checker
+    /// refuses a name that may be unset or moved (4.1). A slot of a sum is none of them, since another
+    /// case leaves it empty, and its test may come after. A backend may read the start of such a
+    /// list before a loop that only some turns take an element of it in.
+    pub lists: Vec<Local>,
     /// Block 0 is the entry.
     pub blocks: Vec<Block>,
 }
@@ -1828,10 +1857,40 @@ impl RtFn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
     pub size: u32,
+    /// Whether it is a key that only the runtime's lookups see: nothing keeps its address, so its
+    /// function runs where one that gives the address of a value to the program may not.
+    pub key: bool,
     pub slots: Vec<(Local, Cell)>,
 }
 
+impl Func {
+    /// Keeps of `lists` those that an element is taken of.
+    pub(crate) fn keep_read_lists(&mut self) {
+        let mut read = std::collections::HashSet::new();
+        for i in self.blocks.iter().flat_map(|b| &b.insts) {
+            if let Inst::Rt {
+                f: RtFn::ListAt,
+                args,
+                ..
+            } = i
+                && let Operand::Local(l) = args[0]
+            {
+                read.insert(l);
+            }
+        }
+        self.lists.retain(|l| read.contains(l));
+    }
+}
+
 impl Pin {
+    /// The same of the locals that `to` gives.
+    pub fn renamed(&self, to: impl std::ops::Fn(Local) -> Local) -> Pin {
+        Pin {
+            slots: self.slots.iter().map(|(l, at)| (to(*l), *at)).collect(),
+            ..*self
+        }
+    }
+
     /// Whether it is one word a local, in order.
     pub fn is_words(&self) -> bool {
         self.size as usize == 8 * self.slots.len()

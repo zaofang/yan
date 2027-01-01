@@ -10,15 +10,15 @@ pub main() fail str uses io, fs, env, llvm, c =
   let p = read.read(text) else e ->
     fail "line \(e.line) is no MIR: \(e.message)"
   let (cpu, features) = program_target(args[2])?
-  let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 2)?
+  let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 3)?
   let files = fs.read(args[3].copy()) else e ->
     fail "\(args[3]): \(e)"
   var m = gen.module(p, target, files.split("\0"), facts: env.var("YAN_LLVM_FACTS") != Some("none"), hosted: not args[2].startswith("wasm32"))
   ffi.llvm.verify(m)?
   if args[1].endswith(".bc")
-    ffi.llvm.thin_bitcode(&m, target, "O2", path: args[1].copy())?
+    ffi.llvm.thin_bitcode(&m, target, "O3", path: args[1].copy())?
   else
-    ffi.llvm.optimize(&m, target, "default<O2>")?
+    ffi.llvm.optimize(&m, target, "default<O3>")?
     ffi.llvm.emit(m, target, args[1].copy())?
 
 --- The processor and the features that a program is built for (11.1), on the target of that name. The runtime is

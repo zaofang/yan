@@ -657,6 +657,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         Self::schema_of(s, out, &|name| self.types.lays_out_own(name))
     }
 
+    /// Whether `s` is a record of std that orders as one value, not by its fields.
+    pub(super) fn one_key(&self, s: &Shape) -> bool {
+        Self::std_key(s, &|name| self.types.lays_out_own(name)).is_some()
+    }
+
     /// Whether native code can key a dict by shape `s`: whether it has a `yan_rt::map` schema.
     pub(super) fn keyable(s: &Shape) -> bool {
         // Whether a record is the program's own changes its schema, never whether it has one.
@@ -788,10 +793,18 @@ impl<'a, 'm> Fn<'a, 'm> {
         Operand::Local(dst)
     }
 
-    /// `key`'s slots in a fresh block, freed with `EnvFree`.
+    /// The address of `key`'s slots, which live in this function's frame.
     pub(super) fn key_buf(&mut self, key: Vec<Operand>) -> Operand {
-        let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(key.len() as i128)]);
+        let word = self.pin_words(true, key.len().max(1), |_| I64);
+        let buf = self.addr_of(word);
         self.write(&At::Words(buf.clone(), 0), key);
+        buf
+    }
+
+    /// `v`'s slots in a fresh block, whose size the codecs of `yan-rt` check, freed with `EnvFree`.
+    pub(super) fn codec_buf(&mut self, v: Vec<Operand>) -> Operand {
+        let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
+        self.write(&At::Words(buf.clone(), 0), v);
         buf
     }
 

@@ -18,6 +18,7 @@ fn program(insts: Vec<Inst>) -> Program {
             ret: vec![Ty::Unit],
             locals: vec![INT, INT, Ty::Ptr],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {

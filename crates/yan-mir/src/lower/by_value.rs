@@ -20,7 +20,7 @@ pub(super) enum Raw {
 impl Fn<'_, '_> {
     /// Zeroed words in memory, `f64`s where `float` says, and their address.
     fn words(&mut self, n: usize, float: impl std::ops::Fn(usize) -> bool) -> Operand {
-        let first = self.pin_words(n, |i| if float(i) { Ty::F64 } else { I64 });
+        let first = self.pin_words(false, n, |i| if float(i) { Ty::F64 } else { I64 });
         let words: Vec<_> = (first..first + n as Local).collect();
         self.zero_locals(&words);
         self.addr_of(first)

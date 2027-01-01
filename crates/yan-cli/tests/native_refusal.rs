@@ -6,14 +6,14 @@ mod common;
 use std::path::PathBuf;
 use std::process::Command;
 
-// `[0] * 64` is `std.list.repeat`, which native code does not lower yet.
+// `float32` is a type native code does not have yet (#2976).
 const PROGRAM: &str = "def helper() -> int:
     return 1
 
 pub def main() uses io:
     n = helper()
-    xs = [0] * 64
-    io.print(f\"{len(xs)} {n}\")
+    x: float32 = 1.5
+    io.print(f\"{x} {n}\")
 ";
 
 fn file() -> PathBuf {
@@ -32,10 +32,9 @@ fn a_native_refusal_is_e017_at_the_construct() {
         .arg(&file)
         .output()
         .unwrap();
-    assert_eq!(String::from_utf8_lossy(&interp.stdout), "64 1\n");
+    assert_eq!(String::from_utf8_lossy(&interp.stdout), "1.5 1\n");
     let want = format!(
-        "E017 {}:6:10 main: `[` call of `std.list.repeat` in native code: not supported by this \
-         toolchain yet\n",
+        "E017 {}:6:18 main: `1.5` type `f32` in native code: not supported by this toolchain yet\n",
         file.display()
     );
     for args in [
@@ -62,16 +61,16 @@ fn a_refusal_in_an_imported_module_names_its_own_line() {
     let manifest = "package: Package = Package(name=\"@yan/rows\", version=\"0.1.0\", edition=\"next\", \
                     yan=\"1.x\", platform=\"cli\", capabilities=[\"io\"])\n";
     std::fs::write(dir.join("package.yag"), manifest).unwrap();
-    let main = "main() uses io =\n  io.print(\"\\(rows.zeros())\")\n";
+    let main = "main() uses io =\n  io.print(\"\\(rows.half())\")\n";
     std::fs::write(dir.join("src/main.yn"), main).unwrap();
-    let rows = "\npkg zeros() -> int =\n  let xs = [0].repeat(64)\n  len(xs)\n";
+    let rows = "\npkg half() -> str =\n  let x: f32 = 0.5\n  \"\\(x)\"\n";
     std::fs::write(dir.join("src/rows.yn"), rows).unwrap();
     let out = Command::new(common::yan())
         .args(["run", "--backend", "cranelift"])
         .arg(dir.join("src/main.yn"))
         .output()
         .unwrap();
-    let want = format!("E017 {}:3:12 ", dir.join("src/rows.yn").display());
+    let want = format!("E017 {}:3:16 ", dir.join("src/rows.yn").display());
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.starts_with(&want), "{said}");
     std::fs::remove_dir_all(dir).unwrap();

@@ -1,0 +1,266 @@
+--- What the turns of a loop have in common, found for LLVM, which makes one vector of several turns only when it can count
+--- the turns until a check fails.
+---
+--- It can for a comparison of the loop's counter with a bound, and not for the overflow flag of a sum: `counter` finds the
+--- sums of a counter and an `int` that stays the same, as in the index `i * n + j` (`scalar.climbing`). And the bound has to
+--- be read before the loop, which LLVM does for a list only when every turn reads it first: `ahead` finds the lists whose
+--- start can be read there, in loops that change no list (`listat.at`).
+
+--- What a function's loops are found by: for each local, the instructions that write it and their blocks, and whether it
+--- is never negative; the blocks each block is left for, and comes from; and the loops known so far, by their counter.
+pkg type Turns = { writes: List[List[Write]], counts: List[bool], after: List[List[int]], before: List[List[int]], loops: Map[int, List[bool]] }
+
+type Write = { block: int, inst: int }
+
+pkg of_func(p: mir.Program, f: mir.Func) -> Turns uses none =
+  var writes: List[List[Write]] = []
+  for _ in range(f.locals.len)
+    writes.append([])
+  var after: List[List[int]] = []
+  var before: List[List[int]] = []
+  for _ in range(f.blocks.len)
+    after.append([])
+    before.append([])
+  for k in range(f.blocks.len)
+    let block = p.blocks[f.blocks.at + k].copy()
+    for i in range(block.insts.at, block.insts.at + block.insts.len)
+      for id in written(p, p.insts[i])
+        writes[id].append(Write(block: k, inst: i))
+    after[k] = next(p, block.term)
+  -- The lowering leaves blocks that nothing goes to, which would be other ways into a loop.
+  let used = reached(after, at: 0, not_by: -1)
+  for k in range(f.blocks.len)
+    if k == 0 or used[k]
+      for to in after[k]
+        before[to].append(k)
+  let counts = never_negative(p, f, writes)
+  Turns(writes: writes, counts: counts, after: after, before: before, loops: {})
+
+--- Whether one of the operands at `args` of a checked sum, by its place, is a counter that the other stays the same for.
+pkg counter(var l: Turns, p: mir.Program, f: mir.Func, args: mir.Run) -> int? uses none =
+  for k in range(2)
+    if p.operands[args.at + k] is mir.Local(id)
+      if l.counts[id]
+        if turning(p, l, id) is Some(at)
+          let around = cycle(&l, at)
+          if any(around) and steady(p, f, l, around: around, o: p.operands[args.at + 1 - k], deep: 8)
+            return Some(k)
+  None
+
+--- The local that `id` is a copy of, through others, and that is written once before its loop and once in it.
+turning(p: mir.Program, l: Turns, id: int) -> int? uses none =
+  var at = id
+  for _ in range(4)
+    if l.writes[at].len() == 2
+      return Some(at)
+    if l.writes[at].len() != 1
+      return None
+    if p.insts[l.writes[at][0].inst] is mir.Copy(_, mir.Local(source))
+      at = source
+    else
+      return None
+  None
+
+--- The blocks of the loop that the local `id` counts: those on a way from its second write back to it that does not
+--- pass the first.
+cycle(var l: Turns, id: int) -> List[bool] uses none =
+  if l.loops.get(id) is Some(known)
+    return known.copy()
+  let start = l.writes[id][0].block
+  let step = l.writes[id][1].block
+  let down = reached(l.after, at: step, not_by: start)
+  let up = reached(l.before, at: step, not_by: start)
+  var out: List[bool] = []
+  for k in range(down.len())
+    out.append(down[k] and up[k])
+  l.loops[id] = out.copy()
+  out
+
+--- The blocks that `ways` lead to from `at`, which is one only where they come back to it, without passing `not_by`.
+reached(ways: List[List[int]], at: int, not_by: int) -> List[bool] uses none =
+  var out = [False] * ways.len()
+  var rest = [at]
+  while rest.len() > 0
+    let k = rest.pop()
+    for to in ways[k]
+      if to != not_by and not out[to]
+        out[to] = True
+        rest.append(to)
+  out
+
+--- Whether `o` is the same in every turn of the loop of the blocks `around`, as far as `deep` steps show.
+steady(p: mir.Program, f: mir.Func, l: Turns, around: List[bool], o: mir.Operand, deep: int) -> bool uses none =
+  let id = local(o) else return True
+  if all(l.writes[id].map(w -> not around[w.block]))
+    return True
+  if deep == 0 or l.writes[id].len() != 1 or id < f.params
+    return False
+  let from = l.writes[id][0].inst
+  all(read(p, p.insts[from]).map(x -> x is not None and steady(p, f, l, around: around, o: x, deep: deep - 1)))
+
+local(o: mir.Operand) -> int? uses none =
+  match o
+    mir.Local(id) -> Some(id)
+    mir.IntLit(_) | mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> None
+
+--- What `i` makes a number of, or a `None` where that is not all it depends on.
+read(p: mir.Program, i: mir.Inst) -> List[mir.Operand?] uses none =
+  match i
+    mir.Copy(_, src) -> [Some(src.copy())]
+    mir.Compute(_, _, _, args) ->
+      var out: List[mir.Operand?] = []
+      for k in range(args.at, args.at + args.len)
+        out.append(Some(p.operands[k].copy()))
+      out
+    mir.Call(_, _, _) | mir.CallIndirect(_, _, _, _, _) | mir.CallRt(_, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) | mir.AddrOf(_, _) | mir.Atomic(_, _, _, _, _, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.PtrTo(_, _, _, _) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> [None]
+
+--- A list that is the same in every turn of the loop of the blocks `around`, which changes no list, and the block that the
+--- loop is entered from. Its start is read there though the loop may run no turn, or take no element of it, so only a
+--- local that holds a list whatever happens is one (`lists` in the MIR). The address in a case of a sum is not: `a == b` of
+--- two options tests the case first, and the address is null in the other one.
+pkg type Ahead = { pkg list: int, pkg around: List[bool], pkg start: int }
+
+--- Each list of `f` that an element is taken of in such a loop, for the outermost loop first.
+pkg ahead(var l: Turns, p: mir.Program, f: mir.Func) -> List[Ahead] uses none =
+  var found: List[Ahead] = []
+  let sure = p.ids[f.lists.at..f.lists.at + f.lists.len]
+  for id in range(f.locals.len)
+    if l.counts[id] and l.writes[id].len() == 2
+      let around = cycle(&l, id)
+      let start = l.writes[id][0].block
+      if any(around) and enters(l, around, start)
+        if lists(p, f, around) is Some(ids)
+          for list in ids
+            if list in sure and steady(p, f, l, around: around, o: mir.Local(list), deep: 0)
+              found.append(Ahead(list: list, around: around.copy(), start: start))
+  sorted(found, key: a -> (-blocks(a.around), a.list, a.start))
+
+blocks(around: List[bool]) -> int uses none = sum(around.map(x -> if x then 1 else 0))
+
+--- Whether the loop is entered only at the end of the block `start`, which does nothing else there.
+enters(l: Turns, around: List[bool], start: int) -> bool uses none =
+  if around[start] or l.after[start].len() != 1 or not around[l.after[start][0]]
+    return False
+  for k in range(around.len())
+    if around[k] and any(l.before[k].map(b -> b != start and not around[b]))
+      return False
+  True
+
+--- The lists that the blocks `around` take elements of, or `None` where they may change one.
+lists(p: mir.Program, f: mir.Func, around: List[bool]) -> List[int]? uses none =
+  var out: List[int] = []
+  for k in range(around.len())
+    if around[k]
+      let insts = p.blocks[f.blocks.at + k].insts.copy()
+      for i in range(insts.at, insts.at + insts.len)
+        match p.insts[i]
+          mir.Copy(_, _) | mir.Compute(_, _, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) -> ()
+          mir.CallRt(_, callee, args) ->
+            if p.calls[callee].name == "list_at"
+              let id = local(p.operands[args.at]) else return None
+              if id not in out
+                out.append(id)
+            else if p.calls[callee].name not in ["list_len", "sqrt"]
+              return None
+          mir.Call(_, _, _) | mir.CallIndirect(_, _, _, _, _) | mir.AddrOf(_, _) | mir.Atomic(_, _, _, _, _, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.PtrTo(_, _, _, _) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) ->
+            return None
+  Some(out)
+
+--- The sizes of the elements of the lists that `p` takes or adds elements of.
+pkg sizes(p: mir.Program) -> List[int] uses none =
+  var out: List[int] = []
+  for i in p.insts
+    let n = size_of(p, i)
+    if n != 0 and n not in out
+      out.append(n)
+  out
+
+--- For each local of `f`, the size of the element of a list that it is the address of, or 0.
+pkg elements(t: Turns, p: mir.Program, f: mir.Func) -> List[int] uses none =
+  var out: List[int] = []
+  for id in range(f.locals.len)
+    var size = 0
+    for (i, w) in enumerate(t.writes[id])
+      let n = size_of(p, p.insts[w.inst])
+      size = if i == 0 or n == size then n else 0
+      if size == 0
+        break
+    out.append(if id < f.params then 0 else size)
+  out
+
+--- The size of the element that `i` gives the address of, or 0.
+size_of(p: mir.Program, i: mir.Inst) -> int uses none =
+  if i is mir.CallRt(_, callee, args)
+    if p.calls[callee].name == "list_at" or p.calls[callee].name == "list_push"
+      let of = args.at + (if p.calls[callee].name == "list_at" then 2 else 1)
+      if p.operands[of].copy() is mir.IntLit(n)
+        return int(n)
+  0
+
+--- For each local of `f`, whether it is an `int` that is never negative: one that every write makes by a constant, by a
+--- copy of another such local, or as the checked sum or product of two.
+never_negative(p: mir.Program, f: mir.Func, writes: List[List[Write]]) -> List[bool] uses none =
+  let int = mir.Int(mir.IntTy(bits: 64, signed: True))
+  var out: List[bool] = []
+  for i in range(f.locals.len)
+    out.append(i >= f.params and writes[i].len() > 0 and p.tys[f.locals.at + i] == int)
+  for i in range(f.pins.at, f.pins.at + f.pins.len)
+    let slots = p.pins[i].slots.copy()
+    for k in range(slots.at, slots.at + slots.len)
+      out[p.slots[k].id] = False
+  for k in range(f.blocks.at, f.blocks.at + f.blocks.len)
+    let insts = p.blocks[k].insts.copy()
+    for i in range(insts.at, insts.at + insts.len)
+      if p.insts[i] is mir.AddrOf(_, id)
+        out[id] = False
+  var again = any(out)
+  while again
+    again = False
+    for id in range(out.len())
+      if out[id] and not all(writes[id].map(w -> stays(p, p.insts[w.inst], out)))
+        out[id] = False
+        again = True
+  out
+
+--- Whether `i` writes an `int` that is not negative, when the locals of `known` are not.
+stays(p: mir.Program, i: mir.Inst, known: List[bool]) -> bool uses none =
+  match i
+    mir.Copy(_, src) -> positive(src, known)
+    mir.Compute(_, op, _, args) -> (op == mir.AddChecked() or op == mir.MulChecked()) and positive(p.operands[args.at], known) and positive(p.operands[args.at + 1], known)
+    mir.Call(_, _, _) | mir.CallIndirect(_, _, _, _, _) | mir.CallRt(_, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) | mir.AddrOf(_, _) | mir.Atomic(_, _, _, _, _, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.PtrTo(_, _, _, _) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> False
+
+positive(o: mir.Operand, known: List[bool]) -> bool uses none =
+  match o
+    mir.Local(id) -> known[id]
+    mir.IntLit(v) -> v >= 0
+    mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> False
+
+--- The locals that `i` writes.
+written(p: mir.Program, i: mir.Inst) -> List[int] uses none =
+  match i
+    mir.Copy(dst, _) | mir.Load(dst, _, _) | mir.AddrOf(dst, _) | mir.PtrTo(dst, _, _, _) | mir.Retag(dst, _, _, _) -> [dst]
+    mir.Call(dsts, _, _) | mir.CallIndirect(dsts, _, _, _, _) ->
+      var out: List[int] = []
+      for k in range(dsts.at, dsts.at + dsts.len)
+        out.append(p.ids[k])
+      out
+    mir.Compute(dst, _, _, _) | mir.CallRt(dst, _, _) | mir.Atomic(dst, _, _, _, _, _, _) ->
+      match dst
+        Some(id) -> [id]
+        None -> []
+    mir.Store(_, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.Freeze(_, _) | mir.Thaw(_) -> []
+
+--- The blocks that `t` goes on to.
+next(p: mir.Program, t: mir.Term) -> List[int] uses none =
+  match t
+    mir.Jump(to) | mir.Suspend(to) -> [to]
+    mir.Branch(_, yes, no) -> [yes, no]
+    mir.Switch(_, targets, otherwise) -> switched(p, targets, otherwise)
+    mir.Par(tasks, join) -> switched(p, tasks, join)
+    mir.Return(_) | mir.TailCall(_, _) | mir.TailCallIndirect(_, _, _, _) | mir.Panic(_) | mir.PanicFields(_, _, _) | mir.TaskEnd() | mir.Unwind(_) -> []
+
+switched(p: mir.Program, to: mir.Run, otherwise: int) -> List[int] uses none =
+  var out = [otherwise]
+  for k in range(to.at, to.at + to.len)
+    out.append(p.ids[k])
+  out

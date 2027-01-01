@@ -294,6 +294,7 @@ rt_fns! {
     BytesAt = "bytes_at" / 2 -> 1,
     BytesFind = "bytes_find" / 2 -> 1,
     BytesSlice = "bytes_slice" / 3 -> 1,
+    MapFindPart = "map_find_part" / 4 -> 1,
     Utf8Check = "utf8_check" / 1 -> 1,
     HexCheck = "hex_check" / 1 -> 1,
     HexDecode = "hex_decode" / 1 -> 1,
@@ -315,23 +316,27 @@ rt_fns! {
     SumF64 = "sum_f64" / 2 -> 1,
     Copysign = "copysign" / 2 -> 1,
     FloatCmp = "float_cmp" / 2 -> 1,
+    StrCmp = "str_cmp" / 2 -> 1,
     IsNan = "is_nan" / 1 -> 1,
     IsInf = "is_inf" / 1 -> 1,
     IsFinite = "is_finite" / 1 -> 1,
     RoundEven = "roundeven" / 1 -> 1,
     RoundAway = "round_away" / 1 -> 1,
+    Sqrt = "sqrt" / 1 -> 1,
     Logb = "logb" / 1 -> 1,
     F64ToBits = "f64_to_bits" / 1 -> 1,
     FloatHex = "float_hex" / 1 -> 1,
     ParseHexFloat = "parse_hex_float" / 2 -> 1,
     F64FromBits = "f64_from_bits" / 1 -> 1,
     ListNew = "list_new" / 2 -> 1,
+    ListFilled = "list_filled" / 3 -> 1,
     ListStoreAs = "list_store_as" / 3 -> 0,
     ListPush = "list_push" / 2 -> 1,
     ListLen = "list_len" / 1 -> 1,
     ListData = "list_data" / 1 -> 1,
     ListAt = "list_at" / 3 -> 1,
     ListCopy = "list_copy" / 1 -> 1,
+    ListRepeat = "list_repeat" / 2 -> 1,
     MapNew = "map_new" / 3 -> 1,
     MapFind = "map_find" / 2 -> 1,
     MapMissing = "map_missing" / 5 -> 0,
@@ -583,7 +588,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 374, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 379, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

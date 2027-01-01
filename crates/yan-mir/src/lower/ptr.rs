@@ -138,7 +138,11 @@ impl<'m> Fn<'_, 'm> {
                 };
                 if !(self.pinned.iter()).any(|p| p.slots.iter().any(|(l, _)| *l == first)) {
                     let size = m.elem.size;
-                    self.pinned.push(Pin { size, slots });
+                    self.pinned.push(Pin {
+                        size,
+                        key: false,
+                        slots,
+                    });
                 }
                 let a = self.local(I64);
                 self.emit(Inst::AddrOf {
@@ -292,4 +296,11 @@ pub(super) fn takes_list_ptr(defs: &[&y::FnDef]) -> bool {
     defs.iter()
         .filter_map(|f| f.body.as_ref())
         .any(|b| yan_core::facts::calls(b, "std.ptr.as_ptr"))
+}
+
+/// Whether some function of `defs` takes the address of a local (`Ptr.of`).
+pub(super) fn takes_ptr(defs: &[&y::FnDef]) -> bool {
+    defs.iter()
+        .filter_map(|f| f.body.as_ref())
+        .any(|b| yan_core::facts::calls(b, "std.ptr.of"))
 }

@@ -153,6 +153,7 @@ impl<'m> Fn<'_, 'm> {
             ret: w.ret(s).tys(),
             locals: self.locals,
             pinned: self.pinned,
+            lists: self.lists,
             blocks: self.blocks,
         })
     }

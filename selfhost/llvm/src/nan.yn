@@ -2,6 +2,35 @@
 --- operand of `+`, `-`, `*` or `/` gives a NaN, and a comparison reads only whether an operand is one, so the bits of a
 --- local that nothing else reads need no choice. Every other read of it settles them first.
 
+---
+--- A program in which nothing tells one NaN from another needs no choice at all (`blind_program`).
+
+--- The runtime functions that read no float but to compute with it or show it: a NaN shows as `nan` whatever its bits.
+blind_calls() -> List[str] uses none = ["alloc", "assert_text", "bytes_copy", "bytes_free", "bytes_index", "bytes_len", "bytes_of_str", "bytes_lossy", "bytes_slice", "char_count", "closure_alloc", "concat", "div_i64", "dq_limit", "env_free", "env_take", "eprint", "fail_main", "hook_arg", "hook_begin", "hook_end", "hook_out", "int_to_f64", "is_finite", "is_inf", "is_nan", "json_dump", "json_parse", "list_at", "list_copy", "list_free", "list_insert", "list_len", "list_filled", "list_new", "list_push", "list_remove", "list_repeat", "list_reserve", "list_reverse", "list_slice", "map_at", "map_copy", "map_find", "map_find_part", "map_free", "map_len", "map_missing", "map_new", "map_push", "map_remove", "parse_float", "parse_int", "print", "read_all", "read_line", "replay_div", "round_away", "round_f64", "roundeven", "show_bool", "show_f64", "show_fixed", "show_float", "show_i64", "show_u64", "sqrt", "str_eq", "str_ends", "str_free", "str_join", "str_pred", "str_repeat", "str_slice", "str_split", "str_split_lines", "str_starts", "str_strip", "trunc_f64", "utf8_check"]
+
+--- Whether no part of `p` can tell one NaN from another: it calls only such functions of the runtime and none of C, has no
+--- code that could read a float as something else, and does not ask for the bits of one.
+pkg blind_program(p: mir.Program) -> bool uses none =
+  if p.exports.len() > 0 or any(p.funcs.map(f -> f.is_unsafe))
+    return False
+  let blind = blind_calls()
+  let knows = p.calls.map(c -> c.name not in blind)
+  for i in p.insts
+    match i
+      mir.Compute(_, op, t, _) ->
+        if t == mir.F64() and op != mir.Neg() and reading(op) == Sees()
+          return False
+      mir.CallRt(_, f, _) ->
+        if knows[f]
+          return False
+      mir.PtrTo(_, _, _, _) | mir.Atomic(_, _, _, _, _, _, _) ->
+        return False
+      mir.Copy(_, _) | mir.Call(_, _, _) | mir.CallIndirect(_, _, _, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) | mir.AddrOf(_, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> ()
+  for o in p.operands
+    if o is mir.CFnRef(_)
+      return False
+  True
+
 --- What an operation on floats does with a NaN operand: gives a NaN, reads only that it is one, or reads its bits.
 @derive(Eq)
 type Reading = Passes() | Asks() | Sees()
@@ -58,7 +87,8 @@ settled(p: mir.Program, i: mir.Inst, known: List[bool]) -> List[int] uses none =
       for k in range(dsts.at, dsts.at + dsts.len)
         out.append(p.ids[k])
       out
-    mir.CallRt(dst, _, _) | mir.Atomic(dst, _, _, _, _, _, _) -> written(dst)
+    mir.CallRt(dst, f, _) -> if p.calls[f].name == "sqrt" then [] else written(dst)
+    mir.Atomic(dst, _, _, _, _, _, _) -> written(dst)
     mir.Load(dst, _, _) | mir.AddrOf(dst, _) | mir.PtrTo(dst, _, _, _) | mir.Retag(dst, _, _, _) -> [dst]
     mir.Store(_, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.Freeze(_, _) | mir.Thaw(_) -> []
 

@@ -42,7 +42,6 @@ pub(super) static MATH1: &[Id] = &[
     STD_MATH_ERFC,
     STD_MATH_LGAMMA,
     STD_MATH_TGAMMA,
-    STD_MATH_SQRT,
 ];
 
 pub(super) static MATH2: &[Id] = &[

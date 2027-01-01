@@ -6,13 +6,21 @@
 --- What the functions of a program share. `entries` has the function that C calls for each one it is given; `strs` holds
 --- the slot of each text's block, which `main` fills; `kinds` holds the bytes of each panic kind by its text; `outside`
 --- are the runtime functions made so far, by name; `arms` is the flag of `listat.yn`; `by_address` is the convention of a call of an address; `headers`
---- is the start of the list blocks (`listat.yn`), absent when the optimizer is told no facts (RFC 0242 D5).
-pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func], pkg arms: ffi.llvm.Value?, pkg by_address: ffi.llvm.Convention, pkg headers: ffi.llvm.Place? }
+--- is the start of the list blocks (`listat.yn`), absent when the optimizer is told no facts (RFC 0242 D5);
+--- `blind` is set when the program cannot tell one NaN from another (`nan.yn`).
+pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func], pkg arms: ffi.llvm.Value?, pkg by_address: ffi.llvm.Convention, pkg headers: ffi.llvm.Place?, pkg sizes: Map[int, Reach], pkg blind: bool }
+
+--- What an access of an element of a list keeps to and leaves alone. A block holds the elements of one list, so those of
+--- lists whose elements differ in size lie apart, and the start of a list block lies apart from all of them.
+pkg type Reach = { pkg within: ffi.llvm.Place, pkg without: ffi.llvm.Place }
 
 --- The function being made, in the MIR and in LLVM: its first block, which stays open for stack slots until the end; the block of each
 --- block of the MIR and the slot of each local, which for a part of a value in memory is where that value starts; where its results go when registers cannot hold them; which locals hold a NaN
---- that is still open (`nan.yn`); a block that panics for each kind that needs no operands; and the block that the next instruction goes into.
-pkg type Body = { pkg f: mir.Func, pkg func: ffi.llvm.Func, pkg first: ffi.llvm.Block, pkg blocks: List[ffi.llvm.Block], pkg slots: List[ffi.llvm.Value?], pkg parts: List[mir.Part?], pkg area: ffi.llvm.Value?, pkg open: List[bool], pkg bad: Map[str, ffi.llvm.Block], pkg here: ffi.llvm.Block }
+--- that is still open (`nan.yn`); its loops and the starts of lists read before them (`turns.yn`); a block that panics for each kind that needs no operands; and the block of the MIR being made and the LLVM block that the next instruction goes into.
+pkg type Body = { pkg f: mir.Func, pkg func: ffi.llvm.Func, pkg first: ffi.llvm.Block, pkg blocks: List[ffi.llvm.Block], pkg slots: List[ffi.llvm.Value?], pkg parts: List[mir.Part?], pkg area: ffi.llvm.Value?, pkg open: List[bool], pkg turns: turns.Turns, pkg sizes: List[int], pkg ahead: List[Start], pkg bad: Map[str, ffi.llvm.Block], pkg block: int, pkg here: ffi.llvm.Block }
+
+--- The start of a list as it is before a loop, in slots: the address of the elements and their count.
+pkg type Start = { pkg of: turns.Ahead, pkg data: ffi.llvm.Value, pkg count: ffi.llvm.Value }
 
 --- The types of `r` that a value stands for: all but `unit`.
 pkg held(p: mir.Program, r: mir.Run) -> List[mir.Ty] uses none =
@@ -98,6 +106,14 @@ pkg enter(var g: G, var b: Body, to: ffi.llvm.Block) uses llvm =
   ffi.llvm.enter(&g.m, to)
   b.here = to.copy()
 
+--- Tells LLVM that `v` holds.
+pkg assume(var g: G, v: ffi.llvm.Value) uses llvm =
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  let nothing = ffi.llvm.void_ty(&g.m)
+  let sig = ffi.llvm.fn_ty(&g.m, nothing, [bit])
+  let f = ffi.llvm.intrinsic(&g.m, "llvm.assume", [], sig)
+  let _ = ffi.llvm.call(&g.m, f, [v.copy()], ffi.llvm.MayTail())
+
 --- A stack slot for `n` words, which lives as long as the call.
 pkg room(var g: G, b: Body, n: int) -> ffi.llvm.Value uses llvm =
   let word = ffi.llvm.int_ty(&g.m, 64)
@@ -136,8 +152,10 @@ pkg value(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
   v
 
 --- A NaN result is always the same NaN (11.1, RFC 0170 D1). LLVM leaves the NaN of an operation open, so it may not
---- take the choice away.
+--- take the choice away, except in a program that cannot tell.
 pkg one_nan(var g: G, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  if g.blind
+    return v.copy()
   let is_nan = ffi.llvm.float_test(&g.m, ffi.llvm.Uno(), a: v, b: v)
   let nan = ffi.llvm.double_const(&g.m, 9221120237041090560)
   ffi.llvm.select(&g.m, cond: is_nan, yes: nan, no: v)
@@ -151,7 +169,7 @@ pkg raw(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
       match b.slots[id].copy()
         Some(from) ->
           if b.parts[id] is Some(part)
-            return memory.load(&g, from, part, t)
+            return memory.load(&g, from, part, t, 0)
           ffi.llvm.load(&g.m, held_as, from, align(t), None)
         None ->
           unreachable
@@ -226,7 +244,7 @@ pkg set(var g: G, b: Body, id: int, v: ffi.llvm.Value) uses llvm =
     Some(to) ->
       let t = g.p.tys[b.f.locals.at + id].copy()
       if b.parts[id] is Some(part)
-        memory.store(&g, base: to, part: part, v: v, t: t)
+        memory.store(&g, base: to, part: part, v: v, t: t, size: 0)
       else
         ffi.llvm.store(&g.m, v: v, to: to, align: align(t), order: None)
     None -> ()

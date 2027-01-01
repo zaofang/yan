@@ -2643,8 +2643,16 @@ fn touches_raw_memory(p: &yan_mir::Program) -> bool {
                 }
         )
     };
-    let mut blocks = p.funcs.iter().flat_map(|f| &f.blocks);
-    blocks.any(|b| b.insts.iter().any(own))
+    p.funcs.iter().any(|f| {
+        // A key's address goes to the runtime alone, which the interpreter has its own of.
+        let keys = || f.pinned.iter().filter(|p| p.key).flat_map(|p| &p.slots);
+        let key =
+            |i: &Inst| matches!(i, Inst::AddrOf { local, .. } if keys().any(|(l, _)| l == local));
+        f.blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .any(|i| own(i) && !key(i))
+    })
 }
 
 /// Whether `m` looks through a pointer or at its address. The pointer may be C's, and the

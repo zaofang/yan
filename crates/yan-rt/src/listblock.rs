@@ -48,6 +48,17 @@ impl List {
         }
     }
 
+    /// A list of `len` elements that are all zero.
+    pub(crate) fn filled(of: Stored, len: usize) -> Self {
+        let mut v = ManuallyDrop::new(vec![0u64; (len * of.size()).div_ceil(8)]);
+        List {
+            ptr: v.as_mut_ptr().cast(),
+            len,
+            cap: v.capacity(),
+            ..List::new(of)
+        }
+    }
+
     /// A list of the elements whose images are `slots`, [`List::stride`] apart.
     pub fn of(of: Stored, slots: Vec<u64>) -> Self {
         let mut l = List::new(of);
@@ -240,6 +251,39 @@ impl List {
         unsafe { core::ptr::copy_nonoverlapping(bytes[..n].as_ptr(), v.as_mut_ptr().cast(), n) };
         (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), to - from);
         l
+    }
+
+    /// The elements `n` times over, or `None` when no buffer can hold them. Elements of zero bytes come
+    /// from memory the system has zeroed.
+    pub(crate) fn repeat(&self, n: usize) -> Option<List> {
+        let one = self.bytes();
+        let size = crate::heap::checked_size(one.len(), n, isize::MAX as usize)?;
+        let len = self.len.checked_mul(n)?;
+        let mut l = List::new(self.stored());
+        let words = size.div_ceil(8);
+        let mut v = if one.iter().all(|&b| b == 0) {
+            let mut zeros = ManuallyDrop::new(vec![0u64; words]);
+            // SAFETY: the parts of a `Vec<u64>`, which has the layout of a `Buf`.
+            ManuallyDrop::new(unsafe {
+                Buf::from_raw_parts(zeros.as_mut_ptr().cast(), 0, zeros.capacity())
+            })
+        } else {
+            let mut v = ManuallyDrop::new(Buf::with_capacity(words));
+            let to: *mut u8 = v.as_mut_ptr().cast();
+            let mut done = one.len().min(size);
+            // SAFETY: the buffer has room for `size` bytes, of which the first `done` are written.
+            unsafe {
+                core::ptr::copy_nonoverlapping(one.as_ptr(), to, done);
+                while done < size {
+                    let more = done.min(size - done);
+                    core::ptr::copy_nonoverlapping(to, to.add(done), more);
+                    done += more;
+                }
+            }
+            v
+        };
+        (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), len);
+        Some(l)
     }
 
     /// A list of the elements at `indices`, which are in range.
