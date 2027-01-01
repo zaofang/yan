@@ -330,7 +330,10 @@ impl Lower<'_, '_, '_> {
         }
         // A capability trait of this module: its method takes the binding as `self`.
         let t = self.sig.cap_trait(cap);
-        if let Some(ms) = self.g.traits.get(&t) {
+        let declared =
+            yan_core::sharing::declared_by(std::slice::from_ref(&t), self.g.traits.keys());
+        if let Some(tr) = declared {
+            let ms = &self.g.traits[tr];
             let Some((_, s)) = ms.iter().find(|(n, _)| n == op) else {
                 self.err(
                     "E203",
@@ -350,7 +353,12 @@ impl Lower<'_, '_, '_> {
                 span: at,
                 paren: false,
             };
-            return self.call_sig(op, &s, Some(&recv), args, at);
+            // A copy's trait is no name of this module, so its operation is called through it.
+            let path = match *tr == t {
+                true => op.to_owned(),
+                false => format!("{tr}.{op}"),
+            };
+            return self.call_sig(&path, &s, Some(&recv), args, at);
         }
         let Some((module, _)) =
             crate::stdlib::std_trait(&t).filter(|_| crate::stdlib::STD.caps.contains(&t))

@@ -1,0 +1,30 @@
+import caps
+import fixed
+import user
+
+
+class Own:
+    a: list[int]
+
+
+impl caps.Counter for Own:
+    def get(self: Own, n: int) -> int:
+        return self.a.get(n) else -1
+
+    def find(self: Own, k: str) -> int fail caps.Missing:
+        return k.char_count()
+
+
+def here(n: int) -> int uses counter:
+    return counter.get(n) + user.through(n)
+
+
+def main() uses io:
+    with counter = fixed.Fixed(k=1, only="a"):
+        io.print(f"{caps.twice(4)} {user.through(4)} {here(4)} {counter.get(4)}")
+        io.print(f"{user.found('a') else _ -> -1}")
+        io.print(f"{user.found('b') else e -> e.k.char_count() + 90}")
+        with counter = Own(a=[10, 20, 30]):
+            io.print(f"{here(1)}")
+            io.print(f"{user.found('xyz') else _ -> -1}")
+        io.print(f"{counter.get(1)}")

@@ -61,8 +61,8 @@ fn holds_library(items: &[j::Item], t: &str) -> bool {
 /// What a set of modules declares under one capability name.
 #[derive(Default)]
 struct Found {
-    /// The first module that declares the user capability's trait.
-    user: Option<String>,
+    /// The modules that declare a user capability's trait of the name.
+    users: Vec<String>,
     library: bool,
 }
 
@@ -86,32 +86,35 @@ impl Linker<'_> {
         }
         let before = self.queue.len();
         for (t, homes) in homes {
-            if built_in_type(&t)
-                || own
-                    .iter()
-                    .any(|it| matches!(&it.kind, j::ItemKind::Trait(d) if d.name == t))
-            {
+            if built_in_type(&t) {
                 continue;
             }
-            let found = self.user_capability(own, &t, &homes);
-            match found.user {
-                Some(module) => self.need(&module, &t),
-                // What a home or package declares is the library's capability: elaboration
-                // finds no extern block of it where R1064 hides the block (`cap_names`).
-                None if found.library => {
-                    self.cap_libraries.insert(t);
-                }
-                None => {}
+            let here =
+                (own.iter()).any(|it| matches!(&it.kind, j::ItemKind::Trait(d) if d.name == t));
+            let found = match here {
+                true => self.declared_in(own, &t, homes.into_iter().collect()),
+                false => self.user_capability(own, &t, &homes),
+            };
+            // Two homes may each mean a trait of their own: both come in, and elaboration
+            // reports the name they share (`cap_names`, #5107).
+            for module in found.users.iter().filter(|m| **m != this) {
+                self.need(module, &t);
+            }
+            // What a home or package declares is the library's capability: elaboration
+            // finds no extern block of it where R1064 hides the block (`cap_names`).
+            if !here && found.users.is_empty() && found.library {
+                self.cap_libraries.insert(t);
             }
         }
         self.queue.len() > before
     }
 
-    /// What the capability trait `t` that items of `homes` use is: the module whose
-    /// `@capability` trait it is, when it is a user capability, or a foreign library's.
+    /// What the capability trait `t` that items of `homes` use is: each module of `homes` whose
+    /// `@capability` trait it is, when it is a user capability, or a foreign library's. Where no
+    /// home declares it, it is one of their packages': one already linked, or the first.
     fn user_capability(&mut self, own: &[j::Item], t: &str, homes: &BTreeSet<String>) -> Found {
         let mut found = self.declared_in(own, t, homes.iter().cloned().collect());
-        if found.user.is_none() && !found.library {
+        if found.users.is_empty() && !found.library {
             // No home declares either: the packages of the homes may. The copies' homes say
             // which capability the module's own uses pass on, so they alone are asked when there
             // are any: a dependency's `uses c` is never a capability of the package using it.
@@ -130,9 +133,14 @@ impl Linker<'_> {
                 }
             }
             found = self.declared_in(own, t, scope);
+            let linked = |m: &String| self.done.contains(&(m.clone(), t.to_owned()));
+            match found.users.iter().any(linked) {
+                true => found.users.retain(linked),
+                false => found.users.truncate(1),
+            }
             // A dependency's ffi modules are never visible (R1064): its libraries, and those of
             // its own dependencies (R1031), are known by name.
-            if found.user.is_none() && !found.library {
+            if found.users.is_empty() && !found.library {
                 found.library = asked.iter().any(|h| self.reaches_library(h, t));
             }
         }
@@ -165,8 +173,8 @@ impl Linker<'_> {
                     None => (false, false),
                 }
             };
-            if user && found.user.is_none() {
-                found.user = Some(m);
+            if user {
+                found.users.push(m);
             }
             found.library |= library;
         }

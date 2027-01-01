@@ -97,16 +97,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (Some((cap, h)), Some(op)) = (own.or_else(std), c.path.last()) else {
             return Ok(false);
         };
-        let suffix = yan_core::trait_call::method_suffix(Some(&cap), op);
         let types = self.handler_types();
-        let impls: Vec<(usize, usize)> = {
-            let mono = self.mono.borrow();
-            types
-                .iter()
-                .enumerate()
-                .filter_map(|(i, t)| mono.by_name.get(&format!("{t}{suffix}")).map(|d| (i, *d)))
-                .collect()
-        };
+        let impls = self.implementers(&types, &cap, op);
         if impls.is_empty() {
             return Ok(false);
         }
@@ -175,6 +167,29 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(true)
     }
 
+    /// The methods that run the operation `op` of the trait `tr`, each with its type's position in
+    /// `types`.
+    fn implementers(&self, types: &[String], tr: &[String], op: &str) -> Vec<(usize, usize)> {
+        let suffix = yan_core::trait_call::method_suffix(Some(tr), op);
+        let mono = self.mono.borrow();
+        (types.iter().enumerate())
+            .filter_map(|(i, t)| mono.by_name.get(&format!("{t}{suffix}")).map(|d| (i, *d)))
+            .collect()
+    }
+
+    /// What `c` returns, if it is an operation of a capability whose trait the module declares:
+    /// every handler's method returns what the trait says.
+    pub(super) fn user_result(&self, c: &y::Call) -> R<Option<Shape>> {
+        let (Some((tr, _)), Some(op)) = (self.user_operation(c), c.path.last()) else {
+            return Ok(None);
+        };
+        let Some(&(_, def)) = self.implementers(&self.handler_types(), &tr, op).first() else {
+            return Ok(None);
+        };
+        let func = self.mono.borrow_mut().instance(self.types, def)?;
+        Ok(Some(self.sig(func).ret.clone()))
+    }
+
     /// The type of `handler` where it is a variant without fields, written by its name:
     /// `with metrics = Quiet()`.
     fn fieldless(&self, handler: &y::Atom) -> Option<y::Type> {
@@ -198,12 +213,17 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(y::Arg::Value(_, y::Atom::Name(h, _), _)) = c.args.first() else {
             return None;
         };
-        self.user_cap(h).then(|| (self.caps[h].path.clone(), h))
+        Some((vec![self.user_trait(h)?.clone()], h))
     }
 
     /// Whether `name` is a capability in scope whose trait the module declares.
     pub(super) fn user_cap(&self, name: &str) -> bool {
-        (self.caps.get(name)).is_some_and(|t| self.types.traits.contains(&t.path.join(".")))
+        self.user_trait(name).is_some()
+    }
+
+    /// The trait of the capability in scope `name`, where the module holds it.
+    fn user_trait(&self, name: &str) -> Option<&String> {
+        yan_core::sharing::declared_by(&self.caps.get(name)?.path, &self.types.traits)
     }
 
     /// Calls the method `def` on the handler in the block at `addr`, as any call passes a value

@@ -1,0 +1,15 @@
+import a
+
+
+class One:
+    k: int
+
+
+impl a.Counter for One:
+    def get(self: One, n: int) -> int:
+        return n + self.k
+
+
+def main() uses io:
+    with counter = One(k=1):
+        io.print(f"{a.twice(4)}")

@@ -1,0 +1,16 @@
+import caps
+
+
+pkg class Fixed:
+    pkg k: int
+    pkg only: str
+
+
+impl caps.Counter for Fixed:
+    def get(self: Fixed, n: int) -> int:
+        return n + self.k
+
+    def find(self: Fixed, k: str) -> int fail caps.Missing:
+        if k != self.only:
+            fail caps.Missing(k=k)
+        return self.k

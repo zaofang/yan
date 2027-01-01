@@ -4268,8 +4268,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         else {
             return false;
         };
-        (self.g.traits.get(&cap.path.join(".")))
-            .is_some_and(|t| t.sigs.iter().any(|f| f.path.last() == Some(op)))
+        yan_core::sharing::declared_by(&cap.path, self.g.traits.keys()).is_some_and(|t| {
+            self.g.traits[t]
+                .sigs
+                .iter()
+                .any(|f| f.path.last() == Some(op))
+        })
     }
 
     /// E201 where a value argument's known type cannot be its parameter's, as for a `let` of

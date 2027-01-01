@@ -1,0 +1,6 @@
+@capability
+pub trait Counter:
+    def get(self: Self, n: int) -> int: ...
+
+pub def twice(n: int) -> int uses counter:
+    return counter.get(n) * 2

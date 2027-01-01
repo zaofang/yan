@@ -970,8 +970,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(v[ok_at..ok_at + want.width()].to_vec())
     }
 
-    /// The `Result` a fallible std call `c` makes, for `?` on it.
+    /// The `Result` a fallible std call `c`, or an operation of the program's own capability, makes,
+    /// for `?` on it.
     fn intrinsic_result(&mut self, c: &y::Call) -> R<Option<Shape>> {
+        if let Some(s) = self.user_result(c)? {
+            return Ok(Some(s));
+        }
         let cancelled = Shape::Rec(self.std_name("error", "Cancelled"), Vec::new());
         let cancelled = || cancelled.clone();
         Ok(match registry::id(&c.path.join(".")) {

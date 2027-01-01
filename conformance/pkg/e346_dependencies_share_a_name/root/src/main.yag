@@ -1,0 +1,10 @@
+pub class F:
+    k: int
+
+impl one.Counter for F:
+    def get(self: F, n: int) -> int:
+        return n + self.k
+
+pub def main() uses io:
+    with counter = F(k=1):
+        io.print(f"{one.twice(4)} {two.thrice(4)}")

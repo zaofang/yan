@@ -1,0 +1,7 @@
+@capability
+pkg trait Counter:
+    def get(self: Self, n: int) -> int: ...
+
+
+pkg def twice(n: int) -> int uses counter:
+    return counter.get(n) * 2
