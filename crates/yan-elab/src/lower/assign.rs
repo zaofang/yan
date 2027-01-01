@@ -564,48 +564,54 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// `d[k] op= v` inserts the value type's default first when `k` is missing (R438).
+    /// `d[k] op= v` inserts the value type's default first when `k` is missing (R438, R911), as
+    /// `if k not in d: d[k] = default` does. `vt` is what the map holds.
     pub(super) fn insert_default(
         &mut self,
+        place: &j::Expr,
         d: &j::Expr,
         k: &j::Expr,
-        kt: &Ty,
         vt: &Ty,
         at: Span,
     ) -> R<()> {
-        if !matches!(k.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_)) {
-            return unsupported(yan_diag::message("E017.d_k_op", &[]));
-        }
-        let j::ExprKind::Name(dn) = &d.kind else {
-            return unsupported(yan_diag::message("E017.d_k_op_receiver", &[]));
+        let ex = |kind| j::Expr {
+            kind,
+            span: at,
+            paren: false,
         };
-        let lit = |l| Atom::Lit(l, at);
-        let zero = match vt {
-            Ty::Int => lit(Literal::Int("0".into())),
-            Ty::Float => lit(Literal::Float("0.0".into())),
-            Ty::Str => lit(Literal::Str(String::new())),
-            _ => {
-                return unsupported(yan_diag::message(
-                    "E017.d_k_op_2",
-                    &[("vt", &self.ty_text(vt).to_string())],
-                ));
-            }
+        let default = match vt {
+            Ty::List(_) => Some(j::ExprKind::List(Vec::new())),
+            Ty::BigInt => zero(&Ty::Int),
+            _ => zero(vt),
         };
-        let (ka, kty) = self.atom(k, Some(kt))?;
-        self.expect(&kty, kt, k.span);
-        let ka = self.owned_key(k, ka, kt, k.span);
-        let c = call(
-            "std.dict.setdefault",
-            vec![kt.targ(), vt.targ()],
-            vec![
-                Arg::Value(Conv::Inout, Atom::Name(dn.clone(), d.span), d.span),
-                Arg::Value(Conv::Sink, ka, k.span),
-                Arg::Value(Conv::Sink, zero, at),
-            ],
-            at,
-        );
-        self.tmp(vt, Rhs::Call(c), at);
-        Ok(())
+        let Some(default) = default else {
+            return unsupported(yan_diag::message(
+                "E017.d_k_op_2",
+                &[("vt", &self.ty_text(vt).to_string())],
+            ));
+        };
+        let missing = j::ExprKind::Compare("not in", Box::new(k.clone()), Box::new(d.clone()));
+        let insert = j::Stmt {
+            kind: j::StmtKind::Assign {
+                target: place.clone(),
+                ty: None,
+                value: ex(default),
+            },
+            span: at,
+        };
+        self.stmt(&j::Stmt {
+            kind: j::StmtKind::If {
+                arms: vec![(
+                    ex(missing),
+                    j::Block {
+                        inline: false,
+                        stmts: vec![insert],
+                    },
+                )],
+                els: None,
+            },
+            span: at,
+        })
     }
 
     pub(super) fn ty_of_local(&self, e: &j::Expr) -> Option<Ty> {
@@ -645,6 +651,7 @@ impl Lower<'_, '_, '_> {
             j::ExprKind::Index(b, _) => match self.ty_of_local(b)? {
                 Ty::List(t) | Ty::View(t) | Ty::MutView(t) => Some(*t),
                 Ty::Dict(_, v) => Some(*v),
+                Ty::Coll("sorted_dict", mut ts) => ts.pop(),
                 _ => None,
             },
             _ => None,

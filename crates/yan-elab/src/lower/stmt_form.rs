@@ -26,8 +26,8 @@ impl Lower<'_, '_, '_> {
                 // A dict key is lowered at the key type, so `d[0 + 0]` of a `dict[uint8, _]` is
                 // a `uint8` as it is unpinned.
                 let key = match self.ty_of_local(&b) {
-                    Some(Ty::Dict(k, _)) => Some(*k),
-                    _ => None,
+                    Some(t) => map_kv(&t).map(|(k, _)| k),
+                    None => None,
                 };
                 // The parts of an array's tuple index are pinned each, so it stays a tuple.
                 let k = match &k.kind {
@@ -251,9 +251,9 @@ impl Lower<'_, '_, '_> {
                     paren: false,
                 };
                 if let j::ExprKind::Index(d, k) = &target.kind
-                    && let Some(Ty::Dict(kt, vt)) = self.ty_of_local(d)
+                    && let Some((_, vt)) = self.ty_of_local(d).as_ref().and_then(map_kv)
                 {
-                    self.insert_default(d, k, &kt, &vt, at)?;
+                    self.insert_default(target, d, k, &vt, at)?;
                 }
                 self.assign(target, None, &bin, at)?;
             }
