@@ -1,0 +1,69 @@
+--- Two queries over generated tables held as columns: revenue by region and month of the orders in a range of days,
+--- through a hash join with the customers, and the items ordered most.
+
+type Orders = {
+    customer: List[int],
+    item: List[int],
+    qty: List[int],
+    price: List[float],
+    day: List[int],
+}
+
+type Group = { region: int, month: int, revenue: float, orders: int }
+
+type Item = { id: int, qty: int }
+
+next(var x: int) -> int =
+  x = (x * 1103515245 + 12345) % 2147483648
+  x // 65536
+
+orders(n: int, customers: int, seed: int) -> Orders =
+  var x = seed
+  var o = Orders(customer: [], item: [], qty: [], price: [], day: [])
+  for _ in range(0, n)
+    o.customer.append((next(&x) % customers) * 7 + 3)
+    o.item.append((next(&x) * 32768 + next(&x)) % 40000)
+    o.qty.append(next(&x) % 9 + 1)
+    o.price.append(float(next(&x) % 10000) / 100.0)
+    o.day.append(next(&x) % 730)
+  o
+
+by_region(o: Orders, customers: int) uses io =
+  var region: Map[int, int] = {}
+  for i in range(0, customers)
+    region[i * 7 + 3] = (i * 31) % 25
+  var groups: Map[int, Group] = {}
+  for i in range(0, o.day.len())
+    let day = o.day[i]
+    if day >= 90 and day < 600
+      let r = region[o.customer[i]]
+      let month = day // 30
+      let key = r * 100 + month
+      let revenue = o.price[i] * float(o.qty[i])
+      if key in groups
+        groups[key].revenue += revenue
+        groups[key].orders += 1
+      else
+        groups[key] = Group(region: r, month: month, revenue: revenue, orders: 1)
+  let out = sorted(groups.values(), key: g -> (-g.revenue, g.region, g.month))
+  io.print("groups \(out.len())")
+  for g in out[0..10]
+    io.print("\(g.region) \(g.month) \(g.revenue:.2f) \(g.orders)")
+
+by_item(o: Orders) uses io =
+  var totals: Map[int, int] = {}
+  for i in range(0, o.item.len())
+    totals[o.item[i]] += o.qty[i]
+  let out = sorted(totals.items().map(e -> Item(id: e[0], qty: e[1])), key: t -> (-t.qty, t.id))
+  io.print("items \(out.len())")
+  for t in out[0..10]
+    io.print("\(t.id) \(t.qty)")
+
+main() uses io =
+  let words = io.read_all().split()
+  let n = words[0].parse_int() else 0
+  let customers = words[1].parse_int() else 1
+  let seed = words[2].parse_int() else 0
+  let o = orders(n: n, customers: customers, seed: seed)
+  by_region(o, customers)
+  by_item(o)

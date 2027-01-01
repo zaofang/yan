@@ -1,0 +1,39 @@
+--- A service that answers one JSON request a line: an order is added to its user's account, or an account is read.
+
+@derive(Wire)
+type Item = { sku: str, qty: int, price: float }
+
+@derive(Wire)
+type Request = { id: int, op: str, user: str, items: List[Item] }
+
+@derive(Wire)
+type Reply = { id: int, ok: bool, user: str, orders: int, units: int, cents: int }
+
+type Account = { orders: int, units: int, cents: int }
+
+answer(r: Request, var accounts: Map[str, Account]) -> Reply =
+  if r.op == "add"
+    var units = 0
+    var cents = 0
+    for item in r.items
+      units += item.qty
+      cents += item.qty * int(math.round(item.price * 100.0))
+    if r.user not in accounts
+      accounts[r.user.copy()] = Account(orders: 0, units: 0, cents: 0)
+    accounts[r.user].orders += 1
+    accounts[r.user].units += units
+    accounts[r.user].cents += cents
+  let a = accounts.get(
+      r.user,
+  ) else return Reply(id: r.id, ok: False, user: r.user.copy(), orders: 0, units: 0, cents: 0)
+  Reply(id: r.id, ok: True, user: r.user.copy(), orders: a.orders, units: a.units, cents: a.cents)
+
+main() uses io =
+  var accounts: Map[str, Account] = {}
+  var replies: List[str] = []
+  for line in io.read_all().splitlines()
+    let r = json.parse[Request](line) else
+      replies.append("{\"error\":\"bad request\"}")
+      continue
+    replies.append(json.dump(answer(r, &accounts)))
+  io.print("\n".join(replies))

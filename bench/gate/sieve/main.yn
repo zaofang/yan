@@ -1,0 +1,22 @@
+--- Primes up to `n` by the sieve of Eratosthenes: how many, the last one and a rolling hash of all.
+
+main() uses io =
+  let n = io.read_all().strip().parse_int() else 0
+  var composite = [False] * (n + 1)
+  var i = 2
+  while i * i <= n
+    if not composite[i]
+      var j = i * i
+      while j <= n
+        composite[j] = True
+        j += i
+    i += 1
+  var count = 0
+  var last = 0
+  var hash = 0
+  for p in range(2, n + 1)
+    if not composite[p]
+      count += 1
+      last = p
+      hash = (hash * 31 + p) % 1000000007
+  io.print("\(count) \(last) \(hash)")
