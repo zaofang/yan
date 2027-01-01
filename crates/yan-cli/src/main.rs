@@ -337,13 +337,19 @@ enum Command {
         /// Check for every supported target, and name the targets of a diagnostic that only some have (R1687).
         #[arg(long, conflicts_with = "target")]
         all_targets: bool,
+        /// Report on stderr the steps of each evaluation at stage 0 (10.4).
+        #[arg(long)]
+        stage0_profile: bool,
         /// With none, the package in the current directory: `package.yag` and its modules.
         files: Vec<PathBuf>,
     },
     /// Print a module in another surface: Yan Agent or Yan as Yan Core, Yan as Yan Agent, or as MIR text.
     View {
-        #[arg(long = "as")]
-        as_: String,
+        #[arg(long = "as", required_unless_present = "steps")]
+        as_: Option<String>,
+        /// Print the function FN, or a method as `Type.method`, one operation on each line, in the order they run; `$` is what the line above gave (R265).
+        #[arg(long, value_name = "FN", conflicts_with_all = ["as_", "strict", "bare", "check"])]
+        steps: Option<String>,
         /// Fail on spelling marks that raise did not use (RFC 0034).
         #[arg(long)]
         strict: bool,
@@ -490,7 +496,10 @@ enum Command {
         /// of the diagnostics' fixes (R1319).
         #[arg(long, value_name = "ITEM", num_args = 0..=1, require_equals = true, default_missing_value = "")]
         doc: Option<String>,
-        #[arg(required = true)]
+        /// Move the package in the current directory to the newest edition of this toolchain (20.4).
+        #[arg(long, conflicts_with_all = ["doc", "files", "json"])]
+        edition: bool,
+        #[arg(required_unless_present = "edition")]
         files: Vec<PathBuf>,
     },
     /// Demangle Yan symbols (18.7, RFC 0141): each argument, or every symbol in stdin's lines
@@ -858,14 +867,24 @@ fn run(cli: Cli) -> ExitCode {
             locked,
             offline,
             all_targets: _,
+            stage0_profile,
             files,
-        } => check(
-            &files,
-            (locked, offline),
-            format,
-            max_errors,
-            level.database(strict, false),
-        ),
+        } => {
+            if stage0_profile {
+                yan_elab::stage0_profile::start();
+            }
+            let code = check(
+                &files,
+                (locked, offline),
+                format,
+                max_errors,
+                level.database(strict, false),
+            );
+            if stage0_profile {
+                eprint!("{}", yan_elab::stage0_profile::report());
+            }
+            code
+        }
         Command::New {
             name,
             template,
@@ -1196,12 +1215,21 @@ fn run(cli: Cli) -> ExitCode {
         Command::Review { range, format } => review(&range, format),
         Command::Audit { format } => audit(format),
         Command::View {
+            steps: Some(name),
+            file,
+            ..
+        } => view_steps(&name, &file),
+        Command::View {
             as_,
             file,
             strict,
             bare,
             check,
-        } => view(&as_, &file, yan_ide::Marks { strict, bare }, check),
+            steps: None,
+        } => {
+            let as_ = as_.expect("clap asks for one of the two");
+            view(&as_, &file, yan_ide::Marks { strict, bare }, check)
+        }
         Command::Export { file, .. } => export::run(&file),
         Command::Import { file, .. } => pyimport::run(&file),
         Command::Grammar { surface, format } => {
@@ -1339,11 +1367,13 @@ fn run(cli: Cli) -> ExitCode {
             why::command(&item, &fact, matches!(format, Some(Format::Json)))
         }
         Command::Fmt { check, files } => fmt(&files, check),
+        Command::Fix { edition: true, .. } => fix_edition(),
         Command::Fix {
             dry_run,
             json,
             doc: Some(item),
             files,
+            ..
         } => fix_doc(
             &files,
             (!item.is_empty()).then_some(item.as_str()),
@@ -1355,6 +1385,7 @@ fn run(cli: Cli) -> ExitCode {
             json,
             doc: None,
             files,
+            ..
         } => fix(&files, dry_run, json),
         Command::Demangle { hash, symbols } => demangle(&symbols, hash),
         Command::Hash {
@@ -1831,6 +1862,22 @@ fn view(as_: &str, file: &Path, marks: yan_ide::Marks, check: bool) -> ExitCode 
             ExitCode::FAILURE
         }
         Err(ViewError::Tool(msg)) => tool_failure(&msg),
+    }
+}
+
+/// `yan view --steps FN` ([`yan_core::steps`]).
+fn view_steps(name: &str, file: &Path) -> ExitCode {
+    let mut db = Database::new(false, false);
+    let module = match checked(&mut db, file) {
+        Ok(m) => m,
+        Err(code) => return code,
+    };
+    match yan_core::steps::steps(module, name) {
+        Some(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        None => tool_failure(&format!("no function `{name}` in {}", file.display())),
     }
 }
 
@@ -2420,6 +2467,16 @@ fn check(
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// `yan fix --edition` (20.4). An edition comes with a rule for each change that it gates, and the
+/// edition in progress, `next`, is the only one that there is.
+fn fix_edition() -> ExitCode {
+    if !Path::new("package.yag").is_file() {
+        return tool_failure("no package.yag in the current directory");
+    }
+    println!("the newest edition of this toolchain is `next`, which no package has to move to");
+    ExitCode::SUCCESS
 }
 
 fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {

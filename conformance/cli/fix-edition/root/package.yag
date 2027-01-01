@@ -1,0 +1,6 @@
+package: Package = Package(
+    name="@conf/fix_edition",
+    version="0.1.0",
+    yan="1.x",
+    edition="next",
+)

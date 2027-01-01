@@ -66,6 +66,7 @@ mod self_param;
 mod session;
 mod spin;
 mod stage0;
+pub mod stage0_profile;
 pub mod std_since;
 mod std_traits;
 mod stdlib;

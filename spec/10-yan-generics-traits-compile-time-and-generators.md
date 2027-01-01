@@ -74,7 +74,7 @@ E266, at the application, rejects what remains writable: a `type_item` or `const
 
 **Hygiene.** Names in `derived` bodies and attribute functions resolve where they are written. Reified names are collision-checked (E265). Generated items have stable paths (`Point.derived.Eq`, and `Point.attr.f.Name` for the item `Name` that `@f` on `Point` added, R1154); `yan expand` and the MCP `query` tool print them.
 
-**Incremental evaluation.** Each stage-0 call is a query keyed by the callee body hash, argument hashes, embedded file hashes and the hash of every `TypeInfo` field read, with early cutoff and local and remote caching. The 0.1.0 evaluator is a bytecode interpreter; `yan check --stage0-profile` reports steps and cache hits.
+**Incremental evaluation.** Each stage-0 call is a query keyed by the callee body hash, argument hashes, embedded file hashes and the hash of every `TypeInfo` field read, with early cutoff and local and remote caching. The 0.1.0 evaluator is a bytecode interpreter; `yan check --stage0-profile` writes to stderr a line for each place that asks for an evaluation, in source order, with what is evaluated there and its steps (R487), and a line with the sums; a place that is evaluated more than once has one line with the number of evaluations, and an evaluation that ends in an error counts (R1688, RFC 0268 D1). Cache hits join the report with the cache.
 
 **Surfaces.** Yan Core spells stage 0 `comptime`; Yan writes `#for`, `#if` and `#expr` (L5). Yan Agent has compile-time parameters in generic brackets and may apply derives, annotations and attribute functions, but cannot define reflective code; a Yan Agent function marked `@attribute` is E283 (R1156).
 

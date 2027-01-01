@@ -1,0 +1,5 @@
+spec = "10.4, 18.1"
+rows = ["R1688"]
+note = "a step is a call or an iteration of a loop (R487): `below(3)` calls itself for 2, 1 and 0, and `sum_to(5)` is one call with five iterations. The line of each place is in source order, and the diagnostics on stdout are none"
+commands = [["check", "--stage0-profile", "main.yn"]]
+milestone = "M2a"

@@ -1,0 +1,14 @@
+fn longest(let line: Str) -> i64 {
+    $: Str = std.text.strip(let line)
+    let words: Str = std.text.lower(let $)
+    $: i64 = std.text.char_count(let words)
+    $: i64 = mul_checked_i64(let $, let 2)
+    $: bool = gt_i64(let $, let 10)
+    if $ {
+        $: i64 = std.text.char_count(let words)
+        ret $
+    }
+    $: i64 = std.text.char_count(let words)
+    $: i64 = add_checked_i64(let $, let 1)
+    ret $
+}
