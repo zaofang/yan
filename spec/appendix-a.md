@@ -987,6 +987,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1663 | a `Ptr[T]` holds no `T`: `as_ptr`, a copy and a drop of the pointer, and `take` are allowed where `T` has its own `Drop` or is `@linear`; `read`, which copies the value, is E428 (RFC 0258 D4, #5147) | 6.3 |
 | R1664 | a fused comprehension (R480) under a `for`, `any` or `all` computes each element when the loop takes it, on every backend: an element that panics does so at its turn, and one the loop does not reach is not computed; it is built first when its elements have an effect other than a panic or the body writes, moves or drops what they are computed from (RFC 0259 D1 and D2, #4837) | 13.2 |
 | R1665 | `@forbid(alloc)` accepts a list comprehension that is fused (R480, R1664) and is E900 at one that is built (RFC 0259 D3, #4837) | 5.5, 5.7 |
+| R1666 | drop specialization and reuse: `reuse x as Ctor` gives `x` the new value in the blocks of the old one, whose variant is known and whose owning fields have all moved (I001 otherwise); the drop of `x` moves up to a constructor of its type where no statement between can tell (RFC 0260, #4838) | 3.5, 5.3 |
 
 <!-- /rows -->
 

@@ -45,13 +45,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// The `s` that starts `start` slots into the aggregate at `at`. A boxed one is the value in
     /// its box, changed there in place.
     pub(super) fn sub_at(&mut self, at: At, start: usize, s: Shape) -> (At, Shape) {
-        let w = s.width();
-        let at = match at {
-            At::Reg(ls) => At::Reg(ls[start..start + w].to_vec()),
-            At::Words(p, word) => At::Words(p, word + start as u32),
-            At::Mem(p, cells) => At::Mem(p, cells[start..start + w].to_vec()),
-            at @ At::Byte { .. } => at,
-        };
+        let at = at.part(start, s.width());
         if let Shape::Boxed(k) = &s {
             let p = self.read(&at, &s).remove(0);
             return (At::Words(p, 0), k.get().clone());
@@ -732,7 +726,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.clone_value(v, &s)
             }
             y::Rhs::Dyn { .. } => unsupported("`dyn` values on the native backends (#1244)"),
-            y::Rhs::Ctor(c) => self.ctor(c, want),
+            y::Rhs::Ctor(c) => self.ctor(c, want, &mut Vec::new()),
             y::Rhs::Try(c) => {
                 let v = self.var(want.clone());
                 let ops = Self::ops(&v);
@@ -759,58 +753,72 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    pub(super) fn drop_name(&mut self, d: &y::Dropped) {
+    /// Drops local `d`, which holds `variant` if that is known.
+    pub(super) fn drop_name(&mut self, d: &y::Dropped, variant: Option<&y::Name>) {
         if self.pipes.remove(&d.name).is_some() {
             return;
         }
         if let Some(v) = self.names.get(&d.name).cloned() {
-            let ops: Vec<Operand> = v.locals.iter().map(|l| Operand::Local(*l)).collect();
-            self.glue_except(&v.shape, &ops, &d.except);
+            let at = At::Reg(v.locals.clone());
+            match variant.filter(|k| self.splits(&v.shape, k)) {
+                Some(k) => self.glue_variant(&v.shape, &at, &d.except, k),
+                None => self.glue_except(&v.shape, &at, &d.except),
+            }
         }
     }
 
-    /// `glue` of what is left of `s` without the parts `moved`: every other field is dropped, and
-    /// the block of a boxed value is freed.
-    fn glue_except(&mut self, s: &Shape, v: &[Operand], moved: &[y::Part]) {
+    /// `glue` of what is left of the `s` at `at` without the parts `moved`: every other field is
+    /// dropped, and the block of a boxed value is freed. It reads no part that has moved.
+    fn glue_except(&mut self, s: &Shape, at: &At, moved: &[y::Part]) {
         if moved.is_empty() || !self.has_heap(s) {
-            return self.glue(s, v);
+            let v = self.read(at, s);
+            return self.glue(s, &v);
         }
         if !self.heap_left(s, moved) {
             return;
         }
         match s {
             Shape::Rec(..) | Shape::Tuple(_) => {
-                for (f, at, fs) in s.fields().expect("an aggregate") {
-                    self.glue_field(fs, &v[at..at + fs.width()], moved, &f);
+                for (f, start, fs) in s.fields().expect("an aggregate") {
+                    self.glue_field(fs, &at.part(start, fs.width()), moved, &f);
                 }
             }
             Shape::Sum(_, vs) => {
-                let Operand::Local(tag) = v[0] else {
+                let tag = self.read(&at.part(0, 1), &Shape::Scalar(I64)).remove(0);
+                let Operand::Local(tag) = tag else {
                     unreachable!("a sum's tag is a local")
                 };
                 let join = self.block_new();
                 let arms: Vec<BlockId> = vs.iter().map(|_| self.block_new()).collect();
                 self.switch(tag, arms.clone());
-                let mut at = 1;
-                for (arm, (name, fs)) in arms.into_iter().zip(vs) {
+                for (arm, (name, _)) in arms.into_iter().zip(vs) {
                     self.cur = arm;
-                    let inside = under(moved, name);
-                    for (f, fs) in fs {
-                        let w = fs.width();
-                        self.glue_field(fs, &v[at..at + w], &inside, f);
-                        at += w;
-                    }
+                    self.glue_variant(s, at, moved, name);
                     self.finish(Term::Jump(join));
                 }
                 self.cur = join;
             }
             Shape::Boxed(k) => {
-                let x = self.unbox(k, &v[0]);
-                self.glue_except(k.get(), &x, moved);
-                self.free(RtFn::EnvFree, v[0].clone());
+                let p = self.read(at, s).remove(0);
+                self.glue_except(k.get(), &At::Words(p.clone(), 0), moved);
+                self.free(RtFn::EnvFree, p);
             }
-            Shape::Named(k) => self.glue_except(k.get(), v, moved),
-            _ => self.glue(s, v),
+            Shape::Named(k) => self.glue_except(k.get(), at, moved),
+            _ => {
+                let v = self.read(at, s);
+                self.glue(s, &v);
+            }
+        }
+    }
+
+    /// Drops the fields of variant `name`, which the `s` at `at` holds, without the parts `moved`
+    /// of it.
+    pub(super) fn glue_variant(&mut self, s: &Shape, at: &At, moved: &[y::Part], name: &str) {
+        let (_, mut start, fs) = s.variant(name).expect("a variant of the sum");
+        let inside = under(moved, name);
+        for (f, fs) in fs {
+            self.glue_field(fs, &at.part(start, fs.width()), &inside, f);
+            start += fs.width();
         }
     }
 
@@ -839,30 +847,24 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    fn glue_field(&mut self, fs: &Shape, v: &[Operand], moved: &[y::Part], name: &str) {
-        self.drop_part(fs, under(moved, name), |_| v.to_vec());
+    fn glue_field(&mut self, fs: &Shape, at: &At, moved: &[y::Part], name: &str) {
+        self.drop_part(fs, under(moved, name), at);
     }
 
     /// Drops what the field of shape `s` at `at` holds but for the parts `moved` below it.
     pub(super) fn drop_at(&mut self, at: &At, s: &Shape, moved: Vec<y::Part>) {
         if self.has_heap(s) {
-            self.drop_part(s, moved, |f| f.read(at, s));
+            self.drop_part(s, moved, at);
         }
     }
 
-    /// Drops the value `read` gives, a field of shape `fs`, but for the parts `moved` below it. It
-    /// is read only where it is still there.
-    fn drop_part(
-        &mut self,
-        fs: &Shape,
-        moved: Vec<y::Part>,
-        read: impl std::ops::Fn(&mut Self) -> Vec<Operand>,
-    ) {
+    /// Drops the field of shape `fs` at `at`, but for the parts `moved` below it. It is read only
+    /// where it is still there.
+    fn drop_part(&mut self, fs: &Shape, moved: Vec<y::Part>, at: &At) {
         let (whole, inside): (Vec<y::Part>, Vec<y::Part>) =
             moved.into_iter().partition(|p| p.path.is_empty());
         let Some(field) = whole.into_iter().next() else {
-            let v = read(self);
-            return self.glue_except(fs, &v, &inside);
+            return self.glue_except(fs, at, &inside);
         };
         // The field moved whole, on the paths that cleared its flag if it has one.
         let flag = field.flag.map(|f| self.names[&f].locals[0]);
@@ -870,17 +872,19 @@ impl<'a, 'm> Fn<'a, 'm> {
             let (there, moved) = self.branch(Operand::Local(f));
             let join = self.block_new();
             self.cur = there;
-            let v = read(self);
-            self.glue_except(fs, &v, &inside);
-            self.mark_slots(&v, fs);
+            self.glue_except(fs, at, &inside);
+            if let At::Reg(ls) = at {
+                let v: Vec<Operand> = ls.iter().map(|l| Operand::Local(*l)).collect();
+                self.mark_slots(&v, fs);
+            }
             self.goto(join);
             self.cur = moved;
             join
         });
         // Its value left its block, which a boxed field still owns.
         if matches!(fs, Shape::Boxed(_)) {
-            let v = read(self);
-            self.free(RtFn::EnvFree, v[0].clone());
+            let p = self.read(at, fs).remove(0);
+            self.free(RtFn::EnvFree, p);
         }
         if let Some(join) = join {
             self.goto(join);
@@ -1272,7 +1276,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(vec![Operand::Func(id), block])
     }
 
-    pub(super) fn ctor(&mut self, c: &y::Ctor, want: &Shape) -> R<Vec<Operand>> {
+    /// `c` of shape `want`, whose boxed fields take the blocks of `spare` that fit.
+    pub(super) fn ctor(
+        &mut self,
+        c: &y::Ctor,
+        want: &Shape,
+        spare: &mut reuse::Spare,
+    ) -> R<Vec<Operand>> {
         match (c, want) {
             (y::Ctor::Tuple(xs), Shape::Tuple(ss)) if xs.len() == ss.len() => {
                 let mut v = Vec::new();
@@ -1303,7 +1313,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let xv = match s {
                         Shape::Boxed(k) => {
                             let v = self.atom(x, k.get())?;
-                            vec![self.boxed(v)]
+                            vec![self.boxed_in(v, spare)]
                         }
                         s => self.atom(x, s)?,
                     };

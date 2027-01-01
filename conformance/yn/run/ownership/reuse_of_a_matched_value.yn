@@ -1,0 +1,96 @@
+-- spec: 5.3, 3.5
+-- rows: R1666
+-- note: functions that rebuild what they take: a list whose elements change their variant, a tree, two lists at once, a value that is read after the new one is made, and a loop that gives the local its next value. What a block held before never shows in the new value, and a field that the new value leaves out is dropped once
+-- stdout:
+-- 11 even 2 13 .
+-- 3 0 3 .
+-- ((. 1 .) 2 (. 3 .)) ((. 3 .) 2 (. 1 .))
+-- 10 20 . | 1 2 .
+-- 7 seven 7 .
+-- -4 5 9 . after 2
+
+type Items = End() | Int(h: int, t: Items) | Word(s: str, t: Items)
+
+type Tree = Leaf() | Node(l: Tree, k: int, r: Tree)
+
+show(l: Items) -> str =
+  match l
+    End() -> "."
+    Int(h, t) -> "\(h) " + show(t)
+    Word(s, t) -> s + " " + show(t)
+
+mark(take l: Items) -> Items =
+  match l
+    End() -> End()
+    Int(h, t) ->
+      if h % 2 == 0
+        Word("even \(h)", mark(t))
+      else
+        Int(h + 10, mark(t))
+    Word(s, t) -> Word(s + "!", mark(t))
+
+measure(take l: Items) -> Items =
+  match l
+    End() -> End()
+    Int(_, t) -> Int(0, measure(t))
+    Word(s, t) -> Int(s.byte_len(), measure(t))
+
+insert(take t: Tree, k: int) -> Tree =
+  match t
+    Leaf() -> Node(l: Leaf(), k: k, r: Leaf())
+    Node(l, v, r) ->
+      if k < v
+        Node(l: insert(l, k), k: v, r: r)
+      else
+        Node(l: l, k: v, r: insert(r, k))
+
+mirror(take t: Tree) -> Tree =
+  match t
+    Leaf() -> Leaf()
+    Node(l, v, r) -> Node(l: mirror(r), k: v, r: mirror(l))
+
+keys(t: Tree) -> str =
+  match t
+    Leaf() -> "."
+    Node(l, v, r) -> "(" + keys(l) + " \(v) " + keys(r) + ")"
+
+swap(take a: Items, take b: Items) -> (Items, Items) =
+  match a
+    Int(x, p) ->
+      match b
+        Int(y, q) ->
+          let (c, d) = swap(a: p, b: q)
+          (Int(y, c), Int(x, d))
+        other -> (Int(x, p), other)
+    other -> (other, b)
+
+twice(take l: Items) -> str =
+  match l
+    Int(h, t) ->
+      let next = Int(h, t)
+      let word = Word("seven", next)
+      show(Int(h, word))
+    other -> show(other)
+
+main() uses io =
+  let l = mark(Int(1, Int(2, Int(3, End()))))
+  io.print(show(l))
+  io.print(show(measure(mark(Word("ab", Int(5, Word("cd", End())))))))
+  var t = Leaf()
+  for k in [2, 1, 3]
+    t = insert(t, k)
+  let before = keys(t)
+  io.print(before + " " + keys(mirror(t)))
+  let (a, b) = swap(a: Int(1, Int(2, End())), b: Int(10, Int(20, End())))
+  io.print(show(a) + " | " + show(b))
+  io.print(twice(Int(7, End())))
+  var rest = Int(4, Int(5, Int(9, End())))
+  var steps = 0
+  while steps < 2
+    match rest
+      Int(h, t) ->
+        rest = Int(h - 4, t)
+      _ ->
+        steps += 5
+    steps += 1
+  io.print(show(rest) + " after \(steps)")

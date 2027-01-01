@@ -301,7 +301,7 @@ fn declare_flag(f: &Name, at: Span, out: &mut Vec<Stmt>) {
     out.push(stmt(kind, at));
 }
 
-fn rhs_mut(k: &mut StmtKind) -> Option<&mut Rhs> {
+pub(crate) fn rhs_mut(k: &mut StmtKind) -> Option<&mut Rhs> {
     match k {
         StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => Some(rhs),
         _ => None,

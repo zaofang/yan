@@ -290,6 +290,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     | y::StmtKind::Break { .. }
                     | y::StmtKind::Jump { .. }
                     | y::StmtKind::Become(_)
+                    | y::StmtKind::Reuse { .. }
             )
         {
             self.mark_moves(&s.kind);
@@ -301,7 +302,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         use y::StmtKind as K;
         self.line = s.span.line;
         if let Some(d) = yan_check::flagged_drop(&s.kind, &self.flags) {
-            return self.drop_stmt(d);
+            return self.drop_stmt(d, None);
         }
         if !matches!(s.kind, K::Drop(_) | K::Ret(_) | K::Fail(_)) {
             self.flush_deferred();
@@ -620,7 +621,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ok(())
             }
             K::Unsafe(b) => self.block(b),
-            K::Drop(d) => self.drop_stmt(d),
+            K::Drop(d) => self.drop_stmt(d, self.types.known.get(&std::ptr::from_ref(s))),
             K::Rhs(y::Rhs::Call(c)) => self.call(c, None),
             K::Rhs(r @ y::Rhs::Propagate { .. }) => {
                 self.value(r, &Shape::Scalar(Ty::Unit))?;
@@ -695,7 +696,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             K::Deadline { at, body, shield } => self.with_deadline(at, body, *shield),
             K::ComptimeFor { .. } | K::ComptimeIf { .. } => unsupported("a comptime statement"),
             K::Asm { .. } => unsupported("`asm`"),
-            K::Reuse { .. } => unsupported("`reuse`"),
+            K::Reuse { name, ctor } => {
+                let variant = self.types.known.get(&std::ptr::from_ref(s));
+                let gone = yan_check::own::consumption(&s.kind, &self.views);
+                self.reuse(name, ctor, variant, gone)
+            }
         }
     }
 }

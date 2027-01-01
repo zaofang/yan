@@ -69,6 +69,7 @@ mod rand;
 pub(crate) mod refusal;
 mod regex;
 mod replay;
+mod reuse;
 mod scope;
 mod sets;
 pub(super) mod shape;
@@ -206,6 +207,7 @@ pub fn lower_in(
         externs: crate::ffi::collect(m),
         ctors: yan_check::own::ctors(&m.items),
         captures: yan_core::bindings::module_capture_types(m),
+        known: yan_check::known::variants(m),
         layouts: crate::layout::Declared::of(&m.items),
         traits: (m.items.iter())
             .filter(|it| !yan_core::trait_call::is_std_declaration(it))
@@ -706,6 +708,7 @@ struct Var {
 }
 
 /// Where a place's slots are.
+#[derive(Clone)]
 enum At {
     Reg(Vec<Local>),
     /// Images: slots from a word on in the block at `ptr`.
@@ -719,6 +722,18 @@ enum At {
         kind: Operand,
         k: Operand,
     },
+}
+
+impl At {
+    /// The `w` slots from slot `start` on.
+    fn part(&self, start: usize, w: usize) -> At {
+        match self {
+            At::Reg(ls) => At::Reg(ls[start..start + w].to_vec()),
+            At::Words(p, word) => At::Words(p.clone(), word + start as u32),
+            At::Mem(p, cells) => At::Mem(p.clone(), cells[start..start + w].to_vec()),
+            At::Byte { .. } => self.clone(),
+        }
+    }
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;

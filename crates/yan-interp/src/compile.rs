@@ -2229,7 +2229,18 @@ impl<'g, 'm> FnC<'g, 'm> {
                 self.unsupported("stage 0")
             }
             StmtKind::Asm { .. } => self.unsupported("inline assembly"),
-            StmtKind::Reuse { .. } => self.unsupported("`reuse`"),
+            StmtKind::Reuse { name, ctor } => {
+                let dst = self.reg_of(name);
+                let ty = self.tys.get(name).cloned();
+                match ctor {
+                    Ctor::Named {
+                        path,
+                        fields,
+                        targs,
+                    } => self.named_ctor(path, fields, targs, ty.as_ref(), dst),
+                    Ctor::Tuple(_) => self.rhs(&Rhs::Ctor(ctor.clone()), dst),
+                }
+            }
         }
     }
 

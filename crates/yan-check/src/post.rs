@@ -81,7 +81,10 @@ struct Loop {
 }
 
 #[derive(Default)]
-struct V {
+struct V<'m> {
+    m: Option<&'m Module>,
+    /// The variant each `reuse` finds in its local.
+    known: Rc<crate::known::Variants>,
     scopes: Vec<Vec<Local>>,
     /// `None` after a statement that does not continue.
     st: Option<St>,
@@ -115,6 +118,8 @@ struct V {
 pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
     let mut v = V {
         file: file.to_owned(),
+        m: Some(m),
+        known: Rc::new(crate::known::variants(m)),
         copy: own::ctors(&m.items),
         captures: Rc::new(yan_core::bindings::module_capture_types(m)),
         ..V::default()
@@ -155,7 +160,7 @@ fn jp_name(s: &Stmt) -> Option<&Name> {
     }
 }
 
-impl V {
+impl<'m> V<'m> {
     fn func(&mut self, path: &Path, f: &FnDef) {
         self.item = format!("{}.{}", path.join("."), f.path.join("."));
         if let Some(b) = &f.body {
@@ -182,6 +187,7 @@ impl V {
         let saved = mem::take(self);
         self.copy = saved.copy.clone();
         self.captures = Rc::clone(&saved.captures);
+        (self.m, self.known) = (saved.m, Rc::clone(&saved.known));
         self.guards = flags.into_iter().map(|(x, f)| (f, x)).collect();
         listed(b, &mut self.parts);
         let mut owned: Vec<Name> = owned_params(&self.copy, params)
@@ -651,6 +657,46 @@ impl V {
         }
     }
 
+    /// `reuse l as V{..}` (5.3): `l` is live and every owning field of the variant it is known to
+    /// hold has moved, so that only its blocks are left. It holds the new value after.
+    fn reuse(&mut self, s: &Stmt, l: &Name, next: &[Stmt]) {
+        let at = s.span;
+        self.consume(&s.kind, next, at, false);
+        let known = self.known.get(&std::ptr::from_ref(s)).cloned();
+        let Some((v, owning)) = known.and_then(|v| Some((v.clone(), self.owning(l, &v)?))) else {
+            return self.err(at, yan_diag::message("I001.reuse_variant", &[("name", l)]));
+        };
+        let st = self.st.clone().expect("reachable");
+        if st.get(l) != Some(&S::Live) || self.flag_of(l).is_some() {
+            self.err(at, yan_diag::message("I001.maybe", &[("name", l)]));
+        }
+        for f in owning {
+            let k = part_key(l, &[v.clone(), f]);
+            if self.part_flag(&k).is_some() || !matches!(part(&st, &k), S::Gone | S::Void) {
+                let message =
+                    yan_diag::message("I001.part", &[("name", l), ("part", &*k), ("how", "moved")]);
+                self.err(at, message);
+            }
+        }
+        for k in self.parts_of(l) {
+            self.filled(k, next, at);
+        }
+        self.st
+            .as_mut()
+            .expect("reachable")
+            .insert(l.clone(), S::Live);
+    }
+
+    /// The fields of variant `v` of local `l` that own something.
+    fn owning(&self, l: &Name, v: &Name) -> Option<Vec<Name>> {
+        let Type::Named(n) = self.tys.get(l)? else {
+            return None;
+        };
+        let fs = yan_core::bindings::variant_fields(self.m?, n, v)?;
+        let owning = fs.into_iter().filter(|(_, t)| !self.copy.is_copy(t));
+        Some(owning.map(|(f, _)| f).collect())
+    }
+
     fn closure(&mut self, r: &Rhs, at: Span) {
         if let Rhs::Closure(c) = r {
             let mut tys: HashMap<Name, Type> = c
@@ -829,7 +875,8 @@ impl V {
                 self.consume(&s.kind, next, at, false);
             }
             StmtKind::Yield(_) => self.consume(&s.kind, next, at, false),
-            StmtKind::Drop(_) | StmtKind::Reuse { .. } => self.consume(&s.kind, next, at, false),
+            StmtKind::Drop(_) => self.consume(&s.kind, next, at, false),
+            StmtKind::Reuse { name, .. } => self.reuse(s, name, next),
             StmtKind::If {
                 cond,
                 then,
