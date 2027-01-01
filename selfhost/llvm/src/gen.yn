@@ -123,6 +123,9 @@ start(var g: code.G, hosted: bool) uses llvm =
   let main = if hosted then code.runtime(&g.m, "main", Some(int32), []) else code.runtime(&g.m, "_start", None, [])
   let b = ffi.llvm.block(&g.m, main)
   ffi.llvm.enter(&g.m, b)
+  if hosted
+    let processor = code.outside(&g, "yan_rt_processor", None, [])
+    let _ = ffi.llvm.call(&g.m, processor, [], ffi.llvm.NoTail())
   for i in range(len(g.p.strings))
     let text = g.p.strings[i].bytes()
     let bytes = ffi.llvm.bytes_const(&g.m, text)

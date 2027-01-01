@@ -13,7 +13,7 @@ use cranelift_codegen::ir::{
     MemFlagsData, Signature, SourceLoc, StackSlot, StackSlotData, StackSlotKind, TrapCode, Value,
     types,
 };
-use cranelift_codegen::isa::CallConv;
+use cranelift_codegen::isa::{self, CallConv};
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Switch, Variable};
 use cranelift_jit::{JITBuilder, JITModule};
@@ -399,6 +399,26 @@ fn pool_unwinds(p: &Program) -> bool {
         })
 }
 
+/// The instructions an executable may use (11.1): its target's, not those of the machine that
+/// builds it. `yan_rt::processor` refuses an x86-64 processor without them, and the release
+/// compiler takes the same (`program_target` in `selfhost/llvm/src/llc.yn`).
+fn target_builder(host: &isa::Builder) -> R<isa::Builder> {
+    let triple = host.triple();
+    let with: &[&str] = match triple.architecture.to_string().as_str() {
+        // The preset leaves out AVX itself.
+        "x86_64" => &["x86-64-v3", "has_avx"],
+        "aarch64" if triple.vendor.to_string() == "apple" => &["has_lse"],
+        _ => &[],
+    };
+    let mut builder = isa::lookup(triple.clone()).map_err(err)?;
+    for name in with {
+        builder.enable(name).map_err(err)?;
+    }
+    Ok(builder)
+}
+
+/// The host's instruction set for code that runs here, or with `pic` the target's for an
+/// executable.
 fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
     let mut flags = settings::builder();
     // `speed` against `none`, callgrind on every bench row (#3178 item 6): AOT executables
@@ -414,10 +434,12 @@ fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa
     flags
         .set("is_pic", if pic { "true" } else { "false" })
         .map_err(err)?;
-    cranelift_native::builder()
-        .map_err(err)?
-        .finish(settings::Flags::new(flags))
-        .map_err(err)
+    let host = cranelift_native::builder().map_err(err)?;
+    let builder = match pic {
+        true => target_builder(&host)?,
+        false => host,
+    };
+    builder.finish(settings::Flags::new(flags)).map_err(err)
 }
 
 /// Compile `p` to a relocatable object for the host, with every function defined and no lazy
@@ -557,6 +579,13 @@ fn object_with(
     let lit = module
         .declare_function("yan_rt_static_str", Linkage::Import, &lit_sig)
         .map_err(err)?;
+    let processor = module
+        .declare_function(
+            "yan_rt_processor",
+            Linkage::Import,
+            &module.make_signature(),
+        )
+        .map_err(err)?;
     let signals = module
         .declare_function("yan_rt_signals", Linkage::Import, &module.make_signature())
         .map_err(err)?;
@@ -571,6 +600,8 @@ fn object_with(
         let blk = b.create_block();
         b.switch_to_block(blk);
         b.seal_block(blk);
+        let processor = module.declare_func_in_func(processor, b.func);
+        b.ins().call(processor, &[]);
         let lit = module.declare_func_in_func(lit, b.func);
         for (bytes, slot, len) in &lits {
             let bytes = module.declare_data_in_func(*bytes, b.func);
@@ -5005,6 +5036,27 @@ fn switch_mode_preserves_last_target_on_ties() {
 mod pool_object_tests {
     use super::*;
     use object::{Object, ObjectSection, ObjectSymbol, RelocationTarget};
+
+    /// An executable uses x86-64-v3, also when a newer machine builds it (11.1, #4843).
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn an_executable_uses_its_targets_instructions() {
+        let isa = host_isa(true).unwrap();
+        let on: Vec<String> = (isa.isa_flags().iter())
+            .filter(|f| f.as_bool() == Some(true))
+            .map(|f| f.name.to_owned())
+            .collect();
+        for name in [
+            "has_avx",
+            "has_avx2",
+            "has_fma",
+            "has_bmi2",
+            "has_cmpxchg16b",
+        ] {
+            assert!(on.iter().any(|n| n == name), "{name} not in {on:?}");
+        }
+        assert!(!on.iter().any(|n| n.starts_with("has_avx512")), "{on:?}");
+    }
 
     #[test]
     fn macho_object_inlines_pool_sites() {

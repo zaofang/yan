@@ -7,7 +7,8 @@ that may use one processor must give the bytes of one that may use them all. So 
 takes the runtime's code from the cache of an earlier one, and one that has no directory to keep a
 cache in. A runtime of other sources than `yan`'s must be an error. An object for macOS must not ask
 for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct` must still select without
-a branch in the linked program (R611), which is checked on x86-64. Needs the parts that
+a branch in the linked program (R611), and `math.fma` must be one instruction (11.1), which are
+checked on x86-64. Needs the parts that
 `tools.llvm_gen` puts beside `yan`, and Linux.
 """
 
@@ -46,6 +47,15 @@ pick(a: int, b: int, n: int) -> int =
 main() uses io, env =
   let n = len(env.args())
   io.print("\\(pick(a: n + 40, b: n + 90, n: n + 3))")
+"""
+
+# The program needs a processor with fused multiply-add (11.1, #4843).
+FUSED = """\
+main() uses io =
+  var s = 0.0
+  for i in range(1000)
+    s = math.fma(float(i), 1.0000001, s)
+  io.print("\\(s)")
 """
 
 
@@ -157,6 +167,11 @@ def main() -> int:
         bad = outlined(given, tmp) + refused(given, tmp)
         if platform.machine() == "x86_64":
             bad += branches(code())
+            (tmp / "main.yn").write_text(FUSED, encoding="utf-8")
+            built(every)
+            fused = main_of(code())
+            if "vfmadd" not in fused or looped(fused, "fma|rounded"):
+                bad.append(f"`math.fma` in a loop is not one instruction\n{fused}")
     if one != all_:
         bad.append(f"one processor builds other bytes than {len(every)}")
     if not kept or not all_ == first == again == bare:
@@ -165,8 +180,8 @@ def main() -> int:
         bad.append(f"reading a list calls: {calls}")
     print(
         "\n".join(bad)
-        or f"llvm_lto: a read is inline, no selection branches, and 1 processor, {len(every)} and "
-        "a cache give one file"
+        or "llvm_lto: a read is inline, no selection branches, `math.fma` is one instruction, and "
+        f"1 processor, {len(every)} and a cache give one file"
     )
     return 1 if bad else 0
 
