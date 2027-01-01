@@ -682,6 +682,9 @@ pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List, live: *const Li
 /// index, 2 the expected operation, 3 the got operation; 4 is 1 when that operation diverged.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
+    if !RECORDS {
+        return 0;
+    }
     let st = state();
     if part == 4 {
         return i64::from(st.diverged.is_some());
@@ -738,8 +741,19 @@ pub fn active() -> bool {
     st.recs.on() || !st.tables.is_empty()
 }
 
+/// Whether the program can record or replay. One without an operating system has no `std.replay`,
+/// so what only a recording runs is left out of it.
+const RECORDS: bool = cfg!(feature = "hosted");
+
 fn recording(h: i64) -> bool {
-    h >= REPLAY_BASE || state().recs.on()
+    RECORDS && (h >= REPLAY_BASE || state().recs.on())
+}
+
+/// What only a replay calls.
+fn replaying() {
+    if !RECORDS {
+        unsupported("a replay without an operating system");
+    }
 }
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
@@ -750,6 +764,9 @@ fn recording(h: i64) -> bool {
 /// which must be the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
+    if !RECORDS {
+        return;
+    }
     HOOK.with(|h| {
         let mut h = h.borrow_mut();
         if kind == 4 {
@@ -776,6 +793,9 @@ fn name<'a>(p: *const String) -> &'a str {
 /// result, 2 that the replay diverged.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *const String) -> i64 {
+    if !RECORDS {
+        return 0;
+    }
     let args = HOOK.with(|k| core::mem::take(&mut k.borrow_mut().args));
     let (capability, op) = (name(capability), name(op));
     if !recording(h) {
@@ -855,6 +875,9 @@ pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
 }
 
 fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
+    if !RECORDS {
+        return;
+    }
     let digest = HOOK.with(|k| k.borrow_mut().digest.take());
     let (capability, op) = (name(capability), name(op));
     end(h, digest, capability, op, binding(h, capability), r);
@@ -878,6 +901,9 @@ pub extern "C" fn yan_rt_hook_end(
     a: i64,
     b: i64,
 ) {
+    if !RECORDS {
+        return;
+    }
     let r = match kind {
         0 => Slot::Unit,
         1 => Slot::Int(a),
@@ -988,6 +1014,7 @@ fn bad<T>() -> T {
 }
 
 fn out() -> Val {
+    replaying();
     HOOK.with(|k| k.borrow_mut().out.take())
         .unwrap_or_else(|| unsupported("a replayed result that is missing"))
 }
@@ -1023,6 +1050,7 @@ fn node_id(v: &Val) -> Option<&str> {
 /// id as a new `str` block, 16 a `list[Node]` as a new `list[str]` block.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
+    replaying();
     if kind == 9 {
         return i64::from(HOOK.with(|k| k.borrow().failed));
     }
@@ -1232,6 +1260,7 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
 /// `into` has room for the root type's slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String, capacity: u64) {
+    replaying();
     let capacity = capacity as usize;
     let sc = crate::wireslots::schemas(name(schema));
     if crate::dynslots::width(&sc) != capacity {

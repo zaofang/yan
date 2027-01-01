@@ -36,6 +36,7 @@ crate::os::per_thread! {
     static HANDLING: Cell<bool> = const { Cell::new(false) };
 }
 
+#[cfg(feature = "hosted")]
 /// Whether what runs here is part of the handler, which a task it starts is too ([`handle`]).
 pub(crate) fn handling() -> bool {
     HANDLING.get()
@@ -53,7 +54,20 @@ pub fn bound() -> bool {
 
 /// Ends the program for a panic of `kind` with `message`, whose exit status is `code`.
 pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
-    static PANICKED: AtomicBool = AtomicBool::new(false);
+    // With one thread a second panic is the handler's, or one of what comes before it.
+    #[cfg(not(feature = "hosted"))]
+    if PANICKED.swap(true, Ordering::SeqCst) {
+        crate::os::exit(IN_HANDLER)
+    }
+    first(kind, message, code)
+}
+
+static PANICKED: AtomicBool = AtomicBool::new(false);
+
+/// The rest of [`end`]. In a program without an operating system it is entered once, which the
+/// bound of its stack counts on (`crates/yan-stack/src/runtime.rs`).
+#[inline(never)]
+fn first(kind: &str, message: &str, code: i32) -> ! {
     crate::held::release_all();
     crate::os::flush();
     let Some((call, context)) = HANDLER.get() else {
@@ -64,6 +78,7 @@ pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
         crate::os::eprintln!("panic({kind}): {message}");
         crate::os::exit(code)
     };
+    #[cfg(feature = "hosted")]
     if PANICKED.swap(true, Ordering::SeqCst) {
         if handling() {
             crate::os::exit(IN_HANDLER)

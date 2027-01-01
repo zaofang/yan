@@ -1,0 +1,8 @@
+package: Package = Package(
+    name="@conf/embedded_bound_only_in_a_build",
+    version="0.1.0",
+    yan="1.x",
+    profile="embedded",
+    abort="board.stop",
+    edition="next",
+)

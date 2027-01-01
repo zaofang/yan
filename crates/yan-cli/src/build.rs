@@ -212,6 +212,21 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         )]);
         return ExitCode::FAILURE;
     }
+    if board {
+        match yan_stack::bound(&built[0], &program) {
+            Ok(most) => println!("{shown}: {most} bytes of stack at most"),
+            Err(why) => {
+                print_diags(&[Diagnostic::error(
+                    "E321",
+                    &shown,
+                    Span::default(),
+                    "",
+                    yan_diag::message("E321", &[("why", &why)]),
+                )]);
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let written = match emit {
         Emit::Staticlib => std::fs::write(output, &built[0]),
         _ => write_executable(output, &built[0]),

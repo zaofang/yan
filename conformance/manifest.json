@@ -54115,6 +54115,44 @@
    }
   },
   {
+   "path": "cli/embedded-bound-only-in-a-build",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1660"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": [
+     "R1660"
+    ],
+    "note": "only `yan build` needs a greatest stack depth: the code of a debug build shows none for this program, which is E321 there, and `yan check` and `yan run` take it; the figures are checked by tools.difftest",
+    "commands": [
+     [
+      "check",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "interp",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
+   }
+  },
+  {
    "path": "cli/embedded-runs-on-the-host",
    "kind": "cli",
    "milestone": "M1",

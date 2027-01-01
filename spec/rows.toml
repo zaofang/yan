@@ -4595,6 +4595,11 @@ topic = "on an x86-64 Linux host `yan build` of a package with profile `embedded
 sections = "17.1"
 
 [[entry]]
+rows = "R1660"
+topic = "`yan build` of a package with profile `embedded` prints `PROGRAM: N bytes of stack at most`, the greatest depth from the first instruction to the end of the process, read from the machine code of the executable with the runtime's functions and a panic at the deepest place; a program with no such limit, such as one that calls a function value inside itself, is E321 there and no executable is made, while `yan run` and `yan test` need no bound (RFC 0257, #4744)"
+sections = "17.1"
+
+[[entry]]
 rows = "R1586"
 topic = "a capability, and an address of one or of a value that holds one (`Ptr`, `Owned`, `View`, `MutView`, an `Option` of these), is no C type: E904 in an extern signature or a callback's, and E916 as a field of a fixed layout (RFC 0083 D8, #1524 item 5)"
 sections = "12.3, 5.2"

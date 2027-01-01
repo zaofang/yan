@@ -28,7 +28,7 @@ pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;
 pub use text::VERSION as TEXT_VERSION;
-pub use validate::{Form, Rule, Violation};
+pub use validate::{Form, Rule, Violation, operands, term_operands};
 
 pub type Local = u32;
 pub type BlockId = u32;
@@ -372,7 +372,7 @@ pub enum ArmEvent {
 }
 
 /// The yan-rt entry points native code calls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RtFn {
     /// `(Str)`
     Print,

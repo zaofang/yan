@@ -4,9 +4,9 @@
 //! `time` handler's monotonic clock. The interpreter keeps its own [`Scopes`]; native code and the
 //! machine share the thread's.
 
+use crate::os::HashMap;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
-use alloc::collections::BTreeMap;
 use core::cell::RefCell;
 
 use crate::waits::{End, Op};
@@ -30,7 +30,7 @@ struct Scope {
 #[derive(Default)]
 pub struct Scopes {
     last: u64,
-    open: BTreeMap<u64, Scope>,
+    open: HashMap<u64, Scope>,
     root_cancel_at: Option<i128>,
 }
 

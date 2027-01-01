@@ -49,23 +49,21 @@ fn words(n: i128) -> [i64; 2] {
     [(n >> 64) as i64, n as i64]
 }
 
+// The error of `Date::new` and of `Time::new` is a list whose end a stack bound can't see, so each
+// part is checked first.
 fn new_date(y: i128, m: i128, d: i128) -> Option<Date> {
-    Date::new(
-        i16::try_from(y).ok()?,
-        i8::try_from(m).ok()?,
-        i8::try_from(d).ok()?,
-    )
-    .ok()
+    let valid = (-9999..=9999).contains(&y)
+        && (1..=12).contains(&m)
+        && (1..=days_in_month(y, m)).contains(&d);
+    valid.then(|| jiff::civil::date(y as i16, m as i8, d as i8))
 }
 
 fn new_time(h: i128, mi: i128, s: i128, ns: i128) -> Option<Time> {
-    Time::new(
-        i8::try_from(h).ok()?,
-        i8::try_from(mi).ok()?,
-        i8::try_from(s).ok()?,
-        i32::try_from(ns).ok()?,
-    )
-    .ok()
+    let valid = (0..24).contains(&h)
+        && (0..60).contains(&mi)
+        && (0..60).contains(&s)
+        && (0..NS).contains(&ns);
+    valid.then(|| jiff::civil::time(h as i8, mi as i8, s as i8, ns as i32))
 }
 
 fn date_of(days: i64) -> Date {
@@ -195,11 +193,17 @@ fn in_zone(dt: DateTime, z: i64, how: i64) -> Done {
 
 /// A `PlainDate`, `PlainTime` or `PlainDateTime` (`kind` 0, 1 or 2) in the words `w` as the
 /// interpreter's key encoding takes one: Jiff's ISO 8601 text of the value (R884, #4174).
+///
+/// Written here, since Jiff's own printer calls what it writes to through a pointer.
+///
+/// A stack bound goes by the name of this function, and leaves it out where no key of the program
+/// holds such a value.
+#[inline(never)]
 pub(crate) fn key_iso(kind: u8, w: &[i64]) -> String {
     match kind {
-        0 => date_of(w[0]).to_string(),
-        1 => time_of(w[0]).to_string(),
-        _ => dt_of(w).to_string(),
+        0 => show_date(date_of(w[0])),
+        1 => show_time(time_of(w[0])),
+        _ => show_datetime(dt_of(w)),
     }
 }
 
@@ -1099,5 +1103,51 @@ mod deadline_tests {
         assert!(host_monotonic() < at + 500_000_000);
         let done = run("clock.sleep", &[0, hi, 1], &|_| String::new());
         assert!(matches!(done, Done::Ok(_)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_has_the_text_of_jiff() {
+        let days = (-4_371_587..=2_932_896).step_by(997);
+        for (k, day) in days
+            .chain([-4_371_587, -719_529, -719_528, 0, 2_932_896])
+            .enumerate()
+        {
+            let ns = [0, 1, 1_000, 1_500_000_000, 86_399_999_999_999][k % 5];
+            let all = [
+                (date_of(day).to_string(), key_iso(0, &[day])),
+                (time_of(ns).to_string(), key_iso(1, &[ns])),
+                (dt_of(&[day, ns]).to_string(), key_iso(2, &[day, ns])),
+            ];
+            for (jiff, ours) in all {
+                assert_eq!(jiff, ours);
+            }
+        }
+    }
+
+    #[test]
+    fn a_date_or_time_that_is_none_is_refused_as_jiff_refuses_it() {
+        for y in [-10_000, -9999, -1, 0, 1900, 2000, 2023, 2024, 9999, 10_000] {
+            for m in -1..=13 {
+                for d in -1..=32 {
+                    let jiff = Date::new(y, m, d).ok();
+                    assert_eq!(new_date(y.into(), m.into(), d.into()), jiff);
+                }
+            }
+        }
+        for h in [-1, 0, 23, 24] {
+            for m in [-1, 0, 59, 60] {
+                for s in [-1, 0, 59, 60] {
+                    for ns in [-1, 0, 999_999_999, 1_000_000_000] {
+                        let jiff = Time::new(h, m, s, ns).ok();
+                        assert_eq!(new_time(h.into(), m.into(), s.into(), ns.into()), jiff);
+                    }
+                }
+            }
+        }
     }
 }

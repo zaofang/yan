@@ -39,10 +39,11 @@ def test_a_program_without_a_library_runs(tmp_path: Path) -> None:
     flags = ["-O1", "-static", "-nostdlib", "-fno-stack-protector"]
     subprocess.run(["cc", *flags, str(source), "-o", str(program)], check=True)
     left = run(program)
-    assert (left.out, left.err, left.end, left.status, left.depth) == ("hi", None, None, 3, None)
+    assert (left.out, left.err, left.end, left.status) == ("hi", None, None, 3)
     depth = run(program, depth=True).depth
-    assert depth is not None
     assert 3800 <= depth < 4200
+    # A function that calls nothing may use 128 bytes beneath the stack pointer.
+    assert 3800 <= left.depth <= depth + 128
 
 
 @pytest.mark.skipif(not HERE, reason="an x86-64 Linux host runs it")

@@ -34,6 +34,7 @@ yan-rt.workspace = true
 yan-mir.workspace = true
 yan-machine.workspace = true
 yan-opt.workspace = true
+yan-stack.workspace = true
 yan-cg-cranelift.workspace = true
 yan-yag.workspace = true
 yan-yn.workspace = true

@@ -1,0 +1,8 @@
+--- Calls `f` with `x`.
+apply(f: (i64) -> i64, x: i64) -> i64 =
+  f(x)
+
+-- One `apply` runs inside the other. No function calls itself by its name, so `yan check` has nothing to
+-- say, and how deep the calls of a function value go is not in its type.
+main() =
+  assert apply(x -> apply(y -> y + 1, x) * 2, 3) == 8

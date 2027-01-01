@@ -725,7 +725,7 @@ fn switch_on(t: &Term) -> Option<Local> {
     }
 }
 
-pub(crate) fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
+pub fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
     match t {
         Term::Branch { cond, .. } => Box::new(std::iter::once(cond)),
         Term::Return(v) | Term::TailCall { args: v, .. } => Box::new(v.iter()),
@@ -737,7 +737,7 @@ pub(crate) fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_>
     }
 }
 
-pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
+pub fn operands(i: &Inst) -> Vec<&Operand> {
     match i {
         Inst::Copy { src, .. } => vec![src],
         Inst::Scalar { args, .. } | Inst::Call { args, .. } | Inst::Rt { args, .. } => {

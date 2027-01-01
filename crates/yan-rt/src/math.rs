@@ -41,8 +41,21 @@ canonical!(
 
 /// `x` as a mantissa in `[0.5, 1)` and an exponent; a NaN mantissa is canonical.
 pub fn frexp(x: f64) -> (f64, i32) {
-    let (m, e) = libm::frexp(x);
-    (canon(m), e)
+    const EXPONENT: u64 = 0x7ff << 52;
+    // The exponent that a value in `[0.5, 1)` has.
+    const HALF: i32 = 1022;
+    // `libm::frexp` calls itself for a subnormal, and a stack bound has no figure for that.
+    let (x, by) = if x.is_subnormal() {
+        (x * f64::from_bits((1023 + 64) << 52), 64)
+    } else {
+        (x, 0)
+    };
+    if x == 0.0 || !x.is_finite() {
+        return (canon(x), 0);
+    }
+    let bits = x.to_bits();
+    let e = ((bits & EXPONENT) >> 52) as i32 - HALF - by;
+    (f64::from_bits(bits & !EXPONENT | (HALF as u64) << 52), e)
 }
 
 /// IEEE `remainder`; a NaN result is canonical.

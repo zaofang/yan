@@ -31,6 +31,10 @@ struct Cut {
     side: Vec<usize>,
 }
 
+/// A program without an operating system has no `std.cluster`, so what only a simulated one runs is
+/// left out of it.
+const SIMULATES: bool = cfg!(feature = "hosted");
+
 /// The faults of the last `sim` built (RFC 0063 D3, D5), drawn per ordered node pair from its
 /// seed, and the calls and sends through `Remote` they fault, by task path.
 #[derive(Default)]
@@ -76,6 +80,9 @@ impl Faults {
 
     /// Whether a seeded or listed partition separates `a` and `b` at `t` ns since the binding.
     pub(crate) fn cut(&self, a: usize, b: usize, t: i64) -> bool {
+        if !SIMULATES {
+            return false;
+        }
         if self.cuts.iter().any(|c| {
             c.at <= t
                 && i128::from(t) < i128::from(c.at) + i128::from(c.heal)
@@ -150,6 +157,9 @@ impl Faults {
     /// The status the send of `me` fails with when `yan_rt_cluster_fault_send` lost it or
     /// `yan_rt_cluster_send_mismatch` rejected its arguments.
     pub(crate) fn lost_send(&mut self, me: &[usize]) -> Option<u64> {
+        if !SIMULATES {
+            return None;
+        }
         self.sending.take().filter(|(p, _)| p == me).map(|(_, s)| s)
     }
 }

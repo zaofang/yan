@@ -334,12 +334,15 @@ impl Stream {
 static HANDLERS: crate::os::Mutex<Vec<Stream>> = crate::os::Mutex::new(Vec::new());
 
 /// The handler each split branch was split from (RFC 0176 D3).
-static PARENTS: crate::os::LazyLock<crate::os::Mutex<crate::os::HashMap<i64, i64>>> =
-    crate::os::LazyLock::new(Default::default);
+fn parents() -> &'static crate::os::Mutex<crate::os::HashMap<i64, i64>> {
+    static PARENTS: crate::os::OnceLock<crate::os::Mutex<crate::os::HashMap<i64, i64>>> =
+        crate::os::OnceLock::new();
+    PARENTS.get_or_init(Default::default)
+}
 
 /// The handler `h` was split from, if it was.
 pub fn parent(h: i64) -> Option<i64> {
-    PARENTS.lock().expect("the rand parents").get(&h).copied()
+    parents().lock().expect("the rand parents").get(&h).copied()
 }
 
 fn register(s: Stream) -> i64 {
@@ -453,7 +456,7 @@ pub fn branch(h: i64, c: u64, k: u64) -> Result<i64, InvalidHandler> {
         return Ok(h);
     }
     let b = register(with(h, |s| s.branch(c, k))?);
-    PARENTS.lock().expect("the rand parents").insert(b, h);
+    parents().lock().expect("the rand parents").insert(b, h);
     Ok(b)
 }
 
