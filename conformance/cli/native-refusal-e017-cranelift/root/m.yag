@@ -1,4 +1,4 @@
 pub def main() uses io:
     n = 2
-    xs = [0] * 64
-    io.print(f"{len(xs)} {n}")
+    x: float32 = 1.5
+    io.print(f"{x} {n}")
