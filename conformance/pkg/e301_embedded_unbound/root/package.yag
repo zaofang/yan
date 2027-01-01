@@ -3,6 +3,7 @@ package: Package = Package(
     version="0.1.0",
     yan="1.x",
     platform="cli",
+    abort="board.stop",
     edition="next",
     profile="embedded",
 )
