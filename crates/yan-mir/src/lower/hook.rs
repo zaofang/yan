@@ -1,9 +1,10 @@
 //! Record and replay hooks of capability operations (7.6, R305): before the operation a replay
 //! branch, after it the record call, both keyed on the registry's `Effect::Cap`. Operations with
 //! no hook fail loudly when a recorder or `replay` is on. `rand.choice` and `rand.shuffle`
-//! record their list, and `choice` its element, by the element's shape (`dyn_schema`).
+//! record their list, and `choice` its element, by the element's shape (`form`).
 
-pub(super) mod dyn_schema;
+mod form;
+pub(super) mod remote_schema;
 
 use super::*;
 
@@ -16,10 +17,10 @@ enum Arg {
     Level,
     StrPairs,
     StrList,
-    /// A value of one slot recorded by its shape: its schemas, then the slot, as kinds 14 and 15.
+    /// A list recorded by the shape of its elements: their form, then the block, as kinds 14 and 15.
     Shaped,
-    /// A `bytearray`: the codec records any non-scalar argument as the opaque `value`.
-    Opaque,
+    /// The buffer `fill_bytes` fills, as it was.
+    Bytes,
     /// A `Command`: the program, then the argument list, as kinds 10 and 11.
     Command,
 }
@@ -59,17 +60,17 @@ enum Res {
     Node,
     /// `cluster.nodes`: the id blocks, in view order.
     NodeList,
-    /// A value recorded by its shape: its slots in a block, with its schemas.
+    /// An element of the one `Arg::Shaped`: recorded from its slots in a block by its form, and
+    /// replayed as the element of the list that has the recorded form.
     Shaped,
     /// `rand.shuffle`: unit, with the permutation recorded as the result (from the swap
     /// indices the shuffle stages) and applied to the list on replay.
     Permute,
 }
 
-/// What a value recorded by its shape needs: its schemas' JSON and its shape.
+/// What a list recorded by its element's shape needs: the element's form and its shape.
 struct Shaped {
-    list: Operand,
-    item: Operand,
+    form: Operand,
     shape: Shape,
 }
 
@@ -101,7 +102,7 @@ fn table(id: registry::Id) -> Option<(&'static [Arg], Res)> {
         id::STD_FS_READ => (&[Str], Res::FsRead),
         id::STD_FS_LIST_DIR => (&[Str], Res::FsList),
         id::STD_LOG_EVENT => (&[Level, Str, StrPairs], Res::Unit),
-        id::STD_CRYPTO_RAND_FILL_BYTES => (&[Opaque], Res::Fill),
+        id::STD_CRYPTO_RAND_FILL_BYTES => (&[Bytes], Res::Fill),
         id::STD_RAND_SPLIT => (&[Int], Res::Handler),
         id::STD_LOG_SPAN => (&[Str, StrPairs], Res::Handler),
         id::STD_CRYPTO_RAND_RANDOM_BYTES => (&[Int], Res::Bytes),
@@ -155,22 +156,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Shape::List(e) = &list else {
                     return Ok(false);
                 };
-                Some(
-                    match (
-                        dyn_schema::schemas(self.types, e),
-                        dyn_schema::schemas(self.types, &list),
-                    ) {
-                        (Ok(item), Ok(whole)) => Ok(Shaped {
-                            list: self.lit(&whole),
-                            item: self.lit(&item),
-                            shape: (**e).clone(),
-                        }),
-                        (Err(why), _) | (_, Err(why)) => Err(format!(
-                            "a list whose element holds {why}, which native code does not \
-                             record yet (#1985)"
-                        )),
-                    },
-                )
+                Some(match form::form(self.types, e) {
+                    Ok(f) => Ok(Shaped {
+                        form: self.lit(&f),
+                        shape: (**e).clone(),
+                    }),
+                    Err(why) => Err(format!(
+                        "a list whose element holds {why}, which a trace does not record"
+                    )),
+                })
             }
             _ => None,
         };
@@ -211,11 +205,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
             return Ok(false);
         };
-        // The path of an `fs` operation, the buffer `fill_bytes` fills or the list `shuffle`
-        // reorders.
+        // The path of an `fs` operation, the buffer `fill_bytes` fills, or the list `shuffle`
+        // reorders or `choice` takes from.
         let subject = match (res, args.first()) {
             (Res::FsRead | Res::FsList, Some((_, a))) => Some(self.scalar1(a)?),
-            (Res::Fill | Res::Permute, Some((_, a))) => Some(self.atom_any(a)?.0[0].clone()),
+            (Res::Fill | Res::Permute | Res::Shaped, Some((_, a))) => {
+                Some(self.atom_any(a)?.0[0].clone())
+            }
             _ => None,
         };
         for ((_, a), k) in args.iter().zip(kinds) {
@@ -227,9 +223,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 continue;
             }
             if let Arg::Shaped = k {
-                let list = shaped.as_ref().expect("a shaped argument has its schemas");
+                let list = shaped.as_ref().expect("a shaped argument has its form");
                 let w = self.scalar1(a)?;
-                self.hook_stage(14, list.list.clone());
+                self.hook_stage(14, list.form.clone());
                 self.hook_stage(15, w);
                 continue;
             }
@@ -237,7 +233,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Arg::Level => (5, vec![self.level(a)?]),
                 Arg::StrPairs => (6, vec![self.scalar1(a)?]),
                 Arg::StrList => (9, vec![self.scalar1(a)?]),
-                Arg::Opaque => (8, vec![Operand::Int(0)]),
+                Arg::Bytes => (8, vec![self.atom_any(a)?.0[0].clone()]),
                 Arg::Int => (0, vec![self.scalar1(a)?]),
                 Arg::Str => (1, vec![self.scalar1(a)?]),
                 Arg::Duration => (2, self.time_words(a)?),
@@ -344,18 +340,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             Res::Float => self.rt(RtFn::HookOutF, Ty::F64, vec![]),
             Res::Shaped => {
-                let (Some(d), Some(s)) = (dst, shaped) else {
-                    return unsupported("a replayed element without its result");
+                let (Some(d), Some(s), Some(list)) = (dst, shaped, subject) else {
+                    return unsupported("a replayed element without its list");
                 };
-                let n = Operand::Int(d.shape.width() as i128);
-                let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::HookOutDyn,
-                    args: vec![buf.clone(), s.item.clone(), n],
-                });
-                let v = self.read(&At::Words(buf.clone(), 0), &d.shape);
-                self.free(RtFn::EnvFree, buf);
+                let i = self.rt(RtFn::HookPick, I64, vec![list.clone(), s.form.clone()]);
+                let v = self.element(&list, i, &s.shape)?;
                 self.copy_to(&d.locals.clone(), v);
                 return Ok(());
             }
@@ -553,7 +542,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (Res::Str, Some(d)) => (3, Operand::Local(d.locals[0]), zero),
             (Res::Shaped, Some(d)) => {
-                let s = shaped.expect("a shaped result has its schemas");
+                let s = shaped.expect("a shaped result has its form");
                 let v = Self::ops(d);
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 // The element stays the program's: only the block is freed.
@@ -561,7 +550,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::HookEnd,
-                    args: vec![h, cap, op, Operand::Int(17), buf.clone(), s.item.clone()],
+                    args: vec![h, cap, op, Operand::Int(17), buf.clone(), s.form.clone()],
                 });
                 self.free(RtFn::EnvFree, buf);
                 return Ok(());

@@ -149,7 +149,7 @@ rt_fns! {
     HookEndF = "hook_end_f" / 4 -> 0,
     HookOut = "hook_out" / 1 -> 1,
     HookOutF = "hook_out_f" / 0 -> 1,
-    HookOutDyn = "hook_out_dyn" / 3 -> 0,
+    HookPick = "hook_pick" / 2 -> 1,
     HookRefuse = "hook_refuse" / 4 -> 0,
     HookFill = "hook_fill" / 1 -> 0,
     HookPermute = "hook_permute" / 1 -> 0,

@@ -263,8 +263,15 @@ impl Replay {
         self.bound.get(capability).map_or("live", String::as_str)
     }
 
-    /// The recorded outcome of the next operation of `task`, which must be `id` with `args`.
-    fn step(&mut self, id: Id, task: &[usize], args: i128) -> R<Result<Value, Value>> {
+    /// The recorded outcome of the next operation of `task`, which must be `id` with the
+    /// arguments `given`, whose digest is `args`.
+    fn step(
+        &mut self,
+        id: Id,
+        task: &[usize],
+        args: i128,
+        given: &[Value],
+    ) -> R<Result<Value, Value>> {
         let path = entry(id).path;
         let mut parts = path.splitn(3, '.').skip(1);
         let (capability, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
@@ -281,6 +288,9 @@ impl Replay {
         *next += 1;
         if tracewire::is_handler_op(id) {
             return Ok(Ok(Value::Unit));
+        }
+        if id == STD_RAND_CHOICE {
+            return crate::rand::chosen(given, &e.result).map(Ok);
         }
         match tracewire::from_outcome(&e.result) {
             Ok(Ok(Value::List(xs))) if id == STD_FS_LIST_DIR => Ok(Ok(Value::List(
@@ -308,8 +318,9 @@ impl Interp<'_> {
         id: Id,
         task: &[usize],
         args: i128,
+        given: &[Value],
     ) -> R<Result<Value, Value>> {
-        let r = self.replays[handler].step(id, task, args)?;
+        let r = self.replays[handler].step(id, task, args, given)?;
         if !self.replays[handler].made {
             self.waits.entry();
         }

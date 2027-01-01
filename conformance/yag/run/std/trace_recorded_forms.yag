@@ -1,0 +1,69 @@
+# spec: 7.6
+# rows: R1682
+# note: a value in a trace is what it is, whatever its type and its layout: a number of any width, a path and a zone as text, a heap as its array, a deque with its maxlen, a date as ISO 8601 text, a recursive sum by its variants; the same bytes on both backends. Each list has one element, so no draw depends on the seed
+# stdout:
+# b'\x00\x02\x90\x03'
+# b'\x00\r(-170141183460469231731687303715884105728'
+# b'\x00\x02\n'
+# b'\x00\x02\x06'
+# b'\x00\x06\x02ab'
+# b'\x00\x06\x02ab'
+# b'\x00\x05\x03a/b'
+# b'\x00\x05\x04C:\\b'
+# b'\x00\x05\x03UTC'
+# b'\x00\x07\x02\x02\x02\x02\x04'
+# b'\x00\x0b\x05deque\x02\x05items\x07\x01\x02\x02\x06maxlen\x02\x06'
+# b'\x00\x0b\x05deque\x02\x05items\x07\x01\x02\x02\x06maxlen\x02\x01'
+# b'\x00\x0b\tSortedMap\x02\x04keys\x07\x02\x02\x02\x02\x04\x04vals\x07\x02\x01\x00\x01\x01'
+# b'\x00\x0b\tSortedSet\x01\x05items\x07\x02\x02\x02\x02\x04'
+# b'\x00\x0b\tPlainDate\x01\x03iso\x05\n2024-03-10'
+# b'\x00\x0b\tPlainTime\x01\x03iso\x05\x0802:30:00'
+# b'\x00\x0b\rPlainDateTime\x01\x03iso\x05\x132024-03-10T12:00:00'
+# b'\x00\x0b\x06Period\x04\x05years\x02\x02\x06months\x02\x04\x05weeks\x02\x06\x04days\x02\x08'
+# b'\x00\x0e\x80\xe0\xba\x84\xbf\x03'
+# b'\x00\x0b\x04Node\x02\x01v\x02\x02\x04kids\x07\x01\x0b\x04Leaf\x00'
+
+type Tree = Leaf() | Node(v: int, kids: list[Tree])
+
+def taken[T](xs: list[T]) -> bytes uses rand:
+    r = record([rand])
+    _ = rand.choice(xs)
+    for e in trace(r).entries:
+        return e.result.copy()
+    return b""
+
+def buffer(b: bytes) -> bytearray:
+    a = bytearray()
+    a.extend(b)
+    return a
+
+def main() uses io, rand:
+    u8s: list[uint8] = [200]
+    i128s: list[int128] = [-170141183460469231731687303715884105728]
+    u128s: list[uint128] = [5]
+    trees: list[Tree] = [Node(1, [Leaf()])]
+    noon = PlainDateTime(PlainDate(2024, 3, 10), PlainTime(12, 0))
+    forms = [
+        taken(u8s),
+        taken(i128s),
+        taken(u128s),
+        taken([bigint(3)]),
+        taken([b"ab"]),
+        taken([buffer(b"ab")]),
+        taken([Path("a/b")]),
+        taken([WindowsPath("C:/b")]),
+        taken([TimeZone.utc()]),
+        taken([heap([2, 1])]),
+        taken([deque([1], maxlen=3)]),
+        taken([deque([1])]),
+        taken([sorted_dict({2: True, 1: False})]),
+        taken([sorted_set([2, 1])]),
+        taken([PlainDate(2024, 3, 10)]),
+        taken([PlainTime(2, 30)]),
+        taken([noon]),
+        taken([Period(years=1, months=2, weeks=3, days=4)]),
+        taken([Duration.minutes(1)]),
+        taken(trees),
+    ]
+    for f in forms:
+        io.print(f"{f}")

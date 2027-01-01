@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use yan_rt::dynslots::{big, civil, deque, int, nanos};
 use yan_rt::tracewire::*;
 use yan_rt::wire::Val;
 use yan_std::registry::{Id, id::*};
@@ -13,28 +14,46 @@ fn items(xs: impl Iterator<Item = Val>) -> Vec<Val> {
     xs.collect()
 }
 
-fn nanos(n: i128, kind: usize) -> Val {
-    match i64::try_from(n) {
-        Ok(n) => Val::Variant(kind, vec![Val::Int(n)]),
-        Err(_) => Val::Variant(OPAQUE, vec![Val::Str("time beyond 64 bits".into())]),
-    }
-}
-
 pub(crate) fn to_dyn(v: &Value) -> Val {
     let opaque = |k: &str| Val::Variant(OPAQUE, vec![Val::Str(k.into())]);
     match v {
         Value::Unit => Val::Variant(UNIT, vec![]),
         Value::Bool(b) => Val::Variant(BOOL, vec![Val::Bool(*b)]),
-        Value::Int(i) => match i64::try_from(*i) {
-            Ok(n) => Val::Variant(INT, vec![Val::Int(n)]),
-            Err(_) => Val::Variant(WIDE, vec![Val::Str(i.to_string())]),
-        },
+        // A number is what it is whatever its type.
+        Value::Int(i) => int(*i),
+        Value::U128(n) => big(&n.to_string()),
+        Value::BigInt(n) => big(&n.to_string()),
         Value::Float(f) => Val::Variant(FLOAT, vec![Val::Float(*f)]),
+        Value::F32(f) => Val::Variant(FLOAT, vec![Val::Float((*f).into())]),
         Value::Char(c) => Val::Variant(CHAR, vec![Val::Char(*c)]),
         // A path is recorded as its text; `fs.list_dir` replay restores the `Path`.
         Value::Str(s) | Value::Path(s) => Val::Variant(STR, vec![Val::Str(s.to_string())]),
+        Value::WindowsPath(w) => Val::Variant(STR, vec![Val::Str(w.text.to_string())]),
         Value::Bytes(b) => Val::Variant(BYTES, vec![Val::Bytes(b.to_vec())]),
-        Value::List(xs) => Val::Variant(LIST, vec![Val::List(items(xs.iter().map(to_dyn)))]),
+        Value::ByteArray(b) => Val::Variant(BYTES, vec![Val::Bytes(b.clone())]),
+        // A heap is its array.
+        Value::List(xs) | Value::Heap(xs) => {
+            Val::Variant(LIST, vec![Val::List(items(xs.iter().map(to_dyn)))])
+        }
+        Value::Deque(xs, maxlen) => deque(
+            items(xs.iter().map(to_dyn)),
+            maxlen.map_or(-1, |n| n as i64),
+        ),
+        // The collections that a record of lists holds are recorded as that record.
+        Value::SortedMap(xs) => {
+            let list = |x: fn(&(Value, Value)) -> &Value| {
+                Val::Variant(
+                    LIST,
+                    vec![Val::List(items(xs.iter().map(|e| to_dyn(x(e)))))],
+                )
+            };
+            let (keys, vals) = (list(|e| &e.0), list(|e| &e.1));
+            data("SortedMap", vec![("keys", keys), ("vals", vals)])
+        }
+        Value::SortedSet(xs) => {
+            let xs = Val::Variant(LIST, vec![Val::List(items(xs.iter().map(to_dyn)))]);
+            data("SortedSet", vec![("items", xs)])
+        }
         Value::Tuple(xs) => Val::Variant(TUPLE, vec![Val::List(items(xs.iter().map(to_dyn)))]),
         Value::Set(xs) => {
             Val::Variant(SET, vec![Val::List(items(xs.iter().map(|k| to_dyn(&k.0))))])
@@ -64,6 +83,19 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
         Value::Duration(n) => nanos(*n, DURATION),
         Value::Instant(n) => nanos(*n, INSTANT),
         Value::Mono(n) => nanos(*n, MONO),
+        Value::PlainDate(d) => civil("PlainDate", &d.to_string()),
+        Value::PlainTime(t) => civil("PlainTime", &t.to_string()),
+        Value::PlainDateTime(dt) => civil("PlainDateTime", &dt.to_string()),
+        Value::Period(p) => {
+            let of = |i: usize| int(p[i].into());
+            let fs = vec![
+                ("years", of(0)),
+                ("months", of(1)),
+                ("weeks", of(2)),
+                ("days", of(3)),
+            ];
+            data("Period", fs)
+        }
         Value::Cap(_) => opaque("capability"),
         Value::Closure(_) => opaque("closure"),
         Value::Iter(_) => opaque("iterator"),

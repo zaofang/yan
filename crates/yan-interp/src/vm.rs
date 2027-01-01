@@ -2101,7 +2101,13 @@ impl<'o> Vm<'o> {
                 self.check_allocation(id, &self.stack[new_base..])?;
                 let mut r = match b {
                     _ if let Some((h, args)) = replayed => {
-                        let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
+                        let mut r = self.it.replay_step(
+                            h,
+                            id,
+                            &self.task_path,
+                            args,
+                            &self.stack[new_base..],
+                        )?;
                         crate::crypto_rand::restore(id, &mut self.stack[new_base..], &mut r)?;
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r

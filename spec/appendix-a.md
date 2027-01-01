@@ -1000,6 +1000,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1676 | what an export takes from C: numbers, a `char` and a sum without fields by value, a view as an address and a count, any other value of the C profile as the address of its form, a C struct with `int64_t` lengths; a `take` argument gives up memory that an export gave; a type that names itself is E907, and bytes that are no value of the type are a `conversion` panic (RFC 0265 D1 to D3, D6, #4841, #5159) | 12.7 |
 | R1677 | what an export gives C: a value that is one register is the result, any other is written at an address after the arguments; with `fail E` the result is an `int32_t` status, 0 or the variant of E from 1, and an error that is more than its variant is written at a last address (RFC 0265 D4, D6, #4841) | 12.7 |
 | R1678 | an export `f` whose result or error holds a text or a list has `f_free` and `f_free_err` beside it, which free it and leave it empty; both names belong to `f` (E909, E907) (RFC 0265 D5, #4841) | 12.7 |
+| R1682 | a value stands in a trace by what it is, never by its type or layout: an integer of any width as that integer, a path and a zone as text, a `heap` as its array, a `deque` with its `maxlen`, a sorted collection as its lists, a date as ISO 8601 text, a record and a variant by name and fields, a secret as a hash; the same entry on both backends; a function and a capability have no recorded form, and an operation that needs one stops the run (RFC 0267 D1, D3, #2489) | 7.6 |
+| R1683 | under replay `rand.choice(xs)` returns the first element of `xs` whose recorded form is the recorded one, a value of the program's own, so a path is a path and a secret has its content (RFC 0267 D2, #2489) | 7.6 |
 
 <!-- /rows -->
 

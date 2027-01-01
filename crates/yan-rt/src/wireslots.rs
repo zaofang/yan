@@ -1,14 +1,27 @@
 //! The `Wire` round trip of a call through `Remote` (R402) over native slots: the value is read
 //! from its slots, encoded and decoded by [`crate::wire`] under the default limits, and the
 //! decoded value is laid out again, as `yan-interp/src/cluster.rs` does over `Value`s. The slot
-//! layout is `yan-mir`'s, as in [`crate::jsonslots`]. The trace codec ([`crate::dynslots`])
-//! reads and lays out a recorded value through the same walk.
+//! layout is `yan-mir`'s, as in [`crate::jsonslots`].
 
 use crate::elem::Stored;
 use crate::jsonslots::Slot;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use crate::wire::{Def, Limits, Schema, Schemas, Val, WireError, decode, encode};
+
+/// The name of the root record, whose one field has the shape of the value.
+pub const ROOT: &str = "$";
+
+/// The tag is unique within the schema; the suffix preserves the source name for Wire and map keys.
+pub fn definition_key(id: usize, name: &str) -> String {
+    format!("${id}:{name}")
+}
+
+fn source_name(key: &str) -> &str {
+    key.strip_prefix('$')
+        .and_then(|key| key.split_once(':'))
+        .map_or(key, |(_, name)| name)
+}
 
 fn fields<'a>(sc: &'a Schemas, n: &str) -> &'a Def {
     &sc.defs[n]
@@ -54,7 +67,7 @@ fn key_schema(sc: &Schemas, t: &Schema, out: &mut String) {
         Schema::Named(n) => match fields(sc, n) {
             Def::Record(r) => {
                 out.push('{');
-                out.push_str(crate::dynslots::source_name(n));
+                out.push_str(source_name(n));
                 out.push('|');
                 fs(r, out);
                 out.push('}');
