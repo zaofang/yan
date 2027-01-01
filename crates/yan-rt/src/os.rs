@@ -17,6 +17,7 @@ mod imp {
 
     /// Ends the program with an exit status.
     pub(crate) fn exit(status: i32) -> ! {
+        crate::pool::close();
         std::process::exit(status)
     }
 
