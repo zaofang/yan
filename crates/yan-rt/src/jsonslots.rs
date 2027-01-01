@@ -159,9 +159,12 @@ fn expected(t: &Json) -> String {
         Json::Str(s) => s.clone(),
         Json::Object(o) => match o.first() {
             Some((k, Json::Str(n))) if k == "named" => n.clone(),
+            Some((k, Json::Array(kv))) if k == "dict" && kv[0] == Json::Str("str".into()) => {
+                "object".into()
+            }
+            // A dict of any other key is an array of `[key, value]` pairs (R875).
             Some((k, _)) => match k.as_str() {
-                "opt" | "list" | "set" | "tuple" => "array".into(),
-                "dict" => "object".into(),
+                "opt" | "list" | "set" | "tuple" | "dict" => "array".into(),
                 k => k.into(),
             },
             None => String::new(),

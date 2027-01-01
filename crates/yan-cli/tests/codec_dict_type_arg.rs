@@ -40,3 +40,34 @@ fn a_dict_type_argument_runs_and_prints_back_as_written() {
     let fmt = run(&["fmt", "--check"]);
     assert!(fmt.status.success(), "{fmt:?}");
 }
+
+/// A dict is an object at a `str` key and an array of pairs at any other, and a value of another
+/// kind is an error that names the one it is read as (R875, #5086).
+#[test]
+fn an_error_names_the_kind_that_the_key_type_gives_a_dict() {
+    let dir = common::TempDir::new("yan-codec-dict-kind");
+    let file = dir.join("m.yag");
+    let src = "def ids(t: str) -> str fail JsonError:
+    return f\"{json.parse[dict[int, int]](t)?}\"
+
+def words(t: str) -> str fail JsonError:
+    return f\"{json.parse[dict[str, int]](t)?}\"
+
+pub def main() uses io:
+    io.print(ids(\"{}\") else e -> f\"{e}\")
+    io.print(words(\"[]\") else e -> f\"{e}\")
+";
+    std::fs::write(&file, src).unwrap();
+    for backend in ["interp", "cranelift"] {
+        let o = (Command::new(common::yan()).args(["run", "--backend", backend]))
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&o.stdout),
+            "line 1, col 1: $: expected array, found object\n\
+             line 1, col 1: $: expected object, found array\n",
+            "{backend}: {o:?}"
+        );
+    }
+}
