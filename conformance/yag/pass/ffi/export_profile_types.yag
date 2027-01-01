@@ -13,7 +13,7 @@ pub def mul(a: int, b: int) -> int:
     return a * b
 
 @export
-pub def log(n: int) -> int uses io:
+pub def log_line(n: int) -> int uses io:
     """Logs through the host world."""
     io.print(f"{n}")
     return n
