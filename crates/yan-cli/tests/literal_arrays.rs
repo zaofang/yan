@@ -5,8 +5,7 @@
 //! of different sizes dispatched to one, also through a generic instance; `meta.info` of an array
 //! was the list's; and functions over each hashed the same. Yan Core now spells the sizes, the
 //! storage stays the row-major list on every engine, and the outputs below are the interpreter's.
-//! Native code still refuses a group of non-handles and a trait call on a built-in collection
-//! (E017), and keeps refusing them.
+//! Native code still refuses a group of non-handles (E017), and keeps refusing it.
 
 mod common;
 
@@ -181,14 +180,8 @@ main() uses io =
 
 #[test]
 fn impls_for_arrays_of_other_sizes_and_for_the_list_dispatch_apart() {
-    interp_only(
-        "impls",
-        "yn",
-        IMPLS,
-        0,
-        "three four list\nthree four list\n",
-        "call of `Named.name` in native code",
-    );
+    let want = "three four list\nthree four list\n";
+    agree("impls", "yn", IMPLS, 0, want, None);
 }
 
 const INFO: &str = r#"@attribute
