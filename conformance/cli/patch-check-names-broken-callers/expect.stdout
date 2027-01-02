@@ -1,0 +1,4 @@
+P003 src/pricing.yag:1:1 the patch introduces 3 error(s)
+E202 src/main.yag:2:17 main: `f"{pricing.tot(a=1, b=2)}` missing argument `c`
+E202 src/main.yag:3:17 main: `f"{pricing.tot(a=3, b=4)}` missing argument `c`
+E202 tests/prices.yag:2:12 test_tot: `demo.pricing.tot` missing argument `c`

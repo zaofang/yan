@@ -10,6 +10,7 @@ mod artifact;
 mod audit;
 mod bench;
 mod bind;
+mod breaks;
 mod build;
 mod closure;
 mod coverage;
@@ -2570,12 +2571,19 @@ fn fix_doc(files: &[PathBuf], item: Option<&str>, dry_run: bool, json: bool) -> 
 
 fn apply_patch(file: &Path, module: Option<&str>, check: bool, format: Format) -> ExitCode {
     let db = RefCell::new(Database::new(false, false));
-    let diagnose = |p: &Path, src: &str| {
-        let mut db = db.borrow_mut();
-        let f = db.file(p, src);
-        yan_ide::diagnostics(&*db, f)
+    let gate = |p: &Path, before: &str, after: &str| {
+        let p = &patch::plain(p);
+        let diagnose = |src: &str| {
+            let mut db = db.borrow_mut();
+            let f = db.file(p, src);
+            yan_ide::diagnostics(&*db, f)
+        };
+        let was = diagnose(before)?;
+        let mut new = patch::introduced(&was, diagnose(after)?);
+        breaks::elsewhere(&mut db.borrow_mut(), p, before, after, &mut new)?;
+        Ok(new)
     };
-    match patch::apply_file(file, module, check, &diagnose) {
+    match patch::apply_file(file, module, check.then_some(&gate as patch::Gate)) {
         Err(msg) => tool_failure(&msg),
         Ok(Ok(_)) => ExitCode::SUCCESS,
         Ok(Err(diags)) => {

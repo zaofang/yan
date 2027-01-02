@@ -1,7 +1,7 @@
 //! `yan patch` (18.3): apply a JSON patch, or a plain file of whole items, to a Yan Agent module.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 use yan_diag::{Diagnostic, Severity, Span};
@@ -53,8 +53,7 @@ pub struct Applied {
 pub fn apply_file(
     patch: &Path,
     module: Option<&str>,
-    check: bool,
-    diagnose: Diagnose,
+    gate: Option<Gate>,
 ) -> Result<Result<Applied, Refusal>, String> {
     let text = read(patch)?;
     let dir = patch
@@ -70,15 +69,22 @@ pub fn apply_file(
         };
         Ops::Plain(target, text)
     };
-    let gate = |p: &Path, before: &str, after: &str| {
-        let was = diagnose(p, before)?;
-        Ok(introduced(&was, diagnose(p, after)?))
-    };
-    let r = plan(dir, ops, None, check.then_some(&gate as Gate))?;
-    if let Ok(a) = &r {
-        commit(dir, a)?;
+    let mut r = plan(dir, ops, None, gate)?;
+    match &mut r {
+        Ok(a) => commit(dir, a)?,
+        Err(ds) => ds
+            .iter_mut()
+            .for_each(|d| d.file = plain(Path::new(&d.file)).display().to_string()),
     }
     Ok(r)
+}
+
+/// `path` without a `.`, as `yan check` spells the files that it finds: two spellings of one
+/// directory would be two packages.
+pub fn plain(path: &Path) -> PathBuf {
+    path.components()
+        .filter(|c| *c != Component::CurDir)
+        .collect()
 }
 
 /// Validate that an existing module is a regular file beneath the root (21.4).

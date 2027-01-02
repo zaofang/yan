@@ -1,0 +1,3 @@
+pub def main() -> None uses io:
+    io.print(f"{pricing.tot(a=1, b=2)}")
+    io.print(f"{pricing.tot(a=3, b=4)}")
