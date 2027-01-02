@@ -5002,6 +5002,11 @@ topic = "`std.meta.target() -> Target` gives the machine that the program is bui
 sections = "10.4, 17.3"
 
 [[entry]]
+rows = "R1712"
+topic = "the `kernel` profile is checked on Yan Core, from the attribute `@kernel` of a function, over every function and method it calls in any module and std, the method a bound names being the one of the type given there (#1950)"
+sections = "3.5, 17.1"
+
+[[entry]]
 rows = "R1686"
 topic = "under `ffi/` a file may be for one system by its name, `libc.linux.yn`; the module is the file for the target's system, else the one without, and its files declare the same names with the same types, E024 otherwise (RFC 0132 D5, #2203)"
 sections = "12.1"
@@ -5080,11 +5085,6 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
-
-[[entry]]
-rows = "R1712"
-topic = "the `kernel` profile is checked on Yan Core, from the attribute `@kernel` of a function, over every function and method it calls in any module and std, the method a bound names being the one of the type given there (#1950)"
-sections = "3.5, 17.1"
 
 [[entry]]
 rows = "R1705"
