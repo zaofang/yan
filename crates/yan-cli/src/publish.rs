@@ -49,12 +49,11 @@ pub fn refusals(m: &Manifest) -> Vec<Diagnostic> {
 }
 
 pub fn check(root: &Path) -> Result<Vec<Diagnostic>, String> {
-    let manifest = read(root)?;
-    let mut out = refusals(&manifest);
+    let mut out = found(root)?;
     // A workspace publishes its members, each after the members it requires (RFC 0084 D7).
     for member in members_in_order(root) {
         let rel = member.strip_prefix(root).unwrap_or(&member);
-        let mut found = refusals(&read(&member)?);
+        let mut found = found(&member)?;
         for d in &mut found {
             d.file = rel.join("package.yag").display().to_string();
         }
@@ -63,12 +62,12 @@ pub fn check(root: &Path) -> Result<Vec<Diagnostic>, String> {
     Ok(out)
 }
 
-fn read(root: &Path) -> Result<Manifest, String> {
+/// The refusals of the manifest in `root`, or its errors, which would stop every package that
+/// depends on it (R1717).
+fn found(root: &Path) -> Result<Vec<Diagnostic>, String> {
     let path = root.join("package.yag");
     let src = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (m, _) = yan_yag::parse("package.yag", &src, false);
-    m.and_then(|m| yan_elab::manifest(&m))
-        .ok_or_else(|| "package.yag declares no `package: Package = Package(...)`".into())
+    Ok(crate::lock::checked_manifest(&src).map_or_else(|errors| errors, |m| refusals(&m)))
 }
 
 /// The directories of the workspace's members, each after every member it requires; members that

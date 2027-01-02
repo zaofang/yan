@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/e018_publish_checks_field_values",
+    version="0.1.0",
+    edition="next",
+    yan="0.1.x",
+    capabilities="io",
+)

@@ -55,29 +55,36 @@ pub struct Package {
 
 /// A package file the graph could not use, with the diagnostic it is reported under: E027 when
 /// the confined reader refused it beneath a served root (RFC 0173 D1, R1414), or the store's E020
-/// or E022 when an archive that `yan.lock` pins fails verification.
+/// or E022 when an archive that `yan.lock` pins fails verification, or an error of a `package.yag`
+/// that leaves out a limit it names (R1717).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub file: PathBuf,
+    /// Where in `file`; its start when the whole of it is refused.
+    pub at: Span,
     pub code: String,
     pub message: String,
 }
 
-/// The diagnostic of each file `pkg` could not use.
-pub fn refusal_diagnostics(pkg: &Package) -> Vec<Diagnostic> {
-    let top = Span {
+impl Refused {
+    /// Where a refusal of a whole file is reported.
+    pub const TOP: Span = Span {
         line: 1,
         col: 1,
         end_line: 1,
         end_col: 1,
     };
+}
+
+/// The diagnostic of each file `pkg` could not use.
+pub fn refusal_diagnostics(pkg: &Package) -> Vec<Diagnostic> {
     pkg.refused
         .iter()
         .map(|r| {
             Diagnostic::error(
                 &r.code,
                 &r.file.display().to_string(),
-                top,
+                r.at,
                 "",
                 r.message.clone(),
             )

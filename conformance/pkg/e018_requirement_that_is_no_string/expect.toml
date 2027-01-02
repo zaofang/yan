@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "one entry of a field that is not a string, at that entry"
+command = ["check"]
+code = "E018"
+at = "package.yag:6:43"

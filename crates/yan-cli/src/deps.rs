@@ -53,7 +53,7 @@ pub(crate) fn manifest_data(
 fn manifest(root: &Path) -> Result<(String, yan_elab::Manifest), Failure> {
     let src = std::fs::read_to_string(root.join("package.yag"))
         .map_err(|e| Failure::Msg(format!("cannot read package.yag: {e}")))?;
-    let data = manifest_data(&parse_manifest(&src)?)?;
+    let data = lock::checked_manifest(&src).map_err(|mut ds| Box::new(ds.remove(0)))?;
     Ok((src, data))
 }
 
@@ -774,7 +774,8 @@ digest = "sha256:abc"
     fn edits_preserve_consent_and_reject_duplicate_manifest_fields() {
         let dir = world("policy-fields");
         let manifest = dir.join("package.yag");
-        let policy = r#"allow_ffi=["@a/app"], capabilities=["io"], trust=["@a/b 1.0.0"], approvers=["owner"]"#;
+        let policy =
+            r#"allow_ffi=["@a/app"], capabilities=["io"], exclude=["@a/b 1.1.0"], license="MIT""#;
         let original = format!("package: Package = Package({policy})");
         std::fs::write(&manifest, &original).unwrap();
         add(&dir, "@a/b@=1.0.0", registry::now(), Caller::Human).unwrap();

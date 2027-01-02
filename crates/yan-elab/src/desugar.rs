@@ -241,6 +241,10 @@ pub struct Manifest {
     pub dep_names: Vec<DepName>,
     /// The Python requirements of `python` (R638).
     pub python: Vec<String>,
+    /// The versions that the root keeps version selection from, as `"@org/name x.y.z"` (R1717).
+    pub exclude: Vec<String>,
+    /// The root's cool-off in days (19.4).
+    pub min_release_age: Option<i64>,
     /// The packages the root consents to hold `ffi` modules or extern blocks (R1018).
     pub allow_ffi: Vec<String>,
     /// Set by the caller: the root of this package does not name it in its `allow_ffi` (E023).
@@ -302,51 +306,16 @@ pub fn bind_abort(m: &mut j::Module, manifest: &Manifest) {
     );
 }
 
-/// The fields of the manifest table (19.1).
-const MANIFEST_FIELDS: &[&str] = &[
-    "name",
-    "version",
-    "edition",
-    "yan",
-    "dependencies",
-    "dev_dependencies",
-    "tools",
-    "bins",
-    "overrides",
-    "python",
-    "exclude",
-    "capabilities",
-    "platform",
-    "abort",
-    "allow_ffi",
-    "native",
-    "preview",
-    "members",
-    "approvers",
-    "trust",
-    "rebuilders",
-    "min_release_age",
-    "license",
-    "license_policy",
-    "profile",
-    "embedded",
-    "i18n",
-];
-
-/// E018: a `Package(...)` field outside the manifest table (R891).
+/// E018 and E017: a `Package(...)` field that is missing, or that [`crate::manifest_fields`]
+/// does not take (R891, R1717).
 pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
     let args = package_call(m).map(|(_, args)| args).unwrap_or_default();
-    let mut names = std::collections::HashSet::new();
     let manifest_file = std::path::Path::new(cx.file)
         .file_name()
         .is_some_and(|n| n == "package.yag");
     let members_only = args.iter().any(|a| a.name.as_deref() == Some("members"));
     if manifest_file && !members_only {
-        let span = m
-            .items
-            .iter()
-            .find(|it| matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package"))
-            .map(|it| it.span);
+        let span = m.items.iter().find(|it| is_manifest(it)).map(|it| it.span);
         for req in ["name", "version", "edition", "yan"] {
             if let Some(span) =
                 span.filter(|_| !args.iter().any(|a| a.name.as_deref() == Some(req)))
@@ -360,28 +329,12 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
             }
         }
     }
-    for a in args {
-        let Some(n) = &a.name else { continue };
-        if !names.insert(n) {
-            cx.err(
-                "E018",
-                a.span,
-                "package",
-                format!("duplicate package.yag field `{n}`"),
-            );
-        }
-        if n == "abort" && !manifest(m).is_some_and(|p| p.abort.is_some() && p.freestanding()) {
-            let msg = yan_diag::message("E018.abort", &[]);
-            cx.err("E018", a.span, "package", msg);
-        }
-        if !MANIFEST_FIELDS.contains(&n.as_str()) {
-            cx.err(
-                "E018",
-                a.span,
-                "package",
-                yan_diag::message("E018.manifest_field", &[("n", n)]),
-            );
-        }
+    // A value that is no data is E144 alone.
+    if manifest_file && !yan_yag::profile::violations(m).is_empty() {
+        return;
+    }
+    for i in crate::manifest_fields::issues(m) {
+        cx.err(i.code, i.span, "package", i.message);
     }
 }
 
@@ -545,6 +498,14 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
         .flat_map(|(f, k)| dep_names(f, k))
         .collect(),
         python: strs("python").unwrap_or_default(),
+        exclude: strs("exclude").unwrap_or_default(),
+        min_release_age: args.iter().find_map(|a| match (&a.name, &a.kind) {
+            (Some(n), j::ArgKind::Expr(e)) if n == "min_release_age" => match &e.kind {
+                j::ExprKind::Lit(j::Lit::Int(d)) => d.replace('_', "").parse().ok(),
+                _ => None,
+            },
+            _ => None,
+        }),
         allow_ffi: strs("allow_ffi").unwrap_or_default(),
         ffi_unconsented: false,
         requirements: ["dependencies", "dev_dependencies", "tools"]
@@ -587,8 +548,12 @@ pub fn package_call(m: &j::Module) -> Option<(&j::Expr, &[j::Arg])> {
 
 /// The module without its manifest constant, which is package data rather than an item.
 pub(crate) fn without_manifest(m: &mut j::Module) {
-    m.items
-        .retain(|it| !matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package"));
+    m.items.retain(|it| !is_manifest(it));
+}
+
+/// Whether `it` is the constant that holds a manifest.
+pub(crate) fn is_manifest(it: &j::Item) -> bool {
+    matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package")
 }
 
 /// E314: a function uses a capability the package's ceiling leaves out (19.1).

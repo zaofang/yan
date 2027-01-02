@@ -1,0 +1,9 @@
+# expect: E250 at 6:1
+# spec: 19.1
+# rows: R1717
+# milestone: M2b
+package: Package = Package(edition="2026")
+package: Package = Package(edition="2026", capabilities=[])
+
+def main() uses io:
+    io.print("no ceiling")

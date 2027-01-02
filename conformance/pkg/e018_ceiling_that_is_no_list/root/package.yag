@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/e018_ceiling_that_is_no_list",
+    version="0.1.0",
+    edition="next",
+    yan="0.1.x",
+    capabilities="io",
+)

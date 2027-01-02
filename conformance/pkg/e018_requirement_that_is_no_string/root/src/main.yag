@@ -1,0 +1,3 @@
+pub def main() uses io:
+    """Prints a line."""
+    io.print("main")

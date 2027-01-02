@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "an excluded version is written as a registry lists it, so an entry that could keep nothing out is an error"
+command = ["check"]
+code = "E018"
+at = "package.yag:6:28"

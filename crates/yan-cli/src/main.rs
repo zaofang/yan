@@ -2438,7 +2438,9 @@ fn check(
     for (key, other) in carried {
         merge(&mut diags, &key, other);
     }
-    diags.extend(db.graph_diagnostics());
+    for d in db.graph_diagnostics() {
+        push_new(&mut diags, d);
+    }
     // `ex` lines are part of the header (R210). A failed `ex` pass still reports the rest.
     let mut failed = Vec::new();
     for file in files {

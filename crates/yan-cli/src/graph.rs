@@ -4,24 +4,39 @@
 use std::path::{Path, PathBuf};
 
 use yan_db::{Package, Refused, Role, lexical};
+use yan_diag::Diagnostic;
 
-use crate::lock::{manifest_at, parse_manifest, parse_records, records};
+use crate::lock::{checked_manifest, parse_records, records};
 
 pub fn install() {
     yan_db::install_graph_builder(around_scoped);
 }
 
-/// The manifest at `root`, or `None` where there is none. Beneath a served root a `package.yag`
-/// the confined reader refuses is kept as that refusal (RFC 0173 D1, R1414), so the package stays
-/// in the graph and stops with E027 rather than being checked without its manifest.
-fn manifest(root: &Path, served: Option<&Path>) -> Option<Result<yan_elab::Manifest, Refused>> {
-    match served {
-        Some(served) => match read_served(served, &root.join("package.yag")) {
-            Ok(text) => parse_manifest(&text?).map(Ok),
-            Err(r) => Some(Err(r)),
+/// The manifest at `root`, or `None` where there is none. One that cannot be used as written is
+/// kept as its errors, so the package stays in the graph and its modules stop with them rather than
+/// being checked without the ceiling or the consent that it names (R1717). So is a `package.yag`
+/// that the confined reader refuses beneath a served root, as E027 (RFC 0173 D1, R1414).
+fn manifest(
+    root: &Path,
+    served: Option<&Path>,
+) -> Option<Result<yan_elab::Manifest, Vec<Refused>>> {
+    let file = root.join("package.yag");
+    let text = match served {
+        Some(served) => match read_served(served, &file) {
+            Ok(text) => text?,
+            Err(r) => return Some(Err(vec![r])),
         },
-        None => manifest_at(root).map(Ok),
-    }
+        None => std::fs::read_to_string(&file).ok()?,
+    };
+    Some(checked_manifest(&text).map_err(|ds| {
+        let refused = |d: Diagnostic| Refused {
+            file: file.clone(),
+            at: d.span,
+            code: d.code,
+            message: d.message,
+        };
+        ds.into_iter().map(refused).collect()
+    }))
 }
 
 /// `file` read by the confined reader beneath `served`: `None` when there is no such file or it
@@ -35,6 +50,7 @@ fn read_served(served: &Path, file: &Path) -> Result<Option<String>, Refused> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(Refused {
             file: file.to_owned(),
+            at: Refused::TOP,
             code: "E027".into(),
             message: yan_diag::message("E027", &[("error", &e.to_string())]),
         }),
@@ -56,7 +72,7 @@ pub(crate) fn package(
     };
     let (manifest, refused) = match manifest(&root, served)? {
         Ok(m) => (m, Vec::new()),
-        Err(r) => (yan_elab::Manifest::default(), vec![r]),
+        Err(r) => (yan_elab::Manifest::default(), r),
     };
     let (modules, mut layout) = yan_db::scan_layout_scoped(&root, served);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
@@ -242,6 +258,7 @@ fn locked(top: &Path, served: Option<&Path>) -> (Vec<PathBuf>, Vec<Package>, Vec
             Ok(None) => {}
             Err(d) => refused.push(Refused {
                 file: lock.clone(),
+                at: Refused::TOP,
                 code: d.code,
                 message: d.message,
             }),

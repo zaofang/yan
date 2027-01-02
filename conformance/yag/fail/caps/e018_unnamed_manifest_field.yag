@@ -1,0 +1,8 @@
+# expect: E018 at 5:28
+# spec: 19.1
+# rows: R1717
+# milestone: M2b
+package: Package = Package(["io"], edition="2026")
+
+def main() uses io:
+    io.print("no ceiling")

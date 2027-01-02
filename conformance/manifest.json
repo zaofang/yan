@@ -1061,6 +1061,25 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e018_unnamed_manifest_field.yag",
+   "kind": "fail",
+   "milestone": "M2b",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E018",
+     "line": 5,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e200_acronym_capability_binding.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1124,6 +1143,25 @@
      "code": "E200",
      "line": 24,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e250_second_manifest.yag",
+   "kind": "fail",
+   "milestone": "M2b",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 6,
+     "col": 1
     }
    ]
   },
@@ -47780,6 +47818,31 @@
    }
   },
   {
+   "path": "pkg/e017_policy_that_nothing_reads",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "a supply-chain policy the toolchain does not have yet is an error, not a limit that nothing keeps",
+    "command": [
+     "check"
+    ],
+    "code": "E017",
+    "at": "package.yag:6:16"
+   }
+  },
+  {
    "path": "pkg/e017_variant_name_in_two_modules",
    "kind": "pkg",
    "milestone": "M1",
@@ -47823,6 +47886,108 @@
    }
   },
   {
+   "path": "pkg/e018_ceiling_that_is_no_list",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "a ceiling written as a string is an error in front of the modules, which would be checked with no ceiling without it",
+    "command": [
+     "check",
+     "src/main.yag"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:18"
+   }
+  },
+  {
+   "path": "pkg/e018_exclude_that_names_no_version",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "an excluded version is written as a registry lists it, so an entry that could keep nothing out is an error",
+    "command": [
+     "check"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:28"
+   }
+  },
+  {
+   "path": "pkg/e018_publish_checks_field_values",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "publish refuses a manifest that would stop every package depending on it",
+    "command": [
+     "publish",
+     "--dry-run"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:18"
+   }
+  },
+  {
+   "path": "pkg/e018_requirement_that_is_no_string",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "one entry of a field that is not a string, at that entry",
+    "command": [
+     "check"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:43"
+   }
+  },
+  {
    "path": "pkg/e018_unknown_field",
    "kind": "pkg",
    "milestone": "M1",
@@ -47843,6 +48008,31 @@
     ],
     "code": "E018",
     "at": "package.yag:8:5"
+   }
+  },
+  {
+   "path": "pkg/e018_unknown_platform",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "a platform that is not one of the five",
+    "command": [
+     "check"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:14"
    }
   },
   {
@@ -48533,6 +48723,32 @@
     ],
     "code": "E201",
     "at": "src/main.yn:1:1"
+   }
+  },
+  {
+   "path": "pkg/e250_second_manifest",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "a second manifest in one file is an error: the first is used, so the ceiling that the second names would be lost",
+    "command": [
+     "check",
+     "src/main.yag"
+    ],
+    "code": "E250",
+    "at": "package.yag:7:1"
    }
   },
   {
@@ -62301,6 +62517,34 @@
     ],
     "files": [
      "package.yag"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/update-skips-an-excluded-version",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1717"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1717"
+    ],
+    "note": "`@r/lib` stops at 1.1.0, since the root excludes 1.2.0; `@r/top` asks for `@r/dep` 1.0.0, which is excluded, and gets the next one",
+    "command": [
+     "update"
+    ],
+    "files": [
+     "package.yag",
+     "yan.lock"
     ],
     "milestone": "M2b"
    }

@@ -468,6 +468,31 @@ pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
     parse_manifest(&src)
 }
 
+/// The manifest `src` holds, or its errors: text that does not parse or is no data (E144), no
+/// `Package(...)`, and what [`yan_elab::manifest_fields`] does not take.
+pub(crate) fn checked_manifest(src: &str) -> Result<yan_elab::Manifest, Vec<Diagnostic>> {
+    let error = |code: &str, at, message| {
+        Diagnostic::error(code, "package.yag", at, "", message).with_item("package")
+    };
+    let (m, mut bad) = yan_yag::parse("package.yag", src, false);
+    bad.retain(|d| d.severity == yan_diag::Severity::Error);
+    if let Some(m) = &m {
+        let calls = yan_yag::profile::violations(m).into_iter();
+        bad.extend(calls.map(|(at, why)| error("E144", at, why)));
+        if bad.is_empty() {
+            let issues = yan_elab::manifest_fields::issues(m).into_iter();
+            bad.extend(issues.map(|i| error(i.code, i.span, i.message)));
+        }
+    }
+    if !bad.is_empty() {
+        return Err(bad);
+    }
+    m.and_then(|m| yan_elab::manifest(&m)).ok_or_else(|| {
+        let message = yan_diag::message("E018.no_package", &[]);
+        vec![error("E018", yan_db::Refused::TOP, message)]
+    })
+}
+
 pub(crate) fn parse_manifest(src: &str) -> Option<yan_elab::Manifest> {
     let (m, _) = yan_yag::parse("package.yag", src, false);
     yan_elab::manifest(&m?)
@@ -1478,8 +1503,9 @@ fn write_lock(
     recover: Option<&mut dyn std::io::Write>,
 ) -> Result<bool, Box<Diagnostic>> {
     let _guard = project_write_guard(root)?;
-    let top =
-        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+    let src = std::fs::read_to_string(root.join("package.yag"))
+        .map_err(|_| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+    let top = checked_manifest(&src).map_err(|mut ds| Box::new(ds.remove(0)))?;
     let registries = Registries::load(root)?;
     let (previous, salvaged) = match lock_bytes(root)? {
         None => (Vec::new(), None),

@@ -1,0 +1,25 @@
+format = 1
+
+[[package]]
+name = "@r/dep"
+version = "1.0.1"
+source = "index"
+digest = "sha256:cb9dda9855632fd11847326cf10dd784d81ec07781ab06f3da16f15e1d296952"
+publisher = "p"
+kinds = ["dep"]
+
+[[package]]
+name = "@r/lib"
+version = "1.1.0"
+source = "index"
+digest = "sha256:f3115b9d0771407e1fae71ddb566d24fa261a73a48f4e3f75fbf119c0cef9351"
+publisher = "p"
+kinds = ["dep"]
+
+[[package]]
+name = "@r/top"
+version = "1.0.0"
+source = "index"
+digest = "sha256:84ec232730e90553327829d958c60104f7f6f3919592f9af6b07a684f1e56ac7"
+publisher = "p"
+kinds = ["dep"]
