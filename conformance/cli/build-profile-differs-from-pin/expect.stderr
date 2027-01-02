@@ -1,0 +1,1 @@
+E020 yan.lock:0:0 `hot.yprof` does not hash to the locked `sha256:0000000000000000000000000000000000000000000000000000000000000000`; `yan profile --merge` writes a profile and its pin

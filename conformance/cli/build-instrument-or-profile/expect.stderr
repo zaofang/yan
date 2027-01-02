@@ -1,0 +1,5 @@
+error: the argument '--instrument' cannot be used with '--pgo <PROFILE>'
+
+Usage: yan build --output <OUTPUT> --release --instrument <FILE>
+
+For more information, try '--help'.

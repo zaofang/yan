@@ -163,12 +163,12 @@ pub extern "C" fn yan_rt_lazy_init(of: u64) {
     ENDED.notify_all();
 }
 
-/// This thread is a worker of an initializer's `par` block, for the whole of its life.
+/// This thread starts to work on an initializer's `par` block, or is done with it.
 #[cfg(feature = "hosted")]
-pub(crate) fn work() {
-    crate::bound::lazy(1);
+pub(crate) fn work(on: bool) {
+    crate::bound::lazy(u64::from(on));
     RAN.store(true, Relaxed);
-    RUNNING.with(|r| r.set(r.get() + 1));
+    RUNNING.with(|r| r.set(if on { r.get() + 1 } else { r.get() - 1 }));
 }
 
 /// Whether an initializer is running on this thread. An arm that it starts on a thread of its own
