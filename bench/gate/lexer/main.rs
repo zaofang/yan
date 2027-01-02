@@ -1,7 +1,14 @@
 //! Splits a program's text into tokens that are slices of it, then counts the kinds, sums the numbers, hashes every
 //! token and finds the commonest name.
-use std::collections::HashMap;
 use std::io::Read;
+
+#[cfg(fold)]
+#[path = "../fold.rs"]
+mod fold;
+#[cfg(fold)]
+use fold::HashMap;
+#[cfg(not(fold))]
+use std::collections::HashMap;
 
 fn is_digit(c: u8) -> bool {
     c.is_ascii_digit()
@@ -36,7 +43,7 @@ fn main() {
     std::io::stdin().read_to_string(&mut text).unwrap();
     let src = text.as_bytes();
     let (mut names, mut numbers, mut marks, mut total, mut hash) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    let mut seen: HashMap<&[u8], i64> = HashMap::new();
+    let mut seen: HashMap<&[u8], i64> = HashMap::default();
     let mut at = 0;
     while at < src.len() {
         if src[at] == b' ' || src[at] == b'\n' {

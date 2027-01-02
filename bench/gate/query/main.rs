@@ -1,7 +1,14 @@
 //! Two queries over generated tables held as columns: revenue by region and month of the orders in a range of days,
 //! through a hash join with the customers, and the items ordered most.
-use std::collections::HashMap;
 use std::io::Read;
+
+#[cfg(fold)]
+#[path = "../fold.rs"]
+mod fold;
+#[cfg(fold)]
+use fold::HashMap;
+#[cfg(not(fold))]
+use std::collections::HashMap;
 
 #[derive(Default)]
 struct Orders {
@@ -38,11 +45,11 @@ fn orders(n: i64, customers: i64, seed: i64) -> Orders {
 }
 
 fn by_region(o: &Orders, customers: i64) {
-    let mut region = HashMap::new();
+    let mut region: HashMap<i64, i64> = HashMap::default();
     for i in 0..customers {
         region.insert(i * 7 + 3, (i * 31) % 25);
     }
-    let mut groups: HashMap<i64, Group> = HashMap::new();
+    let mut groups: HashMap<i64, Group> = HashMap::default();
     for i in 0..o.day.len() {
         let day = o.day[i];
         if (90..600).contains(&day) {
@@ -62,7 +69,7 @@ fn by_region(o: &Orders, customers: i64) {
 }
 
 fn by_item(o: &Orders) {
-    let mut totals: HashMap<i64, i64> = HashMap::new();
+    let mut totals: HashMap<i64, i64> = HashMap::default();
     for i in 0..o.item.len() {
         *totals.entry(o.item[i]).or_insert(0) += o.qty[i];
     }

@@ -21,19 +21,21 @@ bounds.
 
 ## The M2a gate
 
-`gate/` has eight programs in Yan, Rust, C and Zig, each with an input to tune on and one that decides
-([RFC 0269](../rfcs/0269-the-m2a-benchmark-gate.md)). `gate/run.py` builds a program in each language for release,
-compares what they print, and then takes the wall time of the whole process in rounds of them all. A mean passes
-where the upper end of its interval does (RFC 0269 D3).
+`gate/` has eight programs in Yan, Rust, C and Zig, each with an input to tune on, one to check with, and one that
+decides, which is drawn from the hash of the measured commit ([RFC 0269](../rfcs/0269-the-m2a-benchmark-gate.md)).
+`gate/run.py` builds a program in each language for release, compares what they print, and then takes the wall time
+of the whole process in rounds of them all. A mean passes where the upper end of its interval does (RFC 0269 D3).
 
 ```sh
 python bench/gate/run.py --zig path/to/zig                      # the tuning inputs, 11 runs
-python bench/gate/run.py --zig path/to/zig --set held --runs 21 # the inputs that decide
+python bench/gate/run.py --zig path/to/zig --set check --runs 21   # other sizes and seeds
+python bench/gate/run.py --zig path/to/zig --set verdict --runs 21 # the inputs that decide: once a verdict
 python bench/gate/run.py --langs yan --callgrind lexer          # instructions, for work on the compiler
 ```
 
-It needs rustc, clang, Zig 0.17, and a `yan` with its release generator beside it. Run it on a host that does
-nothing else.
+It needs the repository's rustc 1.97 (LLVM 22.1.6), Zig 0.17.1, whose `zig cc` is clang 22.1.8 and compiles the C
+programs, and a `yan` with its release generator beside it. Run it on a host that does nothing else. A second
+figure against Rust, with a fast hash in the programs that hash, decides nothing (RFC 0269 D4).
 
 | Program | Exercises |
 |---|---|

@@ -1,6 +1,13 @@
 //! A service that answers one JSON request a line: an order is added to its user's account, or an account is read.
-use std::collections::HashMap;
 use std::io::{BufWriter, Read, Write};
+
+#[cfg(fold)]
+#[path = "../fold.rs"]
+mod fold;
+#[cfg(fold)]
+use fold::HashMap;
+#[cfg(not(fold))]
+use std::collections::HashMap;
 
 #[allow(dead_code)]
 struct Item {
@@ -205,7 +212,7 @@ fn main() {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).unwrap();
     let mut out = BufWriter::new(std::io::stdout().lock());
-    let mut accounts = HashMap::new();
+    let mut accounts: HashMap<String, Account> = HashMap::default();
     for line in text.lines() {
         match (Reader { s: line.as_bytes(), at: 0 }).request() {
             Some(r) => writeln!(out, "{}", answer(&r, &mut accounts)).unwrap(),
