@@ -11,6 +11,7 @@
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 
+#[cfg(not(windows))]
 use core::mem::MaybeUninit;
 
 use super::{CHECKS, FLOATS, INTS, c_string, checked, symbol};
@@ -38,10 +39,12 @@ pub enum Returns {
     Memory = 4,
 }
 
+#[cfg(not(windows))]
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct Two<A, B>(A, B);
 
+#[cfg(not(windows))]
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct Words<const N: usize>([MaybeUninit<u64>; N]);
@@ -56,9 +59,37 @@ fn registers(b: &[u64]) -> ([i64; INTS], [f64; FLOATS]) {
 
 /// Calls the function at `a`.
 ///
+/// On Windows the first four arguments are the first four words, whatever their type, and the stack has
+/// the rest. This passes each of the four in both registers of its place, as a call through a variadic
+/// type does with a float.
+///
 /// # Safety
 /// The function takes its arguments where `block` puts them and returns an `R`.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", windows))]
+unsafe fn invoke<R>(a: usize, b: &[u64]) -> R {
+    macro_rules! call {
+        ($($k:literal)*) => {{
+            type F<R> = unsafe extern "C" fn(f64, ...) -> R;
+            // SAFETY: the caller's contract.
+            let f = unsafe { core::mem::transmute::<usize, F<R>>(a) };
+            let (r, s) = (|i: usize| f64::from_bits(b[i]), &b[STACK_AT..]);
+            // SAFETY: the caller's contract; C ignores registers and stack words it has no use for.
+            unsafe { f(r(0), r(1), r(2), r(3), $(s.get($k).copied().unwrap_or(0)),*) }
+        }};
+    }
+    match b.len() - STACK_AT {
+        0..=4 => call!(0 1 2 3),
+        _ => {
+            call!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
+        }
+    }
+}
+
+/// Calls the function at `a`.
+///
+/// # Safety
+/// The function takes its arguments where `block` puts them and returns an `R`.
+#[cfg(all(target_arch = "x86_64", not(windows)))]
 unsafe fn invoke<R>(a: usize, b: &[u64]) -> R {
     // `Words` of more than sixteen bytes is copied to the stack after the registers. A variadic
     // callee reads the floating registers only when told in `al` that there are some, which a call
@@ -164,37 +195,54 @@ unsafe fn invoke<R>(_: usize, _: &[u64]) -> R {
 /// The function takes its arguments where `block` puts them and returns as `returns` says. That
 /// address is valid for `size` bytes when `returns` is [`Returns::Memory`].
 pub unsafe fn enter(a: usize, check: i64, block: &mut [u64], returns: Returns, size: usize) {
-    let mut floats = [0.0; 4];
+    let mut floats = [0.0f64; 4];
     // SAFETY: the caller's contract. A register C did not write holds what it held.
     let ints: [i64; 2] = checked(check, || unsafe {
         match returns {
+            // One register holds the result, and C writes any record that does not fit to an address that
+            // it gets as an argument.
+            #[cfg(windows)]
+            Returns::Ints => [invoke(a, block), 0],
+            #[cfg(windows)]
+            Returns::Floats => {
+                floats[0] = invoke(a, block);
+                [0; 2]
+            }
+            #[cfg(windows)]
+            Returns::IntFloat | Returns::FloatInt | Returns::Memory => {
+                unreachable!("the compiler has no such result of {size} bytes on Windows")
+            }
+            #[cfg(not(windows))]
             Returns::Ints => {
                 let r: Two<i64, i64> = invoke(a, block);
                 [r.0, r.1]
             }
-            #[cfg(target_arch = "aarch64")]
+            #[cfg(all(not(windows), target_arch = "aarch64"))]
             Returns::Floats => {
                 #[repr(C)]
                 struct Four([f64; 4]);
                 floats = invoke::<Four>(a, block).0;
                 [0; 2]
             }
-            #[cfg(not(target_arch = "aarch64"))]
+            #[cfg(not(any(windows, target_arch = "aarch64")))]
             Returns::Floats => {
                 let r: Two<f64, f64> = invoke(a, block);
                 (floats[0], floats[1]) = (r.0, r.1);
                 [0; 2]
             }
+            #[cfg(not(windows))]
             Returns::IntFloat => {
                 let r: Two<i64, f64> = invoke(a, block);
                 floats[0] = r.1;
                 [r.0, 0]
             }
+            #[cfg(not(windows))]
             Returns::FloatInt => {
                 let r: Two<f64, i64> = invoke(a, block);
                 floats[0] = r.0;
                 [r.1, 0]
             }
+            #[cfg(not(windows))]
             Returns::Memory => {
                 let r: Words<MEMORY> = invoke(a, block);
                 let to = block[RESULT_AT] as *mut u8;
@@ -292,4 +340,40 @@ pub unsafe extern "C" fn yan_rt_ffi_call_record(
         call(link, sym, kind as u8, kind & CHECKS, block, returns)
     });
     r.unwrap_or_else(|m| super::fatal(&m))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// Six arguments of both types by their places, and what C returns in either register.
+    #[test]
+    fn a_call_puts_each_argument_in_its_place() {
+        extern "C" fn mixed(a: i64, b: f64, c: f32, d: i8, e: f64, f: i64) -> f64 {
+            a as f64
+                + 10.0 * b
+                + 100.0 * f64::from(c)
+                + 1e3 * f64::from(d)
+                + 1e4 * e
+                + 1e5 * f as f64
+        }
+        extern "C" fn last(_: f64, _: i64, _: f64, _: i64, e: f64, f: i64) -> i64 {
+            e as i64 - f
+        }
+        let word = f64::to_bits;
+        let mut block = vec![0u64; STACK_AT];
+        block[..4].copy_from_slice(&[1, word(2.0), f32::to_bits(3.0).into(), 4]);
+        block.extend([word(5.0), 6]);
+        let mut b = block.clone();
+        // SAFETY: the block has the arguments of each where Windows puts them.
+        unsafe { enter(mixed as *const () as usize, 0, &mut b, Returns::Floats, 0) };
+        assert_eq!(f64::from_bits(b[FLOATS_AT]), 654_321.0);
+        // SAFETY: as above.
+        unsafe { enter(last as *const () as usize, 0, &mut b, Returns::Ints, 0) };
+        assert_eq!(b[0] as i64, -1);
+        let mut b = [block, vec![0; 4]].concat();
+        // SAFETY: as above, with words after them that C ignores.
+        unsafe { enter(mixed as *const () as usize, 0, &mut b, Returns::Floats, 0) };
+        assert_eq!(f64::from_bits(b[FLOATS_AT]), 654_321.0);
+    }
 }

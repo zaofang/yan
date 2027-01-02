@@ -13,12 +13,16 @@
 //! ask [`near_end`] at each call and raise the same panic as a regular one, with its frames,
 //! before the host stack runs out (RFC 0210 D3). The handler backs them up.
 //!
-//! Linux is the target where the guard region is known. Elsewhere [`near_end`] is always false
+//! Linux and Windows are the targets where the end of the stack is known; Windows also tells an
+//! overflow from another fault itself. Elsewhere [`near_end`] is always false
 //! and the handler cannot tell an overflow from another fault: it writes one line saying that
 //! the process died of a fault it could not classify, and ends the process by that signal (fail
 //! loud, RFC 0210 D2).
-// The guard region and the red zone are known on Linux only.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
+// The red zone is known on these two only.
+#![cfg_attr(
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, unused_imports)
+)]
 
 /// The panic kind of an overflow (8.3).
 pub const KIND: &str = "stack";
@@ -39,7 +43,7 @@ const ALT_STACK: usize = 64 << 10;
 /// program, never while it compiles one, so an overflow of the toolchain itself keeps the
 /// toolchain's own report.
 pub fn install() {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     imp::install();
 }
 
@@ -53,6 +57,8 @@ pub fn enter_thread() -> ThreadGuard {
     }
     #[cfg(not(unix))]
     {
+        #[cfg(windows)]
+        imp::enter_thread();
         ThreadGuard { _alt: None }
     }
 }
@@ -71,18 +77,22 @@ pub struct ThreadGuard {
 /// whose stack bounds are not known.
 #[inline]
 pub fn near_end() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     {
         let sp = std::hint::black_box(0u8);
         let sp = std::ptr::addr_of!(sp) as usize;
         let floor = imp::floor();
         floor != 0 && sp < floor
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         false
     }
 }
+
+#[cfg(windows)]
+#[path = "stack_guard/windows.rs"]
+mod imp;
 
 #[cfg(unix)]
 mod imp {

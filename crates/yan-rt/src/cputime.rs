@@ -1,7 +1,7 @@
 //! The CPU time of the calling thread, for the wall-clock profile's off-CPU split (R307): the
 //! time a thread spends blocked is its wall time less its CPU time (Gregg, off-CPU analysis).
 
-/// Nanoseconds of CPU the calling thread has used, from `CLOCK_THREAD_CPUTIME_ID`; `None` where
+/// Nanoseconds of CPU the calling thread has used, from `CLOCK_THREAD_CPUTIME_ID` or `GetThreadTimes`; `None` where
 /// the platform has no per-thread CPU clock.
 pub fn thread_ns() -> Option<u64> {
     imp::thread_ns()
@@ -26,7 +26,28 @@ mod imp {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod imp {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
+
+    pub fn thread_ns() -> Option<u64> {
+        let mut t = [FILETIME::default(); 4];
+        let [made, ended, kernel, user] = &mut t;
+        // SAFETY: each pointer is to a local that the call writes.
+        let ok = unsafe { GetThreadTimes(GetCurrentThread(), made, ended, kernel, user) };
+        // A `FILETIME` counts 100 ns.
+        let ns = |t: &FILETIME| {
+            (u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime)).checked_mul(100)
+        };
+        (ok != 0)
+            .then(|| ns(&t[2])?.checked_add(ns(&t[3])?))
+            .flatten()
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 mod imp {
     pub fn thread_ns() -> Option<u64> {
         None
@@ -41,7 +62,12 @@ mod tests {
             return;
         };
         let mut x = 0u64;
-        for i in 0..2_000_000u64 {
+        // Windows counts a thread's time by the tick of its clock, 16 ms.
+        for i in 0..if cfg!(windows) {
+            200_000_000
+        } else {
+            2_000_000u64
+        } {
             x = std::hint::black_box(x.wrapping_add(i));
         }
         let b = super::thread_ns().expect("the clock read once");

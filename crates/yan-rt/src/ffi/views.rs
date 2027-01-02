@@ -320,7 +320,7 @@ mod tests {
 
     /// `memcpy(dst: MutView[u8], src: View[u8], n: c_size = len(dst, src))` and
     /// `strnlen(s: View[u8], n: c_size = len(s))` from libc.
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn views_cross_to_libc_with_their_bound_count() {
         let kind = super::super::int_kind(64, false);

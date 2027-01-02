@@ -24,6 +24,21 @@ serde = { version = "1", default-features = false, features = ["alloc", "derive"
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 unicode-segmentation.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", optional = true, features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+] }
+
 [features]
 default = ["hosted"]
 # What a build without `hosted` has in place of `std`'s maps and of the system's heap.
@@ -41,6 +56,7 @@ hosted = [
     "regex-automata/std",
     "serde/std",
     "serde_json/std",
+    "dep:windows-sys",
 ]
 
 # The workspace forbids unsafe code; this crate denies it and allows it only where native code
