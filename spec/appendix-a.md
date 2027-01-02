@@ -1024,6 +1024,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
 | R1716 | a locked registry package, direct or transitive, moves to a version whose `capabilities` list more, or that has no such field, only with an approval of that version: E005 names the gain, `yan update` holds the version back, and `yan add`, `yan remove` and `yan lock` fail (#4858) | 7.1, 19.4 |
+| R1717 | a value of another kind than its `package.yag` field takes is E018, and a field whose feature is not built is E017; a manifest with an error stops the modules of its package, never checked without its ceiling; the root's `exclude` keeps versions out of selection, and its `min_release_age` raises the cool-off (#4856) | 19.1, 19.4 |
 
 <!-- /rows -->
 

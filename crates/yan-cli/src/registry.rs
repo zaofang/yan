@@ -90,6 +90,7 @@ pub struct Index {
     pub source: String,
     location: Location,
     cool_off: i64,
+    exclude: Rc<HashSet<String>>,
     metadata: Rc<RefCell<Metadata>>,
 }
 
@@ -98,6 +99,8 @@ pub struct Index {
 pub struct Registries {
     entries: Vec<(String, String, PathBuf)>,
     cool_off: i64,
+    /// The root's `exclude` (19.1, R1717).
+    exclude: Rc<HashSet<String>>,
     metadata: Rc<RefCell<Metadata>>,
 }
 
@@ -168,6 +171,7 @@ pub(crate) fn checked_store(root: &Path) -> Result<Option<String>, Box<Diagnosti
 impl Registries {
     pub fn load(root: &Path) -> Result<Self, Box<Diagnostic>> {
         let (workspace, user) = configs(root)?;
+        let top = crate::lock::manifest_at(root).unwrap_or_default();
         let entries = [
             (root, &workspace),
             (
@@ -182,12 +186,13 @@ impl Registries {
                 .map(|(ns, to)| (ns.clone(), to.clone(), base.join(to)))
         })
         .collect();
-        // A workspace value below the user's (or the default) is ignored.
+        // A value of the workspace or the manifest below the user's (or the default) is ignored.
         let floor = user.min_release_age.unwrap_or(DEFAULT_AGE_DAYS);
         Ok(Self {
             entries,
             cool_off: floor
                 .max(workspace.min_release_age.unwrap_or(0))
+                .max(top.min_release_age.unwrap_or(0))
                 .checked_mul(DAY_SECONDS)
                 .ok_or_else(|| {
                     fail(
@@ -195,6 +200,7 @@ impl Registries {
                         "min_release_age exceeds the supported duration".into(),
                     )
                 })?,
+            exclude: Rc::new(top.exclude.into_iter().collect()),
             metadata: Default::default(),
         })
     }
@@ -217,6 +223,7 @@ impl Registries {
             source: source.clone(),
             location,
             cool_off: self.cool_off,
+            exclude: self.exclude.clone(),
             metadata: self.metadata.clone(),
         })
     }
@@ -375,7 +382,8 @@ impl Index {
         }
     }
 
-    /// Every published version, or `None` when the index has no such package.
+    /// Every published version that the root does not exclude, or `None` when the index has no
+    /// such package.
     pub fn versions(&self, name: &str) -> Result<Option<Vec<String>>, Box<Diagnostic>> {
         self.metadata.borrow_mut().remaining()?;
         let key = (self.source.clone(), name.to_owned());
@@ -396,7 +404,8 @@ impl Index {
         let mut out = Vec::new();
         for version in text.lines().map(str::trim).filter(|v| !v.is_empty()) {
             validate_version(version)?;
-            if seen.insert(version) {
+            let excluded = self.exclude.contains(&format!("{name} {version}"));
+            if seen.insert(version) && !excluded {
                 out.push(version.to_owned());
             }
         }
@@ -682,6 +691,17 @@ mod tests {
     }
 
     #[test]
+    fn the_manifest_raises_the_cool_off_and_never_lowers_it() {
+        let dir = tempfile::tempdir().unwrap();
+        for (days, want) in [(30, 30), (3, 7)] {
+            let text = format!("package: Package = Package(min_release_age={days})\n");
+            std::fs::write(dir.path().join("package.yag"), text).unwrap();
+            let cool_off = Registries::load(dir.path()).unwrap().cool_off;
+            assert_eq!(cool_off, want * DAY_SECONDS);
+        }
+    }
+
+    #[test]
     fn a_full_info_cache_still_reads_and_validates_new_records() {
         let body = r#"{"digest":"sha256:ab","publisher":"p","time":"2020-01-01T00:00:00Z"}"#;
         let index = http_index(&serve(vec![ok(body), ok(body), ok("malformed")]));
@@ -810,6 +830,7 @@ mod tests {
             source: base.into(),
             location: Location::Http(http_base(base).unwrap()),
             cool_off: 0,
+            exclude: Default::default(),
             metadata: Default::default(),
         }
     }
@@ -884,6 +905,7 @@ mod tests {
             source: dir.path().display().to_string(),
             location: Location::Dir(dir.path().to_owned()),
             cool_off: 0,
+            exclude: Default::default(),
             metadata: Default::default(),
         };
         assert_eq!(index.archive("@a/b", "1.0.0").unwrap_err().code, "E017");

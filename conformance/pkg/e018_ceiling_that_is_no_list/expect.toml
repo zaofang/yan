@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "a ceiling written as a string is an error in front of the modules, which would be checked with no ceiling without it"
+command = ["check", "src/main.yag"]
+code = "E018"
+at = "package.yag:6:18"

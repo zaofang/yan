@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "a platform that is not one of the five"
+command = ["check"]
+code = "E018"
+at = "package.yag:6:14"

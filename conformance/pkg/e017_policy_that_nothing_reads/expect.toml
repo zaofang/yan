@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "a supply-chain policy the toolchain does not have yet is an error, not a limit that nothing keeps"
+command = ["check"]
+code = "E017"
+at = "package.yag:6:16"

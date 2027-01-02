@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "`@r/lib` stops at 1.1.0, since the root excludes 1.2.0; `@r/top` asks for `@r/dep` 1.0.0, which is excluded, and gets the next one"
+command = ["update"]
+files = ["package.yag", "yan.lock"]
+milestone = "M2b"

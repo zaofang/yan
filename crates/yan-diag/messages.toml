@@ -261,6 +261,7 @@
 "E017.without_expected_type" = "`{n}(...)` without an expected type"
 "E018.abort" = "`abort` names a function of the package by its dotted path, on platform `freestanding`"
 "E018.config_field" = "`{field}` is not a `Config` field in `{path}`"
+"E018.field_value" = "`{n}` takes {want}"
 "E018.manifest" = "`package.yag` is missing or unreadable"
 "E018.manifest_field" = "`{n}` is not a manifest field"
 "E018.manifest_lacks" = "the manifest lacks `{req}`"

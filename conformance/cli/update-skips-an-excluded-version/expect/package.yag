@@ -1,0 +1,12 @@
+package: Package = Package(
+    name="@conf/update_skips_an_excluded_version",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    exclude=["@r/lib 1.2.0", "@r/dep 1.0.0"],
+    dependencies=[
+        "@r/lib 1.1.0",
+        "@r/top 1.0.0",
+    ],
+)

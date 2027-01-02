@@ -5088,3 +5088,8 @@ sections = "5.2, 10.4"
 rows = "R1716"
 topic = "a locked registry package, direct or transitive, moves to a version whose `capabilities` list more, or that has no such field, only with an approval of that version: E005 names the gain, `yan update` holds the version back, and `yan add`, `yan remove` and `yan lock` fail (#4858)"
 sections = "7.1, 19.4"
+
+[[entry]]
+rows = "R1717"
+topic = "a value of another kind than its `package.yag` field takes is E018, and a field whose feature is not built is E017; a manifest with an error stops the modules of its package, never checked without its ceiling; the root's `exclude` keeps versions out of selection, and its `min_release_age` raises the cool-off (#4856)"
+sections = "19.1, 19.4"

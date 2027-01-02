@@ -1616,15 +1616,15 @@ fn malformed_editions_are_e332() {
 fn unknown_manifest_fields_are_e018() {
     let codes = |field: &str| {
         let src = format!(
-            "package: Package = Package(name=\"@a/b\", version=\"1.0.0\", edition=\"2026\", yan=\">=1\", {field}=1)\n"
+            "package: Package = Package(name=\"@a/b\", version=\"1.0.0\", edition=\"2026\", yan=\">=1\", {field})\n"
         );
         let (m, _) = yan_yag::parse("package.yag", &src, false);
         let (_, d) = elaborate("package.yag", &src, &m.expect("parses"), Options::default())
             .expect("supported");
         d.into_iter().map(|d| d.code).collect::<Vec<_>>()
     };
-    assert_eq!(codes("colour"), ["E018"]);
-    assert!(codes("members").is_empty());
+    assert_eq!(codes("colour=1"), ["E018"]);
+    assert!(codes("members=[\"m\"]").is_empty());
 }
 
 #[test]

@@ -47,6 +47,7 @@ mod kernel;
 mod log_marks;
 mod lower;
 mod main_thread;
+pub mod manifest_fields;
 pub mod marks;
 mod method_attrs;
 mod own_tparams;
