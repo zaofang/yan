@@ -125,6 +125,7 @@ impl Drop for Bound {
 
 impl Bound {
     /// Whether the program bound a handler of its own.
+    #[cfg(all(unix, feature = "hosted"))]
     pub(crate) fn is_some(&self) -> bool {
         !self.0.is_null()
     }
