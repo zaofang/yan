@@ -1019,11 +1019,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1695 | an import pins its module, headers and overlay by digest in a `[[c_import]]` table of `yan.lock`, which other commands keep, and `yan audit` names a module that was edited since or whose overlay was (RFC 0270 D10) | 12.6, 19.1 |
 | R1696 | a module under `ffi/` may `use` the package's modules as one under `src/` does (RFC 0270 D7) | 12.6, 12.1 |
 | R1697 | `yan bind --lang c` writes the header of a library for C99, C11 and C++11: each export with its doc, what it takes and what frees what it wrote, each type with a compile-time check of its size, alignment and offsets, and the functions of a `yan_world` where an export takes one (RFC 0271 D1, D3, D4, D5) | 12.7, 18.1 |
+| R1706 | in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632) | 9.3, 6.7 |
 | R1698 | a type of a library is called in C by the package's name, or the file's without one, then its module and its own; Yan's own types have names that every header shares, each behind a guard (RFC 0271 D2) | 12.7 |
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
-| R1706 | in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632) | 9.3, 6.7 |
 | R1705 | a copy of a `deque` has its `maxlen`, also where what holds it is copied | 17.3 |
 
 <!-- /rows -->

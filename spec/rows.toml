@@ -5062,6 +5062,11 @@ topic = "`yan bind --lang c` writes the header of a library for C99, C11 and C++
 sections = "12.7, 18.1"
 
 [[entry]]
+rows = "R1706"
+topic = "in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632)"
+sections = "9.3, 6.7"
+
+[[entry]]
 rows = "R1698"
 topic = "a type of a library is called in C by the package's name, or the file's without one, then its module and its own; Yan's own types have names that every header shares, each behind a guard (RFC 0271 D2)"
 sections = "12.7"
@@ -5080,11 +5085,6 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
-
-[[entry]]
-rows = "R1706"
-topic = "in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632)"
-sections = "9.3, 6.7"
 
 [[entry]]
 rows = "R1705"
