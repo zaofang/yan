@@ -4718,6 +4718,31 @@
    ]
   },
   {
+   "path": "yag/fail/generics/e342_negative_nat_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "25"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 16,
+     "col": 18
+    },
+    {
+     "code": "E342",
+     "line": 17,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/generics/unfixed_constructor.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -17130,6 +17155,22 @@
    "expect": [],
    "stdout": "hi!\nnone\nTrue\nJust(value=['x', 'y'])\nJust(value=Just(value=3))\nP(a='k', b=Just(value='v'))\nkv\n7:seven\n0:none\nseven!\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/generics/nat_argument_is_a_stage_0_expression.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "10.4"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8 9 12\n1 + 7\n26\n",
+   "exit": 101
   },
   {
    "path": "yag/run/items/bound_method_before_module_function.yag",
@@ -34122,6 +34163,22 @@
    "flags": [],
    "expect": [],
    "stdout": "4\nhi!\nTrue\n1.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/nat_argument_is_a_stage_0_expression.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.4"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 8 3 wide\n",
    "exit": 0
   },
   {

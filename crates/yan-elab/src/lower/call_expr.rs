@@ -502,11 +502,18 @@ impl Lower<'_, '_, '_> {
                 let j::ExprKind::Name(n) = &b.kind else {
                     unreachable!("matched")
                 };
-                let Some(v) = fold(k, &self.stage) else {
+                let failed = || Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                let Some(known) = self.evaluated(k) else {
+                    return failed();
+                };
+                let Some(v) = fold(&known, &self.stage) else {
                     return unsupported(yan_diag::message("E017.stage_argument_constant", &[]));
                 };
+                if !self.takes_nat(n, v, k.span) {
+                    return failed();
+                }
                 let Some((name, sig)) = self.instance(n, v, at)? else {
-                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                    return failed();
                 };
                 self.call_sig(&name, &sig, None, args, at)
             }

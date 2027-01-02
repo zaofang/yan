@@ -1,0 +1,24 @@
+-- spec: 10.1, 10.4
+-- rows: R1708
+-- note: a constant and a call as the argument for a `Nat` parameter that the result's type names, and a constant in an `#if`
+-- stdout:
+-- 7 8 3 wide
+
+type Grid[n: Nat, T] = { xs: List[T] }
+
+let width: int = 7
+
+half(n: int) -> int = n // 2
+
+mk[n: Nat](x: int) -> Grid[n, int] =
+  Grid(xs: [x + n])
+
+seven(g: Grid[7, int]) -> int = g.xs[0]
+
+size() -> str =
+  #if width > half(13)
+    return "wide"
+  "narrow"
+
+main() uses io =
+  io.print("\(seven(mk[width](0))) \(seven(mk[half(14)](1))) \(mk[half(width)](0).xs[0]) \(size())")

@@ -1,0 +1,17 @@
+# spec: 10.1, 25
+# rows: R1708
+# note: a `Nat` is never negative, also where a constant and a call give the number
+# expect: E342 at 16:18
+# expect: E342 at 17:18
+
+width: int = 7
+
+def less(n: int) -> int:
+    return n - 10
+
+def add[n: Nat](x: int) -> int:
+    return x + n
+
+pub def main() uses io:
+    io.print(add[2 - 5](1))
+    io.print(add[less(width)](1))

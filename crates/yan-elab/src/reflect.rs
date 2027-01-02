@@ -23,6 +23,15 @@ pub(crate) struct Field {
     pub ty_span: Option<Span>,
 }
 
+/// A part of an expression by its span, its size and its site: `a + b` has the span of `a`.
+pub(crate) type Part = (Span, usize, Option<derived::Site>);
+
+fn key(e: &j::Expr, cx: &Cx) -> Part {
+    let mut size = 0;
+    walk(e, &mut |_| size += 1);
+    (e.span, size, cx.site.clone())
+}
+
 fn names(tparams: &[j::TParam]) -> Vec<j::Name> {
     (tparams.iter())
         .map(|(j::TParam::Type { name, .. } | j::TParam::Value { name, .. })| name.clone())
@@ -30,8 +39,8 @@ fn names(tparams: &[j::TParam]) -> Vec<j::Name> {
 }
 
 /// Fills `cx.reflected` with the fields of every `#for` in `m` that reflects on its target,
-/// `cx.sequences` with the sequences of the others, and `cx.conditions` with the parts of each
-/// `#if` condition that take the stage-0 evaluator.
+/// `cx.sequences` with the sequences of the others, and `cx.parts` with the parts of each `#if`
+/// condition and each `Nat` argument that take the stage-0 evaluator.
 pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
     for it in &m.items {
         let fns = match &it.kind {
@@ -46,6 +55,18 @@ pub(crate) fn expand(m: &j::Module, cx: &mut Cx) -> R<()> {
                 let mut staged = names(&f.tparams);
                 if let j::ItemKind::Impl(i) = &it.kind {
                     staged.extend(names(&i.tparams));
+                }
+                for c in &body.contracts {
+                    let all: Vec<&j::Expr> = match c {
+                        j::Contract::Pre(e) | j::Contract::Post(e) | j::Contract::Decreases(e) => {
+                            vec![e]
+                        }
+                        j::Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
+                        j::Contract::Ex { expr, with, .. } => {
+                            with.iter().map(|w| &w.1).chain([expr]).collect()
+                        }
+                    };
+                    arguments(m, it, &all, &staged, cx)?;
                 }
                 loops(m, it, &body.stmts, &mut staged, cx)?;
             }
@@ -65,6 +86,7 @@ fn loops(
     cx: &mut Cx,
 ) -> R<()> {
     for s in stmts {
+        arguments(m, it, &stmt_exprs(s), staged, cx)?;
         if let j::StmtKind::StageFor { target, iter, body } = &s.kind
             && !matches!(iter.kind, j::ExprKind::List(_))
             && reflects_on(body, &|x| {
@@ -98,16 +120,7 @@ fn loops(
             let seq = sequence(m, it, iter, used.then_some(target.as_str()), cx)?;
             cx.sequences.insert((iter.span, cx.site.clone()), seq);
         } else if let j::StmtKind::StageIf { cond, then, els } = &s.kind {
-            let mut parts = Vec::new();
-            run_parts(cond, false, staged, &mut parts);
-            for (e, int) in parts {
-                let before = cx.diags.len();
-                let v = part(m, it, e, int, cx)?;
-                // One that has no value and no error yet is refused where it is lowered.
-                if v.is_some() || cx.diags.len() > before {
-                    cx.conditions.insert((e.span, cx.site.clone()), v);
-                }
-            }
+            run(m, it, cond, false, staged, cx)?;
             // Nothing of a branch that is never taken runs (10.4).
             if let Some(Sv::Bool(c)) = evaluated(cond, cx).and_then(|e| fold(&e, &[])) {
                 let taken = if c { Some(then) } else { els.as_ref() };
@@ -131,10 +144,66 @@ fn loops(
     Ok(())
 }
 
-/// The parts of the `#if` condition `e` that take the stage-0 evaluator, each with whether it is an
-/// `int`: one that calls something, reads a field or has a text. Lowering folds the rest, where a
-/// name in `staged` has the value that an instance or a `#for` gives it.
+/// Runs what the `Nat` argument `k` of each call `f[k](..)` in `es` takes of the stage-0 evaluator.
+fn arguments(
+    m: &j::Module,
+    it: &j::Item,
+    es: &[&j::Expr],
+    staged: &[j::Name],
+    cx: &mut Cx,
+) -> R<()> {
+    use j::ExprKind as K;
+    let mut found = Vec::new();
+    for e in es {
+        walk(e, &mut |x| {
+            if let K::Call(f, _) = &x.kind
+                && let K::Index(f, k) = &f.kind
+                && let K::Name(f) = &f.kind
+                && !matches!(k.kind, K::Lit(_))
+            {
+                found.push((f, &**k));
+            }
+        });
+    }
+    found.retain(|(f, _)| {
+        m.items.iter().any(|i| {
+            matches!(&i.kind, j::ItemKind::Func(d) if d.name == **f
+                && d.tparams.iter().any(|t| matches!(t, j::TParam::Value { .. })))
+        })
+    });
+    for (_, k) in found {
+        run(m, it, k, true, staged, cx)?;
+    }
+    Ok(())
+}
+
+/// Runs the parts of `e` that take the stage-0 evaluator; `e` is an `int`, or a `bool`.
+fn run(
+    m: &j::Module,
+    it: &j::Item,
+    e: &j::Expr,
+    int: bool,
+    staged: &[j::Name],
+    cx: &mut Cx,
+) -> R<()> {
+    let mut parts = Vec::new();
+    run_parts(m, e, int, staged, &mut parts);
+    for (e, int) in parts {
+        let before = cx.diags.len();
+        let v = part(m, it, e, int, cx)?;
+        // One that has no value and no error yet is refused where it is lowered.
+        if v.is_some() || cx.diags.len() > before {
+            cx.parts.insert(key(e, cx), v);
+        }
+    }
+    Ok(())
+}
+
+/// The parts of `e` that take the stage-0 evaluator, each with whether it is an `int`: one that
+/// calls something, reads a field or a constant of the module, or has a text. Lowering folds the
+/// rest, where a name in `staged` has the value that an instance or a `#for` gives it.
 fn run_parts<'a>(
+    m: &j::Module,
     e: &'a j::Expr,
     int: bool,
     staged: &[j::Name],
@@ -144,7 +213,8 @@ fn run_parts<'a>(
     let (mut runs, mut holds) = (false, false);
     walk(e, &mut |x| match &x.kind {
         K::Call(..) | K::Attr(..) | K::Lit(j::Lit::Str { .. }) => runs = true,
-        K::Name(n) => holds |= staged.contains(n),
+        K::Name(n) if staged.contains(n) => holds = true,
+        K::Name(n) => runs |= constant(m, n),
         _ => {}
     });
     if !runs {
@@ -152,20 +222,27 @@ fn run_parts<'a>(
     }
     match &e.kind {
         K::Binary("and" | "or", a, b) => {
-            run_parts(a, int, staged, out);
-            run_parts(b, int, staged, out);
+            run_parts(m, a, int, staged, out);
+            run_parts(m, b, int, staged, out);
         }
-        K::Not(x) => run_parts(x, int, staged, out),
+        K::Not(x) => run_parts(m, x, int, staged, out),
         K::Compare(_, a, b) | K::Binary(_, a, b) if holds => {
-            run_parts(a, true, staged, out);
-            run_parts(b, true, staged, out);
+            run_parts(m, a, true, staged, out);
+            run_parts(m, b, true, staged, out);
         }
-        K::Unary(_, x) if holds => run_parts(x, true, staged, out),
+        K::Unary(_, x) if holds => run_parts(m, x, true, staged, out),
         _ => out.push((e, int)),
     }
 }
 
-/// The value at stage 0 of `e`, a part of an `#if` condition, if it has one.
+fn constant(m: &j::Module, name: &str) -> bool {
+    let named = m.items.iter().filter(|i| i.kind.name() == name);
+    named
+        .into_iter()
+        .any(|i| matches!(i.kind, j::ItemKind::Const { .. }))
+}
+
+/// The value at stage 0 of `e`, a part of an `#if` condition or a `Nat` argument, if it has one.
 fn part(m: &j::Module, it: &j::Item, e: &j::Expr, int: bool, cx: &mut Cx) -> R<Option<Sv>> {
     let ret = if int { "i64" } else { "bool" };
     let run = Run {
@@ -190,11 +267,11 @@ fn part(m: &j::Module, it: &j::Item, e: &j::Expr, int: bool, cx: &mut Cx) -> R<O
     })
 }
 
-/// The condition `cond` of an `#if` with the value of each part that [`expand`] evaluated in its
-/// place; none where one of them reported an error.
+/// `cond`, the condition of an `#if` or a `Nat` argument, with the value of each part that
+/// [`expand`] evaluated in its place; none where one of them reported an error.
 pub(crate) fn evaluated(cond: &j::Expr, cx: &Cx) -> Option<j::Expr> {
     fn put(e: &mut j::Expr, cx: &Cx) -> bool {
-        let Some(v) = cx.conditions.get(&(e.span, cx.site.clone())) else {
+        let Some(v) = cx.parts.get(&key(e, cx)) else {
             let mut all = true;
             j::children_mut(e, &mut |x| all &= put(x, cx));
             return all;
