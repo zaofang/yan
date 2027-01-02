@@ -1,0 +1,1 @@
+E020 yan.lock:0:0 `yan.lock` does not pin `hot.yprof`; `yan profile --merge` writes a profile and its pin

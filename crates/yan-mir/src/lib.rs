@@ -10,6 +10,7 @@
 mod co;
 mod devirt;
 pub mod ffi;
+mod known;
 pub mod layout;
 mod lower;
 mod mnemonic;

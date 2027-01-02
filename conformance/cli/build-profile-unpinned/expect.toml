@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1704"]
+note = "a build reads only a profile that `yan.lock` pins, so one that somebody put into the package is E020"
+command = ["build", "--release", "--pgo", "hot.yprof", "-o", "out", "src/main.yn"]
+exit = 1
+milestone = "M2"

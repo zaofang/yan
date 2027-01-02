@@ -1,0 +1,4 @@
+pub def main() uses io, fs:
+    texts = par [fs.read(name) else "none" for name in ["a", "b"]]
+    squares = par [n * n for n in range(4)]
+    print(f"{texts} {squares}")

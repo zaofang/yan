@@ -4718,6 +4718,31 @@
    ]
   },
   {
+   "path": "yag/fail/generics/e342_negative_nat_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "25"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E342",
+     "line": 16,
+     "col": 18
+    },
+    {
+     "code": "E342",
+     "line": 17,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/generics/unfixed_constructor.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15575,6 +15600,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_for_items_in_parts.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "6.7"
+   ],
+   "rows": [
+    "R1706",
+    "R1574"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['n0', 'n1', 'n2'] 40 n39\n['one'] []\n[['00', '01'], ['10', '11'], ['20', '21']]\nat 0\nat 1\nat 2\nat 3\n-5\n10\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_for_statement_forms.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17130,6 +17172,22 @@
    "expect": [],
    "stdout": "hi!\nnone\nTrue\nJust(value=['x', 'y'])\nJust(value=Just(value=3))\nP(a='k', b=Just(value='v'))\nkv\n7:seven\n0:none\nseven!\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/generics/nat_argument_is_a_stage_0_expression.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "10.4"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8 9 12\n1 + 7\n26\n",
+   "exit": 101
   },
   {
    "path": "yag/run/items/bound_method_before_module_function.yag",
@@ -20483,6 +20541,22 @@
    "flags": [],
    "expect": [],
    "stdout": "32 True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/deque_copy_maxlen.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1705",
+    "R490"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "deque([2, 3, 4], maxlen=3) deque([8, 3, 4], maxlen=3) 3\ndeque([1, 2, 3], maxlen=3) deque(['a', 'b'], maxlen=2)\ndeque([2, 3, 9], maxlen=3) deque(['b', 'c'], maxlen=2)\n[deque([0, 1, 2], maxlen=3)] [deque([1, 2, 5], maxlen=3)]\n{'x': deque([1, 2, 6], maxlen=3)}\ndeque([0, 1, 2], maxlen=3)\ndeque([], maxlen=0)\ndeque([2, 7]) -1\n",
    "exit": 0
   },
   {
@@ -34106,6 +34180,22 @@
    "flags": [],
    "expect": [],
    "stdout": "4\nhi!\nTrue\n1.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/nat_argument_is_a_stage_0_expression.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.4"
+   ],
+   "rows": [
+    "R1708"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 8 3 wide\n",
    "exit": 0
   },
   {
@@ -54310,6 +54400,102 @@
    }
   },
   {
+   "path": "cli/build-instrument-or-profile",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1703",
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1703",
+     "R1704"
+    ],
+    "note": "a build makes a program that counts or one for a profile, not both",
+    "command": [
+     "build",
+     "--release",
+     "--instrument",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "main.yn"
+    ],
+    "exit": 2,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-differs-from-pin",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a profile that does not hash to the digest in `yan.lock` is E020, and no program is written",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-unpinned",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a build reads only a profile that `yan.lock` pins, so one that somebody put into the package is E020",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
+   }
+  },
+  {
    "path": "cli/build-release-toolchain",
    "kind": "cli",
    "milestone": "M1",
@@ -62517,6 +62703,32 @@
     ],
     "exit": 0,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/w864-par-for-inline",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1706"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.3",
+    "rows": [
+     "R1706"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "mir",
+     "m.yag"
+    ],
+    "milestone": "M2a"
    }
   },
   {
