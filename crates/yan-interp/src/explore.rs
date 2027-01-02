@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use yan_rt::pct::Pct;
 
 /// The park key of a task that yielded at a scheduling point: it stays runnable.
-pub(crate) const YIELD_KEY: usize = 1 << 61;
+pub(crate) const YIELD_KEY: usize = 1 << (usize::BITS - 3);
 
 /// How one run chooses among the tasks that can run.
 pub enum Policy {

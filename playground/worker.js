@@ -50,11 +50,11 @@ const wasi = {
   sched_yield: () => 0,
   proc_exit: (code) => { throw new Error(`exit(${code})`); },
 };
-for (const name of ["fd_close", "fd_fdstat_get", "fd_filestat_get", "fd_prestat_dir_name", "fd_seek",
-  "path_filestat_get", "path_open", "path_readlink", "poll_oneoff"]) wasi[name] = () => ENOSYS;
+// What else the standard library asks of a file system is not there.
+const missing = { get: (calls, name) => calls[name] ?? (() => ENOSYS) };
 
 // Some hosts serve .wasm without application/wasm, which streaming compilation refuses.
-const imports = { wasi_snapshot_preview1: wasi };
+const imports = { wasi_snapshot_preview1: new Proxy(wasi, missing) };
 const ready = WebAssembly.instantiateStreaming(fetch("yan.wasm"), imports)
   .catch(() => fetch("yan.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, imports)))
   .then(({ instance }) => {

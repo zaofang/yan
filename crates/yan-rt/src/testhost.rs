@@ -5,12 +5,18 @@
 
 use std::fs::File;
 use std::io::{self, Read, Write};
+#[cfg(unix)]
 use std::os::fd::{AsFd, AsRawFd};
-use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Socket;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::tracewire::Build;
+
+/// No program runs as a test's process where there is no socket pair, so there is none.
+#[cfg(not(unix))]
+type Socket = File;
 
 /// The `prop_choice` kind by which a test program asks which of its `bound` tests to run.
 pub const TEST: u64 = 16;
@@ -127,6 +133,7 @@ pub fn write_start(
     to.write_all(&out)
 }
 
+#[cfg(any(unix, test))]
 fn read_start(from: &mut impl Read) -> io::Result<(u64, u64, Build)> {
     let (number, explore) = (read_u64(from)?, read_u64(from)?);
     let edition = read_text(from)?;
@@ -162,14 +169,16 @@ fn read_u64(from: &mut impl Read) -> io::Result<u64> {
 }
 
 /// Ends the process group that `leader` started as, with whatever processes its test left behind.
+#[cfg(unix)]
 pub fn end(leader: u32) {
     // SAFETY: it takes no memory. A group that is empty already is no matter.
     unsafe { libc::kill(-(leader as i32), libc::SIGKILL) };
 }
 
-static HOST: OnceLock<Mutex<UnixStream>> = OnceLock::new();
+static HOST: OnceLock<Mutex<Socket>> = OnceLock::new();
 /// The descriptor of [`HOST`], for a signal handler, which takes no lock; -1 outside a test.
-static DESCRIPTOR: AtomicI32 = AtomicI32::new(-1);
+#[cfg(unix)]
+static DESCRIPTOR: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// The process that runs the test.
 static PROCESS: AtomicU32 = AtomicU32::new(0);
@@ -188,8 +197,9 @@ pub(crate) fn descriptor() -> Option<i32> {
 
 /// Takes the parent's socket, asks which of `tests` to run, and starts the run as `yan test`
 /// starts each test: a local debug run (8.3), whose clock is the test clock of 7.3.
-fn start(tests: u64) -> io::Result<(UnixStream, u64)> {
-    let mut host = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+#[cfg(unix)]
+fn start(tests: u64) -> io::Result<(Socket, u64)> {
+    let mut host = Socket::from(io::stdin().as_fd().try_clone_to_owned()?);
     // An interrupt from the terminal reaches the parent alone, since the test has a process group
     // of its own.
     #[cfg(target_os = "linux")]
@@ -208,7 +218,13 @@ fn start(tests: u64) -> io::Result<(UnixStream, u64)> {
     crate::tracewire::set_build(build);
     std::mem::forget(crate::panic_text::LocalDebugRun::start());
     crate::civil::test_clock();
+    DESCRIPTOR.store(host.as_raw_fd(), Ordering::SeqCst);
     Ok((host, number))
+}
+
+#[cfg(not(unix))]
+fn start(_: u64) -> io::Result<(Socket, u64)> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// Sends `m` and, for one that the parent answers, gives its answer. A parent that is gone, or
@@ -242,7 +258,6 @@ pub fn choice(kind: u64, bound: u64) -> u64 {
         TEST => match start(bound) {
             Ok((host, number)) => {
                 PROCESS.store(std::process::id(), Ordering::SeqCst);
-                DESCRIPTOR.store(host.as_raw_fd(), Ordering::SeqCst);
                 let _ = HOST.set(Mutex::new(host));
                 number
             }

@@ -533,11 +533,17 @@ extern "C" fn write_record() {
 /// the process ends, however it ends (normal exit, `exit`, a panic's exit).
 #[cfg(feature = "hosted")]
 pub fn record_run(path: std::path::PathBuf) {
+    #[cfg(unix)]
+    use libc::atexit;
+    #[cfg(not(unix))]
+    unsafe extern "C" {
+        fn atexit(f: extern "C" fn()) -> core::ffi::c_int;
+    }
     state().recs.run = Some(Rec::default());
     crate::waits::record();
     RECORD_TO.get_or_init(|| path);
     // SAFETY: `write_record` is a plain `extern "C"` function with no arguments.
-    unsafe { libc::atexit(write_record) };
+    unsafe { atexit(write_record) };
 }
 
 /// The trace file of the recording (7.6): header, then every entry of the root task.
