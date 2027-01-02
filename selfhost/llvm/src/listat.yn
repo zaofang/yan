@@ -81,11 +81,13 @@ keeps(var g: code.G) uses llvm =
 --- Says that an element of `list` has `size` bytes, so that the code of the runtime for any size becomes code for one.
 pkg has_size(var g: code.G, list: ffi.llvm.Value, size: i128) uses llvm =
   let half = ffi.llvm.int_ty(&g.m, 32)
-  let from = ffi.llvm.moved(&g.m, base: list, by: code.number(&g, wrap_as[i128](g.m.address // 8 * 3)))
+  let from = ffi.llvm.moved(&g.m, base: list, by: code.number(&g, wrap_as[i128](g.m.address // 8 * 3 + 4)))
   let v = ffi.llvm.load(&g.m, half, from, 4, None)
   keeps(&g)
+  -- The high bits are the runtime's (`SIZE_BITS` in `listblock.rs`).
+  let low = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: v, b: ffi.llvm.int_const(&g.m, half, 134217727))
   let known = ffi.llvm.int_const(&g.m, half, size)
-  let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: v, b: known)
+  let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: low, b: known)
   code.assume(&g, same)
 
 --- Writes again that `list`, which is new, has `n` elements, for LLVM to see.

@@ -7,7 +7,8 @@ the one of `tools.llvm_probe`: `YAN_LLVM`, or on Linux the shared library of the
 `yan` with no generator beside it makes release builds with Cranelift.
 
 On Linux a release build optimizes the program and the runtime together (RFC 0242 D3, D6), so the
-runtime as bitcode, `libyan_rt_lto.a`, and the toolchain's `ld.lld` are put there too. So is
+runtime as bitcode, `libyan_rt_lto.a`, and the toolchain's `ld.lld` are put there too. So are its
+`llvm-profdata` and `libyan_profile.a`, for builds that count and profiles (RFC 0277). So is
 `libyan_rt_wasm32.a`, the runtime of a program with no operating system (RFC 0242 D8), once
 `tools.wasm_rt` has shown that it asks the module's host for nothing, and `libyan_rt_board.a`, the
 same for an x86-64 host (RFC 0256).
@@ -43,10 +44,15 @@ def put_lto_beside(at: Path) -> None:
         text=True,
         check=True,
     )
-    lld = Path(told.stdout.strip()).parent / "bin/rust-lld"
-    link = at / "ld.lld"
-    link.unlink(missing_ok=True)
-    link.symlink_to(lld)
+    libs = Path(told.stdout.strip())
+    bins = libs.parent / "bin"
+    for name, tool in {"ld.lld": "rust-lld", "llvm-profdata": "llvm-profdata"}.items():
+        link = at / name
+        link.unlink(missing_ok=True)
+        link.symlink_to(bins / tool)
+    # The part of LLVM's runtime that writes a profile (RFC 0277).
+    (profiler,) = libs.glob("libprofiler_builtins-*.rlib")
+    shutil.copy2(profiler, at / "libyan_profile.a")
 
 
 def put_beside(yan: Path) -> Path:

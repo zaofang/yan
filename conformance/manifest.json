@@ -20503,6 +20503,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/deque_copy_maxlen.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1705",
+    "R490"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "deque([2, 3, 4], maxlen=3) deque([8, 3, 4], maxlen=3) 3\ndeque([1, 2, 3], maxlen=3) deque(['a', 'b'], maxlen=2)\ndeque([2, 3, 9], maxlen=3) deque(['b', 'c'], maxlen=2)\n[deque([0, 1, 2], maxlen=3)] [deque([1, 2, 5], maxlen=3)]\n{'x': deque([1, 2, 6], maxlen=3)}\ndeque([0, 1, 2], maxlen=3)\ndeque([], maxlen=0)\ndeque([2, 7]) -1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/deque_empty_pop.yag",
    "kind": "run",
    "milestone": "M1",
@@ -54324,6 +54340,102 @@
      "out.mir"
     ],
     "milestone": "M1b"
+   }
+  },
+  {
+   "path": "cli/build-instrument-or-profile",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1703",
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1703",
+     "R1704"
+    ],
+    "note": "a build makes a program that counts or one for a profile, not both",
+    "command": [
+     "build",
+     "--release",
+     "--instrument",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "main.yn"
+    ],
+    "exit": 2,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-differs-from-pin",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a profile that does not hash to the digest in `yan.lock` is E020, and no program is written",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-unpinned",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a build reads only a profile that `yan.lock` pins, so one that somebody put into the package is E020",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
    }
   },
   {
