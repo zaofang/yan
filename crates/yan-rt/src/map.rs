@@ -24,6 +24,9 @@ pub(crate) enum Key {
     /// An integer of `bits` bits: one slot, or for `i128` and `u128` two, `hi` then `lo`,
     /// ordered and encoded as the one value they hold.
     Int(u32, bool),
+    /// The fields of a `@layout(bits(uN))` record in one slot, the lowest first, each its width and
+    /// whether it is signed: ordered field by field, encoded as the integer they are packed in.
+    Bits(Vec<(u32, bool)>),
     /// A `char` slot, its code point: ordered as one, encoded as a `char` is, so its `key_hash`
     /// is the interpreter's (R884).
     Char,
@@ -187,6 +190,21 @@ impl Key {
                 };
                 n(x).cmp(&n(y))
             }
+            Key::Bits(fields) => {
+                let (x, y) = words();
+                let mut low = 0;
+                let orders = fields.iter().map(|&(width, signed)| {
+                    let field = |w: u64| {
+                        let top = w << (64 - width - low);
+                        // The sign bit flipped, a signed field orders as an unsigned one.
+                        (top ^ u64::from(signed) << 63) >> (64 - width)
+                    };
+                    let o = field(x).cmp(&field(y));
+                    low += width;
+                    o
+                });
+                orders.fold(Equal, core::cmp::Ordering::then)
+            }
             Key::Char => {
                 let (x, y) = words();
                 (x as u32).cmp(&(y as u32))
@@ -289,6 +307,11 @@ impl Key {
                     i128::from((x << sh) >> sh)
                 };
                 out.int(n);
+            }
+            Key::Bits(fields) => {
+                let width: u32 = fields.iter().map(|(w, _)| w).sum();
+                let sh = 64 - width;
+                out.int(((word() << sh) >> sh).into());
             }
             Key::Char => {
                 out.char(char::from_u32(word() as u32).expect("a `char` slot holds a code point"))
@@ -405,6 +428,15 @@ pub(crate) fn parse(s: &mut &str) -> Key {
     match c {
         b'i' => Key::Int(digits(s), true),
         b'u' => Key::Int(digits(s), false),
+        b'#' => {
+            let mut fields = Vec::new();
+            while let Some(sign @ (b'i' | b'u')) = s.bytes().next() {
+                *s = &s[1..];
+                fields.push((digits(s), sign == b'i'));
+            }
+            *s = &s[1..];
+            Key::Bits(fields)
+        }
         b'c' => Key::Char,
         b'f' => Key::Float,
         b'b' => Key::Bool,
@@ -1181,6 +1213,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A key packed in one integer orders by its fields, the lowest first, a signed one by its
+    /// sign, whatever the bits above its own hold, and encodes as the integer (#1189).
+    #[test]
+    fn packed_keys_order_by_their_fields() {
+        let schema = "#u1i3u12.".to_owned();
+        let word = |on: u64, kind: i64, len: u64| on | (kind as u64 & 7) << 1 | len << 4;
+        let vs = [
+            word(0, 3, 9),
+            word(1, -4, 4095),
+            word(1, -1, 0),
+            word(1, 0, 4095),
+            word(1, 3, 0),
+            word(1, 3, 1),
+        ];
+        for (i, a) in vs.iter().enumerate() {
+            for (j, b) in vs.iter().enumerate() {
+                let b = *b | 0xabcd << 16;
+                // SAFETY: the slots hold no blocks.
+                let o = unsafe { yan_rt_key_cmp(&schema, a, &b) };
+                assert_eq!(o, i.cmp(&j) as i64, "{i} vs {j}");
+            }
+        }
+        let whole = "{F|#i32u32.}".to_owned();
+        let (a, b) = (u64::from(-1i32 as u32) | 9 << 32, 1 << 32);
+        // SAFETY: the slots hold no blocks.
+        assert_eq!(unsafe { yan_rt_key_cmp(&whole, &a, &b) }, -1);
+        let encode = |schema: &str| Layout::parse(schema).encode(&[a], &Raw).unwrap();
+        assert_eq!(encode(&whole), encode("{F|u64}"));
     }
 
     /// The wide, time and civil keys (#4174) encode the value native code splits across its

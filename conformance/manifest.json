@@ -33811,6 +33811,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/bits_record_orders_by_its_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.2",
+    "10.4"
+   ],
+   "rows": [
+    "R1702"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False True True False False\n[Flags(on=0, kind=3, len=9), Flags(on=1, kind=-3, len=4095), Flags(on=1, kind=2, len=0)]\nTrue\nFalse True\nTrue True\nFlags(on=1, kind=2, len=0)\nsorted_dict({Flags(on=0, kind=3, len=9): 'c', Flags(on=1, kind=-3, len=4095): 'a', Flags(on=1, kind=2, len=0): 'b'})\na\n-1 0 1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/bits_record_shows_its_fields.yn",
    "kind": "run",
    "milestone": "M3",
