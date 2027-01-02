@@ -43,6 +43,7 @@ mod csvwire;
 mod ct;
 pub mod debug;
 mod encoding;
+mod entry;
 mod env;
 pub mod explore;
 mod fails;
@@ -1689,7 +1690,7 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
 pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Option<R<Value>> {
     if name == "exclusive_check" {
         return Some(match args {
-            [a, b] if a == b => panic("exclusivity"),
+            [a, b] if entry::same_key(a, b) => panic("exclusivity"),
             _ => Ok(Value::Unit),
         });
     }

@@ -13,7 +13,7 @@ pub fn names<'a>(s: &'a Stmt, f: &mut dyn FnMut(&'a Name)) {
     fn place<'a>(p: &'a Place, f: &mut dyn FnMut(&'a Name)) {
         f(&p.root);
         for j in &p.projs {
-            if let Proj::Index(a) = j {
+            if let Some(a) = j.operand() {
                 atom(a, f);
             }
         }

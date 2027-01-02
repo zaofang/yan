@@ -1,0 +1,30 @@
+# spec: 4.3, 3.5
+# rows: R1715
+# note: one call may take two values of one dict, or two elements of one list, when a run-time check tells their keys or indices apart (#5176)
+# stdout:
+# {'a': [1, 1], 'b': [2, 2]}
+# [[1, 1], [2, 2]]
+# sorted_dict({0.5: [4, 2], nan: [3, 1]})
+# {(1, 'x'): [5, 1], (1, 'y'): [6, 2]}
+
+def both(var a: list[int], var b: list[int]) -> None:
+    a.append(1)
+    b.append(2)
+
+pub def main() uses io:
+    d = {"a": [1], "b": [2]}
+    k = "a"
+    both(&d[k], &d["b"])
+    io.print(f"{d}")
+    xs = [[1], [2]]
+    i = 1
+    both(&xs[i - 1], &xs[i])
+    io.print(f"{xs}")
+    f: sorted_dict[float, list[int]] = sorted_dict()
+    f[0.5] = [4]
+    f[math.nan] = [3]
+    both(&f[math.nan], &f[0.5])
+    io.print(f"{f}")
+    t = {(1, "x"): [5], (1, "y"): [6]}
+    both(&t[(1, "x")], &t[(1, "y")])
+    io.print(f"{t}")

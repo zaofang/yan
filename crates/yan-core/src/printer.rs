@@ -181,6 +181,7 @@ fn place(p: &Place) -> String {
         match proj {
             Proj::Field(f, _) => write!(s, ".{f}").unwrap(),
             Proj::Index(i) => write!(s, "[{}]", atom(i)).unwrap(),
+            Proj::Entry(k, t) => write!(s, "[key {}: {}]", atom(k), ty(t)).unwrap(),
         }
     }
     s

@@ -60,17 +60,17 @@ d_atom(a: Atom) -> str uses none =
     AtomLit(l, s) -> node("lit", [d_lit(l), d_span(s)])
 
 d_call(pl: Pools, c: Call) -> str uses none =
-  node("call", [d_path(c.path), d_span(c.span), dl(c.targs, (t) -> d_targ(pl, t)), dl(c.args, (a) -> d_arg(a))])
+  node("call", [d_path(c.path), d_span(c.span), dl(c.targs, (t) -> d_targ(pl, t)), dl(c.args, (a) -> d_arg(pl, a))])
 
 d_expr(pl: Pools, e: Expr) -> str uses none =
   match e
     ExprAtom(a) -> d_atom(a)
     ExprCall(c) -> d_call(pl, c)
 
-d_arg(a: Arg) -> str uses none =
+d_arg(pl: Pools, a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, s) -> node("arg", [cv, d_atom(x), d_span(s)])
-    ArgPlace(pl, s) -> node("arg", ["inout", d_place(pl), d_span(s)])
+    ArgPlace(x, s) -> node("arg", ["inout", d_place(pl, x), d_span(s)])
     ArgCap(n, s) -> node("cap", [n, d_span(s)])
 
 d_targ(pl: Pools, t: TArg) -> str uses none =
@@ -178,13 +178,14 @@ d_item_fn(pl: Pools, kw: str, args: List[TArg], def: int) -> str uses none =
 d_item(pl: Pools, i: Item) -> str uses none =
   node("item", [dl(i.attrs, (a) -> d_attr(a)), d_item_kind(pl, i.kind), d_span(i.span)])
 
-d_place(p: Place) -> str uses none =
-  node("place", [p.root, d_span(p.root_span), dl(p.projs, (x) -> d_proj(x))])
+d_place(pl: Pools, p: Place) -> str uses none =
+  node("place", [p.root, d_span(p.root_span), dl(p.projs, (x) -> d_proj(pl, x))])
 
-d_proj(x: Proj) -> str uses none =
+d_proj(pl: Pools, x: Proj) -> str uses none =
   match x
     ProjField(n, s) -> node("field", [n, d_span(s)])
     ProjIndex(a) -> node("index", [d_atom(a)])
+    ProjEntry(k, t) -> node("entry", [d_atom(k), d_ty(pl, t)])
 
 d_ctor(pl: Pools, c: Ctor) -> str uses none =
   match c
@@ -200,11 +201,11 @@ d_rhs_val(pl: Pools, r: Rhs) -> str uses none =
     RhsProp(c, via, drops) -> node("propagate", [d_call(pl, c), dopt(via, (v) -> d_path(v)), dl(drops, (d) -> d_dropped(d))])
     RhsTry(c) -> node("try", [d_call(pl, c)])
     RhsCtor(c) -> d_ctor(pl, c)
-    RhsProj(pl) -> node("proj", [d_place(pl)])
-    RhsCopy(pl) -> node("copy", [d_place(pl)])
-    RhsMove(pl) -> node("move", [d_place(pl)])
-    RhsDyn(copies, pl) -> node(if copies then "dyn_copy" else "dyn_move", [d_place(pl)])
-    RhsWiden(copies, pl) -> node(if copies then "widen_copy" else "widen_move", [d_place(pl)])
+    RhsProj(x) -> node("proj", [d_place(pl, x)])
+    RhsCopy(x) -> node("copy", [d_place(pl, x)])
+    RhsMove(x) -> node("move", [d_place(pl, x)])
+    RhsDyn(copies, x) -> node(if copies then "dyn_copy" else "dyn_move", [d_place(pl, x)])
+    RhsWiden(copies, x) -> node(if copies then "widen_copy" else "widen_move", [d_place(pl, x)])
     RhsClosure(c) -> node("closure", [d_bool(c.once), dl(c.captures, (x) -> "(" + x.conv + " " + x.name + " " + d_span(x.span) + ")"), dl(c.params, (p) -> d_param(pl, p)), d_ty(pl, c.ret), dopt(c.caps, (x) -> d_capset(x)), dopt(c.failty, (t) -> d_ty(pl, t)), d_block(pl, c.body)])
 
 d_dropped(d: Dropped) -> str uses none = d_except(d.name, d.moved)
@@ -250,7 +251,7 @@ d_stmt(pl: Pools, s: Stmt) -> str uses none =
 d_stmt_kind(pl: Pools, k: StmtKind) -> str uses none =
   match k
     StmtLet(mutable, pt, pat_span, t, rhs, rhs_span) -> node("let", [d_bool(mutable), d_pat(pt), d_span(pat_span), d_ty(pl, t), d_rhs(pl, rhs), d_span(rhs_span)])
-    StmtAssign(place, moved, rhs, rhs_span) -> node("assign", [d_except(d_place(place), moved), d_rhs(pl, rhs), d_span(rhs_span)])
+    StmtAssign(place, moved, rhs, rhs_span) -> node("assign", [d_except(d_place(pl, place), moved), d_rhs(pl, rhs), d_span(rhs_span)])
     StmtIf(cond, yes, no) -> node("if", [d_atom(cond), d_block(pl, yes), dopt(no, (b) -> d_block(pl, b))])
     StmtMatch(scrutinee, arms) -> node("match", [d_atom(scrutinee), dl(arms, (a) -> "(" + d_pat(a.pat) + " " + d_block(pl, a.body) + ")")])
     StmtLoop(lb, invariants, decs, body) -> node("loop", [lb, dl(invariants, (e) -> d_expr(pl, e)), dl(decs, (e) -> d_expr(pl, e)), d_block(pl, body)])

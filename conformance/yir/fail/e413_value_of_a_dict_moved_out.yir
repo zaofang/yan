@@ -1,0 +1,13 @@
+-- spec: 3.5
+-- rows: R1715
+-- note: nothing moves out of the value that a dict holds, which would be left without one (#5176)
+-- expect: E413 at 11:5
+-- expect: E401 at 12:5
+
+module conf.e413_value_of_a_dict_moved_out
+
+fn taken(inout m: Map[Str, Str]) -> Str {
+    let k: Str = "a"
+    let s: Str = move m[key k: Str]
+    ret s
+}

@@ -501,7 +501,7 @@ type Pools = { blocks: List[List[Stmt]], tys: List[Ty], rhss: List[Rhs], fns: Li
 
 type Module = { header: List[str], path: List[str], items: List[Item], pools: Pools }
 
-type Proj = ProjField(name: str, span: Span) | ProjIndex(a: Atom)
+type Proj = ProjField(name: str, span: Span) | ProjIndex(a: Atom) | ProjEntry(k: Atom, ty: int)
 
 type Place = { root: str, root_span: Span, projs: List[Proj] }
 
@@ -1749,7 +1749,13 @@ place(var p: P) -> Place fail PErr =
     else if is_punct(p, "[") and same_line(p)
       let open = p.pos
       advance(&p)
-      projs.append(ProjIndex(a: atom(&p)?))
+      if is_kw(p, "key") and not next_is_punct(p, "]")
+        advance(&p)
+        let k = atom(&p)?
+        expect_punct(&p, ":")?
+        projs.append(ProjEntry(k: k, ty: ty(&p)?))
+      else
+        projs.append(ProjIndex(a: atom(&p)?))
       close(&p, "]", open)?
     else
       return Place(root: root, root_span: root_span, projs: projs)
@@ -2113,12 +2119,12 @@ p_ty_val(pl: Pools, t: Ty) -> str uses none =
     TyUnion(v) -> " | ".join(mp(v, (x) -> p_ty(pl, x)))
 
 p_call(pl: Pools, c: Call) -> str uses none =
-  p_path(c.path) + p_targs(pl, c.targs) + "(" + cm(c.args, (a) -> p_arg(a)) + ")"
+  p_path(c.path) + p_targs(pl, c.targs) + "(" + cm(c.args, (a) -> p_arg(pl, a)) + ")"
 
-p_arg(a: Arg) -> str uses none =
+p_arg(pl: Pools, a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, _) -> cv + " " + p_atom(x)
-    ArgPlace(pp, _) -> "inout " + p_place(pp)
+    ArgPlace(pp, _) -> "inout " + p_place(pl, pp)
     ArgCap(n, _) -> "cap " + n
 
 p_expr(pl: Pools, e: Expr) -> str uses none =
@@ -2126,16 +2132,17 @@ p_expr(pl: Pools, e: Expr) -> str uses none =
     ExprAtom(a) -> p_atom(a)
     ExprCall(c) -> p_call(pl, c)
 
-p_place(p: Place) -> str uses none =
+p_place(pl: Pools, p: Place) -> str uses none =
   var s = p.root
   for x in p.projs
-    s = s + p_proj(x)
+    s = s + p_proj(pl, x)
   s
 
-p_proj(x: Proj) -> str uses none =
+p_proj(pl: Pools, x: Proj) -> str uses none =
   match x
     ProjField(n, _) -> "." + n
     ProjIndex(a) -> "[" + p_atom(a) + "]"
+    ProjEntry(k, t) -> "[key " + p_atom(k) + ": " + p_ty(pl, t) + "]"
 
 p_ctor(pl: Pools, c: Ctor) -> str uses none =
   match c
@@ -2428,11 +2435,11 @@ p_rhs_text(pl: Pools, r: Rhs) -> str uses none =
     RhsProp(c, via, drops) -> p_call(pl, c) + "?" + opt(via, (v) -> " via " + p_path(v)) + (if len(drops) == 0 then "" else " drop " + ", ".join(mp(drops, (d) -> p_dropped(d))))
     RhsTry(c) -> "try " + p_call(pl, c)
     RhsCtor(c) -> p_ctor(pl, c)
-    RhsProj(pp) -> p_place(pp)
-    RhsCopy(pp) -> "copy " + p_place(pp)
-    RhsMove(pp) -> "move " + p_place(pp)
-    RhsDyn(copies, pp) -> (if copies then "dyn copy " else "dyn move ") + p_place(pp)
-    RhsWiden(copies, pp) -> (if copies then "widen copy " else "widen move ") + p_place(pp)
+    RhsProj(pp) -> p_place(pl, pp)
+    RhsCopy(pp) -> "copy " + p_place(pl, pp)
+    RhsMove(pp) -> "move " + p_place(pl, pp)
+    RhsDyn(copies, pp) -> (if copies then "dyn copy " else "dyn move ") + p_place(pl, pp)
+    RhsWiden(copies, pp) -> (if copies then "widen copy " else "widen move ") + p_place(pl, pp)
     RhsClosure(_) -> ""
 
 p_rhs_line(pl: Pools, n: int, head: str, id: int) -> str uses none = p_rhs_line_val(pl, n, head, pl.rhss[id])
@@ -2472,7 +2479,7 @@ p_stmt(pl: Pools, n: int, s: Stmt) -> str uses none = p_stmt_kind(pl, n, s.kind)
 p_stmt_kind(pl: Pools, n: int, k: StmtKind) -> str uses none =
   match k
     StmtLet(mutable, pt, _, t, rhs, _) -> p_rhs_line(pl, n, (if mutable then "var " else "let ") + p_pat(pt) + ": " + p_ty(pl, t) + " = ", id: rhs)
-    StmtAssign(pc, moved, rhs, _) -> p_rhs_line(pl, n, p_place(pc) + p_except(moved) + " = ", id: rhs)
+    StmtAssign(pc, moved, rhs, _) -> p_rhs_line(pl, n, p_place(pl, pc) + p_except(moved) + " = ", id: rhs)
     StmtIf(cond, yes, no) -> p_if_else(pl, n, "if " + p_atom(cond) + " ", yes, no)
     StmtMatch(scrutinee, arms) -> p_match(pl, n, scrutinee, arms)
     StmtLoop(lb, invariants, decs, body) -> p_loop(pl, n, lb, invariants, decs, body)

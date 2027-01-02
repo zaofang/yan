@@ -1,0 +1,15 @@
+-- spec: 3.5, 8.3
+-- rows: R1715, R884
+-- note: a write to the value under a key that the dict lacks panics, as a read does, and inserts nothing (#5176)
+-- panic: bounds
+-- exit: 101
+
+module conf.value_of_a_dict_missing_key
+
+pub fn main(cap io: Io) -> Unit {
+    var m: Map[i64, i64] = std.dict.new[i64, i64]()
+    std.dict.insert[i64, i64](inout m, sink 1, sink 1)
+    m[key 2: i64] = 5
+    std.io.print(cap io, let "not reached")
+    ret ()
+}

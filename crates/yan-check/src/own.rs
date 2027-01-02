@@ -152,7 +152,7 @@ pub fn proj_view(views: &Views, p: &Place) -> View {
     for pr in &p.projs {
         match pr {
             Proj::Field(f, _) => v.path.push(f.clone()),
-            Proj::Index(_) => {
+            Proj::Index(_) | Proj::Entry(..) => {
                 v.path.clear();
                 v.elem = true;
                 break;
@@ -174,7 +174,7 @@ pub struct Consumption {
 pub fn field_path(p: &Place) -> Option<Vec<Name>> {
     let field = |q: &Proj| match q {
         Proj::Field(f, _) => Some(f.clone()),
-        Proj::Index(_) => None,
+        Proj::Index(_) | Proj::Entry(..) => None,
     };
     p.projs.iter().map(field).collect()
 }

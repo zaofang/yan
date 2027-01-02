@@ -335,8 +335,10 @@ fn same_place(a: &Place, b: &Place) -> bool {
         && a.projs.len() == b.projs.len()
         && a.projs.iter().zip(&b.projs).all(|p| match p {
             (Proj::Field(a, _), Proj::Field(b, _)) => a == b,
-            (Proj::Index(Atom::Name(a, _)), Proj::Index(Atom::Name(b, _))) => a == b,
-            (Proj::Index(Atom::Lit(a, _)), Proj::Index(Atom::Lit(b, _))) => a == b,
+            (Proj::Index(Atom::Name(a, _)), Proj::Index(Atom::Name(b, _)))
+            | (Proj::Entry(Atom::Name(a, _), _), Proj::Entry(Atom::Name(b, _), _)) => a == b,
+            (Proj::Index(Atom::Lit(a, _)), Proj::Index(Atom::Lit(b, _)))
+            | (Proj::Entry(Atom::Lit(a, _), _), Proj::Entry(Atom::Lit(b, _), _)) => a == b,
             _ => false,
         })
 }

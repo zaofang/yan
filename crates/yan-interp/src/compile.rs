@@ -301,6 +301,8 @@ pub(crate) const INT_RANGES: [(i128, i128); 10] = [
 pub(crate) enum Proj_ {
     Field(Rc<str>),
     Index(Opnd),
+    /// `m[key k]`: the key, and its type's text for the panic of a missing one (R884).
+    Entry(Opnd, Rc<str>),
 }
 
 #[derive(Debug)]
@@ -2734,13 +2736,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             None => self.reg_of(&p.root),
         };
-        let projs = p
-            .projs
-            .iter()
+        let projs = (p.projs.iter())
             .map(|pr| {
                 Ok(match pr {
                     Proj::Field(f, _) => Proj_::Field(f.as_str().into()),
                     Proj::Index(a) => Proj_::Index(self.atom(a)?),
+                    Proj::Entry(k, t) => Proj_::Entry(self.atom(k)?, yan_core::type_text(t).into()),
                 })
             })
             .collect::<Result<_, String>>()?;
@@ -3239,8 +3240,8 @@ fn lends_element(stmts: &[Stmt]) -> bool {
         return false;
     }
     let parts: Vec<&Name> = std::iter::once(&p.root)
-        .chain(p.projs.iter().filter_map(|j| match j {
-            Proj::Index(Atom::Name(n, _)) => Some(n),
+        .chain(p.projs.iter().filter_map(|j| match j.operand() {
+            Some(Atom::Name(n, _)) => Some(n),
             _ => None,
         }))
         .collect();
@@ -3266,8 +3267,10 @@ fn same_place(a: &Place, b: &Place) -> bool {
         && a.projs.len() == b.projs.len()
         && a.projs.iter().zip(&b.projs).all(|pair| match pair {
             (Proj::Field(f, _), Proj::Field(g, _)) => f == g,
-            (Proj::Index(Atom::Name(m, _)), Proj::Index(Atom::Name(n, _))) => m == n,
-            (Proj::Index(Atom::Lit(k, _)), Proj::Index(Atom::Lit(l, _))) => k == l,
+            (Proj::Index(Atom::Name(m, _)), Proj::Index(Atom::Name(n, _)))
+            | (Proj::Entry(Atom::Name(m, _), _), Proj::Entry(Atom::Name(n, _), _)) => m == n,
+            (Proj::Index(Atom::Lit(k, _)), Proj::Index(Atom::Lit(l, _)))
+            | (Proj::Entry(Atom::Lit(k, _), _), Proj::Entry(Atom::Lit(l, _), _)) => k == l,
             _ => false,
         })
 }

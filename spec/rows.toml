@@ -5083,3 +5083,8 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
+
+[[entry]]
+rows = "R1715"
+topic = "in Yan Core, `m[key k: K]` is the place of the value that a `Map` or a `SortedMap` holds under `k`, and the surfaces change and lend `m[k]` there; `exclusive_check[K]` compares two keys, and right after a passed check its two elements or values don't overlap (RFC 0280, #5176)"
+sections = "3.5, 4.3"

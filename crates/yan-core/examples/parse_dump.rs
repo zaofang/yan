@@ -422,6 +422,7 @@ fn place(p: &Place) -> String {
             list(&p.projs, |x| match x {
                 Proj::Field(n, s) => node("field", &[n.clone(), sp(s)]),
                 Proj::Index(a) => node("index", &[atom(a)]),
+                Proj::Entry(a, t) => node("entry", &[atom(a), ty(t)]),
             }),
         ],
     )

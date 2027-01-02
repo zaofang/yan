@@ -626,10 +626,66 @@ pub struct Place {
     pub projs: Vec<Proj>,
 }
 
+impl Rhs {
+    /// The place that is read, copied or moved.
+    pub fn place(&self) -> Option<&Place> {
+        match self {
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => Some(p),
+            Rhs::Dyn { place, .. } | Rhs::Widen { place, .. } => Some(place),
+            _ => None,
+        }
+    }
+
+    pub fn place_mut(&mut self) -> Option<&mut Place> {
+        match self {
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => Some(p),
+            Rhs::Dyn { place, .. } | Rhs::Widen { place, .. } => Some(place),
+            _ => None,
+        }
+    }
+}
+
+impl Place {
+    /// The types that the place names: those of the keys it looks for.
+    pub fn types(&self) -> impl Iterator<Item = &Type> {
+        self.projs.iter().filter_map(|p| match p {
+            Proj::Entry(_, t) => Some(t),
+            Proj::Field(..) | Proj::Index(_) => None,
+        })
+    }
+
+    pub fn types_mut(&mut self) -> impl Iterator<Item = &mut Type> {
+        self.projs.iter_mut().filter_map(|p| match p {
+            Proj::Entry(_, t) => Some(t),
+            Proj::Field(..) | Proj::Index(_) => None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Proj {
     Field(Name, Span),
     Index(Atom),
+    /// `m[key k: K]`: the value that a map with keys of type `K` holds under `k`, where the map
+    /// keeps it (RFC 0280).
+    Entry(Atom, Type),
+}
+
+impl Proj {
+    /// The operand that the projection reads: an index or a key.
+    pub fn operand(&self) -> Option<&Atom> {
+        match self {
+            Proj::Field(..) => None,
+            Proj::Index(a) | Proj::Entry(a, _) => Some(a),
+        }
+    }
+
+    pub fn operand_mut(&mut self) -> Option<&mut Atom> {
+        match self {
+            Proj::Field(..) => None,
+            Proj::Index(a) | Proj::Entry(a, _) => Some(a),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

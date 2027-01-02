@@ -97,6 +97,34 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok((at, found))
     }
 
+    /// Where the key `x`, of shape `k` and type `ty`, is in the sorted keys `l` of a dict, or the panic of `index`.
+    pub(super) fn sorted_entry(
+        &mut self,
+        l: &Operand,
+        x: &[Operand],
+        k: &Shape,
+        ty: &str,
+    ) -> R<Operand> {
+        let (at, found) = self.locate("std.collections.sorted_dict.index", l, k, x)?;
+        let (yes, no) = self.branch(found);
+        self.cur = no;
+        // The runtime panics showing the key as its static type says, with the key's hash over the
+        // slots a dict key's schema encodes (R884); the term is not reached.
+        let mut schema = String::new();
+        self.key_schema(k, &mut schema)?;
+        let schema = self.lit(&schema);
+        let buf = self.key_buf(x.to_vec());
+        let [ty, shown, code] = self.missing_key_operands(x, k, ty)?;
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::SortedMissing,
+            args: vec![buf, schema, ty, shown, code],
+        });
+        self.finish(Term::Panic("bounds"));
+        self.cur = yes;
+        Ok(at)
+    }
+
     /// Entry `i` of `l`, removed; the value is the caller's to drop.
     pub(super) fn take_at(&mut self, l: &Operand, i: &Operand, e: &Shape) -> Vec<Operand> {
         let at = self.elem_at(l.clone(), i.clone(), e);
@@ -305,29 +333,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             "index" | "get" => {
                 let v = v.expect("a dict");
                 let x = self.atom(rest[0], &k)?;
-                let (at, found) = self.locate(&name, &keys, &k, &x)?;
                 if tail == "index" {
-                    let ty = Self::key_type(c)?;
-                    let (yes, no) = self.branch(found);
-                    self.cur = no;
-                    // The runtime panics showing the key as its static type says, with the
-                    // key's hash over the slots a dict key's schema encodes (R884); the term is
-                    // not reached.
-                    let mut schema = String::new();
-                    self.key_schema(&k, &mut schema)?;
-                    let schema = self.lit(&schema);
-                    let buf = self.key_buf(x.clone());
-                    let [ty, shown, code] = self.missing_key_operands(&x, &k, &ty)?;
-                    self.emit(Inst::Rt {
-                        dst: None,
-                        f: RtFn::SortedMissing,
-                        args: vec![buf, schema, ty, shown, code],
-                    });
-                    self.finish(Term::Panic("bounds"));
-                    self.cur = yes;
+                    let at = self.sorted_entry(&keys, &x, &k, &Self::key_type(c)?)?;
                     let cur = self.element(&parts[1], at, &v)?;
                     set(self, cur);
                 } else {
+                    let (at, found) = self.locate(&name, &keys, &k, &x)?;
                     let ds = ds.clone().expect("get has a result");
                     let vals = parts[1].clone();
                     self.some_if(found, &dst, &ds, |me| me.element(&vals, at.clone(), &v))?;

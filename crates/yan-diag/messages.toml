@@ -521,6 +521,7 @@
 "E201.negate" = "cannot negate a `{t}`"
 "E201.never_none" = "a `{t}` is never `None`"
 "E201.not_indexed" = "a `{t}` is not indexed; Yan Core indexes a `List`, `View`, `MutView`, `Deque`, `Array`, `Bytes` or `ByteArray`"
+"E201.not_keyed" = "a `{t}` has no entry for a key; `m[key k]` takes a `Map` or a `SortedMap`"
 "E201.overflow_policy_p" = "`{t}` is not an overflow policy; `P` in `Actor[S, P]` is `Block`, `DropOldest`, `DropNew` or `Reject` (R974)"
 "E201.owned" = "`Owned[T, f]` takes the type C allocated and the name of the extern function that frees it"
 "E201.pattern_match" = "pattern `{n}` cannot match a `{ty}`"

@@ -104,6 +104,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.wide_call(&name, c, dst.clone())? {
             return Ok(());
         }
+        if name == "exclusive_check" && !c.targs.is_empty() {
+            return self.keys_apart(c);
+        }
         if let Some((op, ty)) = scalar(&name)
             .or_else(|| float_negate(&name))
             .or_else(|| int_float(&name))

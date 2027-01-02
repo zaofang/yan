@@ -159,6 +159,7 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
                 },
             },
             Proj::Index(_) => elem_ty(n)?,
+            Proj::Entry(..) => entry_ty(n)?.1.clone(),
         };
     }
     Some(t)
@@ -185,6 +186,15 @@ pub fn elem_ty(n: &Named) -> Option<Type> {
             path: vec!["u8".into()],
             args: Vec::new(),
         })),
+        _ => None,
+    }
+}
+
+/// The types of the key and the value of an entry of a map of type `n`, `m[key k]` (RFC 0280);
+/// `None` where `n` is no map.
+pub fn entry_ty(n: &Named) -> Option<(&Type, &Type)> {
+    match (n.path.as_slice(), n.args.as_slice()) {
+        ([c], [TArg::Type(k), TArg::Type(v)]) if c == "Map" || c == "SortedMap" => Some((k, v)),
         _ => None,
     }
 }
@@ -383,7 +393,7 @@ impl Walk<'_> {
             let root = (env.get(&p.root).cloned()).or_else(|| const_ty(self.m, &p.root));
             let ty = root.and_then(|t| place_ty(self.m, &t, &p.projs));
             let indexes = (p.projs.iter()).all(|pr| {
-                !matches!(pr, Proj::Index(Atom::Name(i, _))
+                !matches!(pr.operand(), Some(Atom::Name(i, _))
                     if !env.contains_key(i) && const_ty(self.m, i).is_none())
             });
             let what = if bound.contains(&p.root) {
@@ -415,7 +425,7 @@ impl Walk<'_> {
             // Its index atoms are read with it (R1467), so a `let` or assignment that rebinds
             // one does not move the store. A constant is never rebound.
             for pr in &mut p.projs {
-                let Proj::Index(Atom::Name(i, isp)) = pr else {
+                let Some(Atom::Name(i, isp)) = pr.operand_mut() else {
                     continue;
                 };
                 // A constant is snapshotted too: the statement may bind a local of its name.

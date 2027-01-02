@@ -1,0 +1,18 @@
+-- spec: 3.5
+-- rows: R1715
+-- note: `m[key k: K]` takes a dict whose keys are `K` and a `k` of that type: a list, a dict of other keys and a key of another type are E201, and so are keys of another type in `exclusive_check[K]` (#5176)
+-- expect: E201 at 13:25
+-- expect: E201 at 14:24
+-- expect: E201 at 15:24
+-- expect: E201 at 16:37
+
+module conf.e201_value_of_a_dict_types
+
+fn reads(let m: Map[Str, i64], let xs: List[i64], let n: i64, let s: Str) -> i64 {
+    let a: i64 = m[key s: Str]
+    let b: i64 = xs[key n: i64]
+    let c: i64 = m[key n: i64]
+    let d: i64 = m[key n: Str]
+    exclusive_check[Str](let s, let n)
+    ret a
+}

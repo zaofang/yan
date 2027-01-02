@@ -602,7 +602,7 @@ fn atom_name(a: &Atom) -> Option<&str> {
 fn place_names<'a>(p: &'a Place, out: &mut HashSet<&'a str>) {
     out.insert(&p.root);
     for pr in &p.projs {
-        if let Proj::Index(a) = pr {
+        if let Some(a) = pr.operand() {
             out.extend(atom_name(a));
         }
     }
@@ -674,10 +674,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 Arg::Value(_, a, _) => out.extend(atom_name(a)),
                 Arg::Place(p, _) => {
                     out.insert(&p.root);
-                    out.extend(p.projs.iter().filter_map(|pr| match pr {
-                        Proj::Index(a) => atom_name(a),
-                        Proj::Field(..) => None,
-                    }));
+                    out.extend((p.projs.iter()).filter_map(|pr| atom_name(pr.operand()?)));
                 }
                 Arg::Cap(n, _) => {
                     out.insert(n);

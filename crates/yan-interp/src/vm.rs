@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::bind::{self, Bind};
 use crate::compile::*;
+use crate::entry;
 use crate::mutview::{Elems, Lent, Lists, Root, Step};
 use crate::pat_lit::PatLit;
 use crate::{
@@ -2301,6 +2302,13 @@ impl<'o> Vm<'o> {
                 (Proj_::Index(i), Value::ByteArray(b)) => {
                     return index_byte(b, self.val(code, base, *i));
                 }
+                (Proj_::Entry(k, ty), m) => {
+                    let k = self.val(code, base, *k);
+                    match entry::at(m, k) {
+                        Some(v) => v,
+                        None => return entry::missing(m, k, ty),
+                    }
+                }
                 (_, v) => return unsupported(format!("projection {src:?} on {v:?}")),
             };
         }
@@ -2324,6 +2332,7 @@ impl<'o> Vm<'o> {
                     Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
                     _ => None,
                 },
+                (Proj_::Entry(k, _), m) => entry::at(m, self.val(code, base, *k)),
                 _ => None,
             };
             match slot {
@@ -2430,6 +2439,7 @@ impl<'o> Vm<'o> {
                     Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
                     _ => None,
                 },
+                (Proj_::Entry(k, _), m) => entry::at(m, self.val(code, base, *k)),
                 _ => None,
             };
             match next {
@@ -2497,6 +2507,22 @@ impl Vm<'_> {
                     match usize::try_from(i).ok().filter(|k| *k < len) {
                         Some(k) => Step::Index(k),
                         None => return out_of_range(i, len),
+                    }
+                }
+                Proj_::Entry(k, ty) => {
+                    let at = Lent {
+                        root,
+                        path: path.clone(),
+                        start: 0,
+                        len: 0,
+                    };
+                    let Some(m) = at.list(&self.stack, &self.it.mutexes) else {
+                        return unsupported("an entry of a dict that is gone");
+                    };
+                    let k = self.val(code, base, *k);
+                    match entry::position(m, k) {
+                        Some(i) => Step::Entry(i),
+                        None => return entry::missing(m, k, ty),
                     }
                 }
             };
@@ -2622,6 +2648,13 @@ fn walk_mut<'v, 's>(
                 match got {
                     Some(s) => s,
                     None => return out_of_range(*i, len),
+                }
+            }
+            (Proj_::Entry(k, ty), m) => {
+                let k = index(k);
+                match entry::position(m, k) {
+                    Some(i) => entry::nth_mut(m, i).expect("found above"),
+                    None => return entry::missing(m, k, ty),
                 }
             }
             _ => return unsupported("assignment through this projection"),

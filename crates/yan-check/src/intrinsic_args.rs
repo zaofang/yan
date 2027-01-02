@@ -7,7 +7,7 @@
 //! type, a shift or rotate amount or an index, takes a value of one of them, or an integer
 //! literal one of them holds.
 
-use yan_core::ast::{Arg, Call};
+use yan_core::ast::{Arg, Call, TArg};
 use yan_core::intrinsics::{self, Operand};
 
 use crate::operand_ty::scalar;
@@ -18,6 +18,20 @@ impl Cx<'_, '_> {
     /// `params`, whose known type is not its operand's. A call of the wrong arity is E202 only.
     pub(crate) fn intrinsic_args(&mut self, c: &Call, params: &[Operand]) {
         if c.args.len() != params.len() {
+            return;
+        }
+        // `exclusive_check[K](a, b)` tells two keys apart in place of two indices (4.3, RFC 0280).
+        if c.path == ["exclusive_check"]
+            && let [TArg::Type(k)] = &c.targs[..]
+        {
+            for arg in &c.args {
+                let Arg::Value(_, atom, _) = arg else {
+                    continue;
+                };
+                if let Some(got) = self.atom_text(atom) {
+                    self.compatible(k, Some(got), atom.span());
+                }
+            }
             return;
         }
         for (arg, want) in c.args.iter().zip(params) {

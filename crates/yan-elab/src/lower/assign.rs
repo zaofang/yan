@@ -1,17 +1,6 @@
 use super::subscript::Head;
 use super::*;
 
-/// A dict element a place reads out by key and stores back when the statement ends.
-pub(super) struct DictPlace {
-    pub(super) map: Ty,
-    pub(super) root: String,
-    pub(super) root_span: Span,
-    pub(super) key: Atom,
-    /// The type and span of a local key, which the store passes as it was read (R1449, #3838).
-    pub(super) local: Option<(Ty, Span)>,
-    pub(super) value: String,
-}
-
 impl Lower<'_, '_, '_> {
     pub(super) fn assign(
         &mut self,
@@ -417,12 +406,8 @@ impl Lower<'_, '_, '_> {
                 // `inout` receiver that is not a plain local.
                 let held = match &d.kind {
                     j::ExprKind::Name(_) => None,
-                    _ => {
-                        self.dict_places.clear();
-                        Some(self.place(d)?.0)
-                    }
+                    _ => Some(self.place(d)?.0),
                 };
-                let stores = mem::take(&mut self.dict_places);
                 let (ka, kty) = self.atom(k, Some(&kt))?;
                 self.expect(&kty, &kt, k.span);
                 self.expect(&t, &vt, at);
@@ -451,7 +436,6 @@ impl Lower<'_, '_, '_> {
                     target.span,
                 );
                 self.emit(StmtKind::Rhs(Rhs::Call(c)), target.span);
-                self.store_dict_places(stores, at);
             }
             j::ExprKind::Attr(..) | j::ExprKind::Index(..) => {
                 if let j::ExprKind::Index(b, _) = &target.kind
@@ -468,7 +452,6 @@ impl Lower<'_, '_, '_> {
                     return Ok(());
                 }
                 let r = self.value_first(target, r, &t, at);
-                self.dict_places.clear();
                 let (p, pt) = match &target.kind {
                     j::ExprKind::Attr(b, f, fsp) => {
                         let bp = self.place(b).map_err(|u| u.at(target.span))?;
@@ -480,7 +463,6 @@ impl Lower<'_, '_, '_> {
                     }
                     _ => self.place(target)?,
                 };
-                let stores = mem::take(&mut self.dict_places);
                 self.expect(&t, &pt, at);
                 self.emit(
                     StmtKind::Assign {
@@ -491,7 +473,6 @@ impl Lower<'_, '_, '_> {
                     },
                     target.span,
                 );
-                self.store_dict_places(stores, target.span);
             }
             j::ExprKind::Wild => {
                 // A discarded copy is reported at the copy expression (E416), in both surfaces.
@@ -934,38 +915,13 @@ impl Lower<'_, '_, '_> {
                 Ok((p, Ty::Err))
             }
             Ty::Err => Ok((p, Ty::Err)),
-            t if p.projs.is_empty() && map_kv(t).is_some() => {
+            t if map_kv(t).is_some() => {
                 let (kt, vt) = map_kv(t).expect("matched");
                 self.sites.insert(e.span, Site::Dict);
                 let (ka, kty) = self.atom(i, Some(&kt))?;
                 self.expect(&kty, &kt, i.span);
-                let local = (matches!(i.kind, j::ExprKind::Name(_))
-                    && matches!(ka, Atom::Name(..)))
-                .then(|| (kt.clone(), i.span));
-                let path = format!("std.{}.index", t.module().expect("a map"));
-                let root = Atom::Name(p.root.clone(), p.root_span);
-                let c = call(
-                    &path,
-                    vec![kt.targ(), vt.targ()],
-                    vec![let_arg(root), let_arg(ka.clone())],
-                    e.span,
-                );
-                let v = self.fresh("t");
-                self.bind(&v, true, &vt, Rhs::Call(c), e.span, e.span);
-                self.dict_places.push(DictPlace {
-                    map: t.clone(),
-                    root: p.root,
-                    root_span: p.root_span,
-                    key: ka,
-                    local,
-                    value: v.clone(),
-                });
-                let place = Place {
-                    root: v,
-                    root_span: e.span,
-                    projs: Vec::new(),
-                };
-                Ok((place, vt))
+                p.projs.push(Proj::Entry(ka, kt.core()));
+                Ok((p, vt))
             }
             Ty::Coll("Ref", _) => {
                 self.ref_deref(b, e.span);
@@ -1021,79 +977,6 @@ impl Lower<'_, '_, '_> {
             }
             k => k,
         }
-    }
-
-    /// Stores the dict elements `place` copied out back into their dicts.
-    pub(super) fn store_dict_places(&mut self, places: Vec<DictPlace>, at: Span) {
-        for d in places.into_iter().rev() {
-            let (kt, vt) = map_kv(&d.map).expect("a map");
-            let key = match d.local {
-                Some((t, sp)) => self.store_key(d.key, &d.value, &t, sp),
-                None => d.key,
-            };
-            let c = call(
-                &format!("std.{}.insert", d.map.module().expect("a map")),
-                vec![kt.targ(), vt.targ()],
-                vec![
-                    Arg::Value(Conv::Inout, Atom::Name(d.root, d.root_span), at),
-                    Arg::Value(Conv::Sink, key, at),
-                    Arg::Value(Conv::Sink, Atom::Name(d.value, at), at),
-                ],
-                at,
-            );
-            self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
-        }
-    }
-
-    /// The key a dict place read through `value` stores under: the local `key` as the lookup
-    /// read it. A statement that writes `key` after the lookup, in this block or in a join it
-    /// split into (`f(&k) if c else 1`), gets elaboration's copy of it, made just before the
-    /// lookup (R1449, R565); any other passes `key` as before.
-    fn store_key(&mut self, key: Atom, value: &str, t: &Ty, at: Span) -> Atom {
-        let Atom::Name(n, _) = &key else { return key };
-        let lookup = |s: &y::Stmt| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == value);
-        let joins = self.joins.last().map_or(&[][..], Vec::as_slice);
-        let mut written = HashSet::new();
-        let mut walk = |s: &[y::Stmt]| crate::cost_proof::written(s, &HashSet::new(), &mut written);
-        let found = match self.out.iter().position(lookup) {
-            Some(i) => {
-                walk(&self.out[i + 1..]);
-                Some((None, i))
-            }
-            None => joins.iter().enumerate().rev().find_map(|(j, jn)| {
-                let i = jn.before.iter().position(lookup)?;
-                walk(&jn.before[i + 1..]);
-                walk(std::slice::from_ref(&jn.branch));
-                for later in &joins[j + 1..] {
-                    walk(&later.before);
-                    walk(std::slice::from_ref(&later.branch));
-                }
-                walk(&self.out);
-                Some((Some(j), i))
-            }),
-        };
-        let Some((j, i)) = found.filter(|_| written.contains(n)) else {
-            return if t.is_copy() {
-                key
-            } else {
-                self.copied_key(key, t, at)
-            };
-        };
-        let read = self.copied_key(key.clone(), t, at);
-        let made = self.out.pop().expect("the copy just bound");
-        let stmts = match j {
-            None => &mut self.out,
-            Some(j) => &mut self.joins.last_mut().expect("found in a join")[j].before,
-        };
-        stmts.insert(i, made);
-        if let StmtKind::Let {
-            rhs: Rhs::Call(c), ..
-        } = &mut stmts[i + 1].kind
-            && let Some(Arg::Value(_, a, _)) = c.args.get_mut(1)
-        {
-            *a = read.clone();
-        }
-        read
     }
 }
 

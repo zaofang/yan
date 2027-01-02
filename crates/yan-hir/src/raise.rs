@@ -1338,6 +1338,10 @@ impl<'a> Fold<'a> {
                     let i = negative_index(&x, self.atom(a)?);
                     e(ExprKind::Index(Box::new(x), Box::new(i)))
                 }
+                y::Proj::Entry(k, _) => {
+                    let k = self.atom(k)?;
+                    e(ExprKind::Index(Box::new(x), Box::new(k)))
+                }
             };
         }
         Ok(x)
@@ -1941,7 +1945,7 @@ fn count_call(c: &y::Call, uses: &mut HashMap<String, usize>) {
 fn count_place(p: &y::Place, uses: &mut HashMap<String, usize>) {
     count_name(&p.root, uses);
     for pr in &p.projs {
-        if let y::Proj::Index(a) = pr {
+        if let Some(a) = pr.operand() {
             count_atom(a, uses);
         }
     }

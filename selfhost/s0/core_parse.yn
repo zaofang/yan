@@ -68,7 +68,7 @@ type Pools = { blocks: List[List[Stmt]], tys: List[Ty], rhss: List[Rhs], fns: Li
 
 type Module = { header: List[str], path: List[str], items: List[Item], pools: Pools }
 
-type Proj = ProjField(name: str, span: Span) | ProjIndex(a: Atom)
+type Proj = ProjField(name: str, span: Span) | ProjIndex(a: Atom) | ProjEntry(k: Atom, ty: int)
 
 type Place = { root: str, root_span: Span, projs: List[Proj] }
 
@@ -1316,7 +1316,13 @@ place(var p: P) -> Place fail PErr =
     else if is_punct(p, "[") and same_line(p)
       let open = p.pos
       advance(&p)
-      projs.append(ProjIndex(a: atom(&p)?))
+      if is_kw(p, "key") and not next_is_punct(p, "]")
+        advance(&p)
+        let k = atom(&p)?
+        expect_punct(&p, ":")?
+        projs.append(ProjEntry(k: k, ty: ty(&p)?))
+      else
+        projs.append(ProjIndex(a: atom(&p)?))
       close(&p, "]", open)?
     else
       return Place(root: root, root_span: root_span, projs: projs)

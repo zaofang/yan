@@ -738,6 +738,7 @@ impl Pass<'_> {
                     TArg::Type(t) => t.clone(),
                     TArg::Nat(_) => return None,
                 },
+                (Proj::Entry(..), Type::Named(n)) => yan_core::lent::entry_ty(&n)?.1.clone(),
                 _ => return None,
             };
         }
