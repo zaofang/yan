@@ -27,6 +27,7 @@ mod consts;
 mod contracts;
 mod crypto_rand;
 mod deadline;
+mod dict_entry;
 mod eager_order;
 mod encoding;
 mod ending;

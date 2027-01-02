@@ -76,6 +76,7 @@ pub unsafe fn danger(cap io: Io, comptime let n: i64, sink v: List[i64]) -> Unit
     drop r except ()
     let pr: i64 = xs.f
     let ix: i64 = xs[i]
+    let en: i64 = m[key i: i64].f[key "a": Str][key]
     if x { let a: i64 = 1 } else { let b: i64 = 2 }
     match x {
         _ => { ret x }

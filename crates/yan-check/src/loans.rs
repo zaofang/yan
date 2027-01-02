@@ -32,11 +32,31 @@ type Lid = usize;
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Step {
     Field(Name),
-    /// An element, with its position when that is a literal from the start.
-    Index(Option<u128>),
+    /// An element, or an entry of a dict.
+    Index(At),
     /// The run `[lo:hi]` of a `MutView`, from `std.mut_slices.slice_clamped` (D1).
     Slice(Bound, Bound),
 }
+
+/// What is known of where an element is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct At {
+    /// Its position, when that is a literal from the start.
+    lit: Option<u128>,
+    /// The `exclusive_check`s that it passed, and on which side of each (4.3).
+    apart: Vec<(usize, bool)>,
+}
+
+impl At {
+    fn meets(&self, o: &At) -> bool {
+        let differ = matches!((self.lit, o.lit), (Some(a), Some(b)) if a != b);
+        let checked = (self.apart.iter()).any(|&(n, side)| o.apart.contains(&(n, !side)));
+        !differ && !checked
+    }
+}
+
+/// An index or a key as written: its literal, or the binding that it names and the writes to that so far.
+type Operand = (String, Option<(Bid, u32)>);
 
 /// A slice bound, as far as it is known to hold one value (D1: a place's bounds are evaluated
 /// once).
@@ -81,13 +101,14 @@ struct Pl {
 
 impl Pl {
     /// 4.3's prefix rule: one path is a prefix of the other. An element overlaps every other
-    /// step at its position but one at another literal position.
+    /// step at its position but one at another literal position, or one that an
+    /// `exclusive_check` told apart from it.
     fn overlaps(&self, o: &Pl) -> bool {
         self.root == o.root
             && (self.path.iter().zip(&o.path)).all(|(a, b)| match (a, b) {
                 (Step::Field(x), Step::Field(y)) => x == y,
                 (Step::Slice(a, b), Step::Slice(c, d)) => !disjoint((a, b), (c, d)),
-                (Step::Index(Some(a)), Step::Index(Some(b))) => a == b,
+                (Step::Index(a), Step::Index(b)) => a.meets(b),
                 _ => true,
             })
     }
@@ -320,7 +341,7 @@ struct Open {
 
 /// A place as written: its root, and each step's text or the binding an index names, with the
 /// writes of that so far.
-type Steps = (Bid, Vec<(String, Option<(Bid, u32)>)>);
+type Steps = (Bid, Vec<Operand>);
 
 #[derive(Default)]
 struct Node {
@@ -462,6 +483,10 @@ struct Graph<'g, 'm> {
     /// write and each read as a bound (`Bound::Val`), and the bindings closures capture
     /// `inout`.
     gens: HashMap<Bid, u32>,
+    /// The operands that the `exclusive_check`s right before this statement told apart, each with the
+    /// check's number and side.
+    apart: Vec<(Operand, (usize, bool))>,
+    checks: usize,
     decl_loops: HashMap<Bid, Vec<usize>>,
     writes: Vec<(Bid, Vec<usize>)>,
     reads: Vec<(Bid, u32, Vec<usize>)>,
@@ -523,6 +548,8 @@ impl<'g, 'm> Graph<'g, 'm> {
             lits: Vec::new(),
             cap_types: HashMap::new(),
             gens: HashMap::new(),
+            apart: Vec::new(),
+            checks: 0,
             decl_loops: HashMap::new(),
             writes: Vec::new(),
             reads: Vec::new(),
@@ -817,8 +844,14 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
     }
 
-    fn loan(&mut self, n: usize, place: Pl, mode: Mode, at: Span) -> Lid {
+    fn loan(&mut self, n: usize, mut place: Pl, mode: Mode, at: Span) -> Lid {
         let l = self.loans.len();
+        // A view may live into the next pass of a loop, where a check tells other elements apart.
+        for s in &mut place.path {
+            if let Step::Index(at) = s {
+                at.apart.clear();
+            }
+        }
         self.loans.push(Loan::Made { place, mode, at });
         self.nodes[n].made.push(l);
         l
@@ -840,15 +873,52 @@ impl<'g, 'm> Graph<'g, 'm> {
         let steps = (p.projs.iter())
             .map(|s| match s {
                 Proj::Field(f, _) => Some((f.to_string(), None)),
-                Proj::Index(Atom::Lit(l, _)) => Some((format!("{l:?}"), None)),
-                Proj::Index(Atom::Name(x, _)) => {
-                    let b = self.lookup(x)?;
-                    let writes = self.gens.get(&b).copied().unwrap_or(0);
-                    Some((String::new(), Some((b, writes))))
-                }
+                Proj::Index(a) | Proj::Entry(a, _) => self.operand(a),
             })
             .collect::<Option<_>>()?;
         Some((self.lookup(&p.root)?, steps))
+    }
+
+    fn operand(&self, a: &Atom) -> Option<Operand> {
+        match a {
+            Atom::Lit(l, _) => Some((format!("{l:?}"), None)),
+            Atom::Name(x, _) => {
+                let b = self.lookup(x)?;
+                let writes = self.gens.get(&b).copied().unwrap_or(0);
+                Some((String::new(), Some((b, writes))))
+            }
+        }
+    }
+
+    /// Notes what `s` shows of the operands of the statements after it: a passed `exclusive_check`
+    /// tells its two apart, until a statement that is none and reads no place.
+    fn tell_apart(&mut self, s: &Stmt) {
+        match &s.kind {
+            StmtKind::Rhs(Rhs::Call(c)) if c.path == ["exclusive_check"] => {
+                let sides = c.args.iter().filter_map(|a| match a {
+                    Arg::Value(_, a, _) => self.operand(a),
+                    _ => None,
+                });
+                if let [a, b] = &sides.collect::<Vec<_>>()[..] {
+                    self.checks += 1;
+                    let (n, a, b) = (self.checks, a.clone(), b.clone());
+                    self.apart.extend([(a, (n, false)), (b, (n, true))]);
+                }
+            }
+            StmtKind::Let {
+                rhs: Rhs::Proj(_), ..
+            } => {}
+            _ => self.apart.clear(),
+        }
+    }
+
+    fn at(&self, a: &Atom, lit: Option<u128>) -> At {
+        let of = self.operand(a);
+        let passed = (self.apart.iter()).filter(|(o, _)| of.as_ref() == Some(o));
+        At {
+            lit,
+            apart: passed.map(|(_, side)| *side).collect(),
+        }
     }
 
     /// `b` is `v` or a name for a part of it.
@@ -1012,12 +1082,18 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Proj::Index(a) => {
                     self.atom(n, a);
                     sel.push(None);
-                    path.push(Step::Index(match a {
+                    let lit = match a {
                         Atom::Lit(Literal::Int(t), _) => {
                             int_parts(t).filter(|(neg, _)| !neg).map(|(_, at)| at)
                         }
                         _ => None,
-                    }));
+                    };
+                    path.push(Step::Index(self.at(a, lit)));
+                }
+                Proj::Entry(a, _) => {
+                    self.atom(n, a);
+                    sel.push(None);
+                    path.push(Step::Index(self.at(a, None)));
                 }
             }
         }
@@ -1465,7 +1541,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 && let Ve::Var(root, sel) = &ve
             {
                 let path = (sel.iter())
-                    .map(|f| f.clone().map_or(Step::Index(None), Step::Field))
+                    .map(|f| f.clone().map_or(Step::Index(At::default()), Step::Field))
                     .collect();
                 let (from, place) = (*root, self.pl(*root, path));
                 self.def(n, b, ve);
@@ -1605,6 +1681,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             self.scopes.push(Vec::new());
         }
         let base = self.jps.len();
+        self.apart.clear();
         let mut cur = cur;
         let mut end = Span::default();
         for s in &b.stmts {
@@ -1613,6 +1690,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 j.jumped = false;
             }
             let out = self.stmt(s, cur, types);
+            self.tell_apart(s);
             let after = self.node(s.span, out);
             let mut reached = out.is_some();
             let ends: Vec<usize> = (self.jps[base..].iter())
@@ -1769,7 +1847,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     } else {
                         Kind::Write
                     };
-                    let place = self.pl(b, path.clone());
+                    let mut place = self.pl(b, path.clone());
                     self.wrote(place.root, kind);
                     let whole = match rhs {
                         Rhs::Atom(Atom::Name(x, _)) => Some(x),
@@ -1777,8 +1855,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                         _ => None,
                     };
                     if let Some(x) = whole.and_then(|x| self.lookup(x))
-                        && (self.opens.iter()).any(|o| o.b == x && Some(&o.steps) == steps.as_ref())
+                        && let Some(o) = (self.opens.iter())
+                            .find(|o| o.b == x && Some(&o.steps) == steps.as_ref())
                     {
+                        place = o.part.clone();
                         self.backs.insert((n, x));
                     }
                     self.nodes[n].acc.push(Access {
@@ -3433,6 +3513,39 @@ swap(inout a, inout a)";
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
         assert!(got[0].2.contains("`a`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_check_shows_nothing_of_a_view_of_an_earlier_pass() {
+        // `held` views the element that `i` named before, which `j` names now.
+        let items = "fn first(inout a: List[i64], inout b: List[i64]) -> MutView[i64] from a {
+    std.list.append[i64](inout b, sink 1)
+    let v: MutView[i64] = std.list.mut_view[i64](inout a)
+    ret v
+}
+
+fn f(inout xs: List[List[i64]], inout ys: List[i64]) -> Unit {
+    var i: i64 = 0
+    var j: i64 = 1
+    var held: MutView[i64] = std.list.mut_view[i64](inout ys)
+    loop 'l {
+        exclusive_check(let i, let j)
+        let v: MutView[i64] = first(inout xs[i], inout xs[j])
+        let n: i64 = std.mut_slices.len[i64](let held)
+        let b: bool = eq_i64(let n, let 9)
+        if b { break 'l }
+        held = v
+        let t: i64 = i
+        i = j
+        j = t
+    }
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got.iter().all(|g| g.0 == "E402"), "{got:?}");
+        assert!(codes(&items.replace("        held = v\n", ""), "").is_empty());
     }
 
     #[test]

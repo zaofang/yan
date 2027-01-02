@@ -1,0 +1,80 @@
+# spec: 3.5, 4.3
+# rows: R1715, R438
+# note: a value that a dict or a sorted dict holds is changed where the dict keeps it: by a method, a field, an element, an `&` argument, and through any nesting of dicts, lists and records; the key is the one named before an argument changes it, and no other value of the dict moves (#5176)
+# stdout:
+# {0: [1, 1], 1: [2]} 1
+# {'a': [1, 7], 'a!': [5]} a!
+# 3 {0: [1, 1, 9], 1: [2]}
+# {'x': {'y': [1, 2], 'z': [3, 4]}}
+# 6 ['c', 'b']
+# [{'k': [0, 1]}]
+# 1 [2] [2]
+# {1: {2: 4, 5: 6}}
+# sorted_dict({1: [9, 7], 3: [1, 4]})
+# sorted_dict({1: [5, 5], 3: [1, 4]})
+# {'even': [0, 2, 4], 'odd': [1, 3]}
+
+class P:
+    n: int
+    xs: list[str]
+
+def push(var xs: list[int], n: int) -> int:
+    xs.append(n)
+    return len(xs)
+
+def fill(m: MutView[int], v: int) -> None:
+    for i in range(len(m)):
+        m[i] = v
+
+def step(var k: int) -> int:
+    k = k + 1
+    return k
+
+def mark(var k: str) -> int:
+    k = k + "!"
+    return 7
+
+def group[K: Hash + Eq](var d: dict[K, list[int]], k: K, v: int) -> None:
+    if k not in d:
+        d[k.copy()] = []
+    d[k].append(v)
+
+pub def main() uses io:
+    d = {0: [1], 1: [2]}
+    k = 0
+    d[k].append(step(&k))
+    io.print(f"{d} {k}")
+    s = {"a": [1], "a!": [5]}
+    w = "a"
+    s[w].append(mark(&w))
+    io.print(f"{s} {w}")
+    io.print(f"{push(&d[0], 9)} {d}")
+    n = {"x": {"y": [1]}}
+    n["x"]["y"].append(2)
+    n["x"]["z"] = [3]
+    n["x"]["z"].append(4)
+    io.print(f"{n}")
+    p = {1: P(n=1, xs=["a"])}
+    p[1].n += 5
+    p[1].xs.append("b")
+    p[1].xs[0] = "c"
+    io.print(f"{p[1].n} {p[1].xs}")
+    q = [{"k": [0]}]
+    q[0]["k"].append(1)
+    io.print(f"{q}")
+    d[1].append(1)
+    io.print(f"{d[1].pop()} {d[1]} {d[1]}")
+    e = {1: {2: 3}}
+    e[1][2] += 1
+    e[1][5] = 6
+    io.print(f"{e}")
+    o = sorted_dict({3: [1], 1: [2, 7]})
+    o[3].append(4)
+    o[1][0] = 9
+    io.print(f"{o}")
+    fill(&o[1], 5)
+    io.print(f"{o}")
+    g: dict[str, list[int]] = {}
+    for i in range(5):
+        group(&g, "even" if i % 2 == 0 else "odd", i)
+    io.print(f"{g}")

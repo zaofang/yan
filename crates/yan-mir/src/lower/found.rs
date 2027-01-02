@@ -38,15 +38,16 @@ impl Finds {
 }
 
 impl<'a, 'm> Fn<'a, 'm> {
-    /// The address of the value of the entry of the dict `m` for the key `k`, whose slots are `key`, or null.
+    /// The address of the value of the entry of the dict `map` for the key `k`, whose slots are `key`, or null. `m` is
+    /// the dict where a name holds it.
     pub(super) fn entry_of(
         &mut self,
-        m: &y::Atom,
+        m: Option<&y::Atom>,
         k: &y::Atom,
         map: &Operand,
         key: &[Operand],
     ) -> Operand {
-        let names = self.named(m, k);
+        let names = m.and_then(|m| self.named(m, k));
         if let (Some((m, k)), Some(f)) = (&names, &self.finds.last)
             && f.map == *m
             && f.key == *k
@@ -184,11 +185,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         for q in &p.projs {
             key.text += &match q {
                 y::Proj::Field(f, _) => format!(".{f}"),
-                y::Proj::Index(y::Atom::Name(i, _)) => {
+                y::Proj::Index(y::Atom::Name(i, _)) | y::Proj::Entry(y::Atom::Name(i, _), _) => {
                     key.of.push(i.clone());
                     format!("[{i}]")
                 }
-                y::Proj::Index(y::Atom::Lit(l, _)) => format!("[{l:?}]"),
+                y::Proj::Index(y::Atom::Lit(l, _)) | y::Proj::Entry(y::Atom::Lit(l, _), _) => {
+                    format!("[{l:?}]")
+                }
             };
         }
         Some((n.clone(), key))
@@ -226,6 +229,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         let rhs = match &s.kind {
             K::Let { rhs, .. } | K::Rhs(rhs) => rhs,
             K::Assign { place, rhs, .. } if !kept(&place.root) => rhs,
+            // A write into an entry moves no entry.
+            K::Assign { place, rhs, .. }
+                if !names.contains(&place.root)
+                    && matches!(place.projs.first(), Some(y::Proj::Entry(..))) =>
+            {
+                rhs
+            }
             // `block` has seen to what its branches do.
             K::If { .. } => return true,
             _ => return false,

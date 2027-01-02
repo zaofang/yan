@@ -82,8 +82,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         let root = self.name(&p.root)?.clone();
         let mut at = At::Reg(root.locals);
         let mut shape = root.shape;
-        for proj in &p.projs {
+        for (depth, proj) in p.projs.iter().enumerate() {
             match proj {
+                y::Proj::Entry(k, t) => {
+                    let named = (depth == 0).then(|| y::Atom::Name(p.root.clone(), p.root_span));
+                    let ty = yan_core::type_text(t);
+                    (at, shape) = self.entry_at(named.as_ref(), (&at, &shape), k, &ty)?;
+                }
                 y::Proj::Field(f, _)
                     if f == "value" && matches!(shape, Shape::Guard(_) | Shape::Mutex(_)) =>
                 {

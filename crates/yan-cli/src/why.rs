@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use yan_core::ast::{
-    Arg, Atom, Block, Call, FnDef, ItemKind, Module, Param, Place, Proj, Rhs, StmtKind, Type,
+    Arg, Atom, Block, Call, FnDef, ItemKind, Module, Param, Place, Rhs, StmtKind, Type,
 };
 use yan_diag::Span;
 
@@ -121,7 +121,7 @@ fn events(f: &FnDef) -> (Vec<Ev>, HashMap<String, Type>) {
 }
 
 fn place_indexes(p: &Place) -> bool {
-    p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
+    p.projs.iter().any(|x| x.operand().is_some())
 }
 
 fn rhs(r: &Rhs, span: Span, evs: &mut Vec<Ev>, lets: &mut HashMap<String, Type>) {

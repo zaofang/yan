@@ -273,7 +273,7 @@ impl Lower<'_, '_, '_> {
         // An element of an owned list cannot leave into an implicit `Some` (4.2, #2161); one of a
         // borrowed parameter's list leaves by `copy_out`, which makes no copy of a view's.
         let element = matches!(&r, Rhs::Proj(p)
-        if p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
+        if p.projs.iter().any(|x| x.operand().is_some())
             && !self.sig.params.iter().any(|q| {
                 q.name == p.root && q.conv != Conv::Sink && !q.ty.is_copy()
             }));

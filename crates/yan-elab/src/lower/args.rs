@@ -130,8 +130,8 @@ impl Lower<'_, '_, '_> {
                 self.lenient("N49", sp, &yan_diag::message("N49", &[]));
             }
         }
-        let mut elems: Vec<(String, Atom)> = Vec::new();
-        let mut checks: Vec<(Atom, Atom, Span)> = Vec::new();
+        let mut elems: Vec<(String, Proj)> = Vec::new();
+        let mut checks: Vec<(Proj, Proj, Span)> = Vec::new();
         let mut reads: Vec<y::Stmt> = Vec::new();
         let mut placed: Vec<(Place, Span)> = Vec::new();
         // Arguments run in source order, keyword ones as written (RFC 0191 D2). One that runs
@@ -224,11 +224,7 @@ impl Lower<'_, '_, '_> {
                     if root(e).is_none() {
                         self.err("E403", sp, temporary_receiver("this call"));
                     }
-                    let marks = (self.out.len(), self.dict_places.len());
                     let (pl, mut t) = self.place(e)?;
-                    if let Some(read) = self.hold_dict_read(&pl, marks, &written, sp) {
-                        reads.push(read);
-                    }
                     let mut pl = self.pin_indexes(pl, &written, sp);
                     if let Some((root, wide)) = self.lend_optional(e, &pl, &t, &p.ty) {
                         pl.root = root;
@@ -248,13 +244,14 @@ impl Lower<'_, '_, '_> {
                     }
                     // Two elements of one list may alias: the inserted check panics if they do,
                     // once every argument has run (RFC 0191 D2).
-                    if let [Proj::Index(i)] = pl.projs.as_slice() {
-                        for (root, j) in &elems {
+                    // Two entries of one dict are told apart by their keys.
+                    if let [pr @ (Proj::Index(_) | Proj::Entry(..))] = pl.projs.as_slice() {
+                        for (root, other) in &elems {
                             if *root == pl.root {
-                                checks.push((j.clone(), i.clone(), sp));
+                                checks.push((other.clone(), pr.clone(), sp));
                             }
                         }
-                        elems.push((pl.root.clone(), i.clone()));
+                        elems.push((pl.root.clone(), pr.clone()));
                     }
                     // The place's indexes ran above, in source order, pinned; its read waits
                     // for the call (RFC 0191 D2), so another argument's write to it reaches the
@@ -378,14 +375,13 @@ impl Lower<'_, '_, '_> {
             self.out.push(read);
         }
         for (j, i, sp) in checks {
-            let c = call("exclusive_check", vec![], vec![let_arg(j), let_arg(i)], sp);
-            self.emit(StmtKind::Rhs(Rhs::Call(c)), sp);
+            self.check_apart(j, i, sp);
         }
         // A place is passed as itself (R1467), which the loan analysis checks for overlap. Two
         // elements of one root keep the old variables, since only the check above shows them
         // distinct and Yan Core proves no two indices distinct; so do std calls, whose lowering
         // in raise reads arguments as values.
-        let indexed = |pl: &Place| pl.projs.iter().any(|p| matches!(p, Proj::Index(_)));
+        let indexed = |pl: &Place| pl.projs.iter().any(|p| p.operand().is_some());
         let shared = (deferred.iter()).any(|(k, pl, ..)| {
             indexed(pl)
                 && (deferred.iter()).any(|(j, q, ..)| j != k && q.root == pl.root && indexed(q))
@@ -488,8 +484,20 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// `pl` with each copied index name that the call may change read now: `&xs[i]` names the
-    /// element `i` held when the argument ran, though its read waits for the call.
+    /// The panic `exclusivity` if the elements `a` and `b` of one list, or the entries `a` and `b`
+    /// of one dict, are one.
+    fn check_apart(&mut self, a: Proj, b: Proj, at: Span) {
+        let (a, b, of) = match (a, b) {
+            (Proj::Index(a), Proj::Index(b)) => (a, b, Vec::new()),
+            (Proj::Entry(a, t), Proj::Entry(b, _)) => (a, b, vec![y::TArg::Type(t)]),
+            _ => unreachable!("one value is not both a list and a dict"),
+        };
+        let c = call("exclusive_check", of, vec![let_arg(a), let_arg(b)], at);
+        self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
+    }
+
+    /// `pl` with each index or key that is a name and that the call may change read now: `&xs[i]`
+    /// names the element `i` held when the argument ran, though its read waits for the call.
     pub(super) fn pin_indexes(
         &mut self,
         mut pl: Place,
@@ -497,59 +505,21 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> Place {
         for p in &mut pl.projs {
-            if let Proj::Index(Atom::Name(n, _)) = p
+            if let Some(a) = p.operand_mut()
+                && let Atom::Name(n, _) = &*a
                 && self.may_change(written, n)
                 && let Some(t) = self.locals.get(n.as_str()).map(|l| l.ty.clone())
-                && t.is_copy()
             {
-                let c = self.fresh("t");
-                let a = std::mem::replace(p, Proj::Index(Atom::Name(c.clone(), at)));
-                let Proj::Index(a) = a else { unreachable!() };
-                self.bind(&c, false, &t, Rhs::Atom(a), at, at);
+                *a = if t.is_copy() {
+                    let c = self.fresh("t");
+                    self.bind(&c, false, &t, Rhs::Atom(a.clone()), at, at);
+                    Atom::Name(c, at)
+                } else {
+                    self.copied_key(a.clone(), &t, at)
+                };
             }
         }
         pl
-    }
-
-    /// The read of `&d[k]`'s value, which `place` emitted after `marks`, taken out to run once
-    /// every argument has (RFC 0191 D2): its key ran in source order and is pinned if the call
-    /// may change it, so `read(a=&d["a"], b=put(&d))` passes what `put` stored.
-    fn hold_dict_read(
-        &mut self,
-        pl: &Place,
-        (out, dicts): (usize, usize),
-        written: &HashSet<String>,
-        at: Span,
-    ) -> Option<y::Stmt> {
-        if !pl.projs.is_empty() || self.dict_places.len() <= dicts {
-            return None;
-        }
-        let d = self.dict_places.last().filter(|d| d.value == pl.root)?;
-        let (key, map) = (d.key.clone(), d.map.clone());
-        let k = out
-            + self.out[out..].iter().position(
-                |s| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(n), .. } if *n == pl.root),
-            )?;
-        let mut read = self.out.remove(k);
-        if let Atom::Name(n, _) = &key
-            && self.may_change(written, n)
-            && let Some((kt, _)) = map_kv(&map)
-            && kt.is_copy()
-        {
-            let c = self.fresh("t");
-            self.bind(&c, false, &kt, Rhs::Atom(key.clone()), at, at);
-            let pinned = Atom::Name(c, at);
-            if let StmtKind::Let {
-                rhs: Rhs::Call(call),
-                ..
-            } = &mut read.kind
-                && let Some(Arg::Value(_, a, _)) = call.args.get_mut(1)
-            {
-                *a = pinned.clone();
-            }
-            self.dict_places.last_mut().expect("held above").key = pinned;
-        }
-        Some(read)
     }
 
     /// `a` read now if it is a copied local that `written` may change (RFC 0191 D2).

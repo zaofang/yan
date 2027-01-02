@@ -426,7 +426,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if !place.projs.is_empty() && !writes_back {
                     let path = place.projs.iter().filter_map(|p| match p {
                         y::Proj::Field(f, _) => Some(f),
-                        y::Proj::Index(_) => None,
+                        y::Proj::Index(_) | y::Proj::Entry(..) => None,
                     });
                     let moved = path.fold(moved.clone(), |ps, f| values::under(&ps, f));
                     self.drop_at(&at, &shape, moved);

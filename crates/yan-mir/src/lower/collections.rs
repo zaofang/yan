@@ -854,30 +854,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (id::STD_DICT_CONTAINS_KEY, [(_, name)]) => {
                 let key = self.key_of(name, &k)?;
-                let p = self.entry_of(map, name, &m, &key);
+                let p = self.entry_of(Some(map), name, &m, &key);
                 let r = self.scalar_op(ScalarOp::Ne, I64, vec![p, Operand::Int(0)]);
                 set(self, vec![r]);
             }
             (id::STD_DICT_INDEX, [(_, name)]) => {
                 let ty = Self::key_type(c)?;
-                let key = self.key_of(name, &k)?;
-                let p = self.entry_of(map, name, &m, &key);
-                let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
-                let (missing, present) = self.branch(none);
-                self.cur = missing;
-                // The runtime panics showing the key as its static type says (R884); the term is
-                // not reached.
-                let key = self.key_made(name, key);
-                let buf = self.key_buf(key.clone());
-                let [ty, shown, code] = self.missing_key_operands(&key, &k, &ty)?;
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::MapMissing,
-                    args: vec![m, buf.clone(), ty, shown, code],
-                });
-                self.finish(Term::Panic("bounds"));
-                self.cur = present;
-                let v = self.read(&At::Words(p, 0), &e);
+                let at = self.dict_entry(Some(map), &m, (name, &k), &ty)?;
+                let v = self.read(&at, &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
             }
@@ -909,7 +893,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.owned(kc, name, &k)?
                 };
                 let val = self.owned(vc, val, &e)?;
-                let p = self.entry_of(map, name, &m, &key);
+                let p = self.entry_of(Some(map), name, &m, &key);
                 let missing = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (new, old) = self.branch(missing);
                 let join = self.block_new();

@@ -1,0 +1,33 @@
+-- spec: 4.3, 3.5
+-- rows: R1715
+-- note: after `exclusive_check[K](a, b)` passes, one call takes the values under `a` and `b` in one dict; the check panics where the two keys are equal (#5176)
+-- stdout:
+-- {'a': 'yy', 'b': 'x'}
+-- panic: exclusivity
+-- exit: 101
+
+module conf.exclusive_check_of_two_keys
+
+fn swap(inout x: Str, inout y: Str) -> Unit {
+    let t: Str = copy x
+    x = copy y
+    y = t
+    ret ()
+}
+
+fn both(inout m: Map[Str, Str], let a: Str, let b: Str) -> Unit {
+    exclusive_check[Str](let a, let b)
+    swap(inout m[key a: Str], inout m[key b: Str])
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var m: Map[Str, Str] = std.dict.new[Str, Str]()
+    std.dict.insert[Str, Str](inout m, sink "a", sink "x")
+    std.dict.insert[Str, Str](inout m, sink "b", sink "yy")
+    both(inout m, let "a", let "b")
+    let s: Str = std.fmt.show[Map[Str, Str]](let m)
+    std.io.print(cap io, let s)
+    both(inout m, let "a", let "a")
+    ret ()
+}

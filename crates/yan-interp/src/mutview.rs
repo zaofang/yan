@@ -33,6 +33,8 @@ pub(crate) enum Root {
 pub(crate) enum Step {
     Field(std::rc::Rc<str>),
     Index(usize),
+    /// The value of the entry of a dict at this position.
+    Entry(usize),
 }
 
 /// The values a [`Root`] is in.
@@ -62,6 +64,7 @@ impl Lent {
                 (Step::Index(i), Value::List(xs)) => xs.get(*i)?,
                 (Step::Index(i), Value::Deque(xs, _)) => xs.get(*i)?,
                 (Step::Index(_), _) => return None,
+                (Step::Entry(i), m) => crate::entry::nth(m, *i)?,
                 (Step::Field(f), v) => crate::vm::field(v, f)?,
             };
         }
@@ -78,6 +81,7 @@ impl Lent {
                 (Step::Index(i), Value::List(xs)) => xs.get_mut(*i)?,
                 (Step::Index(i), Value::Deque(xs, _)) => xs.get_mut(*i)?,
                 (Step::Index(_), _) => return None,
+                (Step::Entry(i), m) => crate::entry::nth_mut(m, *i)?,
                 (Step::Field(f), v) => crate::vm::field_mut(v, f)?,
             };
         }

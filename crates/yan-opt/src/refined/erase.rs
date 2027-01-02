@@ -90,13 +90,13 @@ fn ty(t: &mut Type) {
 
 fn expr(e: &mut Expr) {
     if let Expr::Call(c) = e {
-        targs(&mut c.targs);
+        call(c);
     }
 }
 
 fn rhs(r: &mut Rhs) {
     match r {
-        Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => targs(&mut c.targs),
+        Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => call(c),
         Rhs::Ctor(c) => ctor(c),
         Rhs::Closure(c) => {
             params(&mut c.params);
@@ -104,8 +104,21 @@ fn rhs(r: &mut Rhs) {
             c.fail.iter_mut().for_each(ty);
             block(&mut c.body);
         }
-        _ => {}
+        _ => r.place_mut().into_iter().for_each(place),
     }
+}
+
+fn call(c: &mut Call) {
+    targs(&mut c.targs);
+    for a in &mut c.args {
+        if let Arg::Place(p, _) = a {
+            place(p);
+        }
+    }
+}
+
+fn place(p: &mut Place) {
+    p.types_mut().for_each(ty);
 }
 
 fn ctor(c: &mut Ctor) {
@@ -121,7 +134,13 @@ fn block(b: &mut Block) {
                 ty(t);
                 rhs(r);
             }
-            StmtKind::Assign { rhs: r, .. } | StmtKind::Rhs(r) => rhs(r),
+            StmtKind::Assign {
+                place: p, rhs: r, ..
+            } => {
+                place(p);
+                rhs(r);
+            }
+            StmtKind::Rhs(r) => rhs(r),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                 std::iter::once(then).chain(els).for_each(block);
             }

@@ -156,12 +156,12 @@ pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
     }
 }
 
-/// The root of place `place` and the operands of its index projections.
+/// The root of place `place` and the operands of its index and entry projections.
 fn place_reads(code: &Code, place: u32, reads: &mut Vec<Opnd>) {
     let p = &code.places[place as usize];
     reads.push(Opnd::reg(p.root));
     reads.extend(p.projs.iter().filter_map(|j| match j {
-        Proj_::Index(o) => Some(*o),
+        Proj_::Index(o) | Proj_::Entry(o, _) => Some(*o),
         Proj_::Field(_) => None,
     }));
 }

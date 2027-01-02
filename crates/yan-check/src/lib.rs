@@ -1351,7 +1351,7 @@ fn field_path(p: &Place) -> Vec<Name> {
         .iter()
         .map_while(|pr| match pr {
             Proj::Field(f, _) => Some(f.clone()),
-            Proj::Index(_) => None,
+            Proj::Index(_) | Proj::Entry(..) => None,
         })
         .collect()
 }
@@ -1817,8 +1817,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         if whole || ty.as_ref().is_some_and(|t| self.copy_op_holds_linear(t)) {
             let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
                 Proj::Field(f, _) => format!("{n}.{f}"),
-                Proj::Index(Atom::Name(i, _)) => format!("{n}[{i}]"),
-                Proj::Index(Atom::Lit(..)) => format!("{n}[..]"),
+                Proj::Index(Atom::Name(i, _)) | Proj::Entry(Atom::Name(i, _), _) => {
+                    format!("{n}[{i}]")
+                }
+                Proj::Index(Atom::Lit(..)) | Proj::Entry(Atom::Lit(..), _) => format!("{n}[..]"),
             });
             // A view's copy is a list of copies of what it shows (R1534).
             let key = match ty.and_then(|t| self.g.ctors.owned_copy(&t)) {
@@ -1990,6 +1992,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             match proj {
                 Proj::Field(f, _) => path.push(f.clone()),
                 Proj::Index(_) => t = elem_ty(&self.field_ty(&t, &mem::take(&mut path))?)?,
+                Proj::Entry(..) => {
+                    t = entry_ty(&self.field_ty(&t, &mem::take(&mut path))?)?
+                        .1
+                        .clone();
+                }
             }
         }
         self.field_ty(&t, &path)
@@ -2703,9 +2710,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     None => {}
                 }
                 for (k, p) in place.projs.iter().enumerate() {
-                    if let Proj::Index(a) = p {
+                    if let Some(a) = p.operand() {
                         let got = self.atom(a, How::Read);
-                        self.index_is_int(place, k, got);
+                        self.operand_fits(place, k, got);
                     }
                 }
                 if let Some(t) = self.place_ty(place) {
@@ -3275,7 +3282,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         {
             let n = (p.projs.iter()).fold(p.root.to_string(), |n, pr| match pr {
                 Proj::Field(f, _) => format!("{n}.{f}"),
-                Proj::Index(_) => format!("{n}[..]"),
+                Proj::Index(_) | Proj::Entry(..) => format!("{n}[..]"),
             });
             self.fn_value_fits(decl, &got, &n, at, (&[], false));
         }
@@ -3501,6 +3508,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     t = elem_ty(&t)?;
                     continue;
                 }
+                Proj::Entry(..) => {
+                    t = entry_ty(&t)?.1.clone();
+                    continue;
+                }
             };
             let Type::Named(n) = &t else { return None };
             if f == "value"
@@ -3540,9 +3551,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.flow.take(b.id, f, *at);
         }
         for (k, proj) in p.projs.iter().enumerate() {
-            if let Proj::Index(a) = proj {
+            if let Some(a) = proj.operand() {
                 let got = self.atom(a, How::Read);
-                self.index_is_int(p, k, got);
+                self.operand_fits(p, k, got);
             }
         }
         self.place_ty(p)
@@ -4711,6 +4722,16 @@ fn elem_ty(t: &Type) -> Option<Type> {
     match t {
         Type::Refined { ty, .. } => elem_ty(ty),
         Type::Named(n) => yan_core::lent::elem_ty(n),
+        _ => None,
+    }
+}
+
+/// The types of the key and the value of an entry of a map of type `t` (`lent::entry_ty`), a
+/// refinement erased at the top.
+fn entry_ty(t: &Type) -> Option<(&Type, &Type)> {
+    match t {
+        Type::Refined { ty, .. } => entry_ty(ty),
+        Type::Named(n) => yan_core::lent::entry_ty(n),
         _ => None,
     }
 }

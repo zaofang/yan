@@ -485,9 +485,13 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("W819", &[("module", module), ("m", m)]),
             );
         }
-        self.dict_places.clear();
         let (p, t) = self.place(b)?;
-        let mut stores = mem::take(&mut self.dict_places);
+        // The receiver is the element that its index named before an argument changes it.
+        let mut written = self.may_write(args.iter().map(|a| match &a.kind {
+            j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => x,
+        }));
+        written.extend(super::written::args_written(args));
+        let p = self.pin_indexes(p, &written, b.span);
         if let Some(f) = self.std_method(&t, m) {
             let a = self.place_atom(p, &t, b.span);
             let Atom::Name(n, _) = a else {
@@ -973,19 +977,13 @@ impl Lower<'_, '_, '_> {
             out.push(Arg::Value(conv, a, x.span));
         }
         let rhs = Rhs::Call(call(&path, targs, out, at));
-        let stored = inout && !stores.is_empty();
-        if (lent || stored) && fail.is_some() {
+        if lent && fail.is_some() {
             return unsupported(yan_diag::message(
                 "E017.fallible_field_element",
                 &[("m", m)],
             ));
         }
-        if !stored {
-            return Ok((rhs, ret, fail));
-        }
-        let r = self.tmp(&ret, rhs, at);
-        self.store_dict_places(mem::take(&mut stores), at);
-        Ok((Rhs::Atom(r), ret, None))
+        Ok((rhs, ret, fail))
     }
 
     /// A contract expression that is one operation on names and literals, as Yan Core requires.

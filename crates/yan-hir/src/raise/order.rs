@@ -287,7 +287,7 @@ fn reads(s: &y::Stmt) -> Vec<String> {
     let place = |p: &y::Place, out: &mut Vec<String>| {
         out.push(p.root.clone());
         for pr in &p.projs {
-            if let y::Proj::Index(a) = pr {
+            if let Some(a) = pr.operand() {
                 atom(a, out);
             }
         }

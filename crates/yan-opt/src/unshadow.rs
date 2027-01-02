@@ -337,7 +337,7 @@ impl Ren {
     fn place(&self, p: &mut Place) {
         self.name(&mut p.root);
         for pr in &mut p.projs {
-            if let Proj::Index(a) = pr {
+            if let Some(a) = pr.operand_mut() {
                 self.atom(a);
             }
         }

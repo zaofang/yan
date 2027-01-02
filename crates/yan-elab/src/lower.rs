@@ -142,8 +142,6 @@ struct Lower<'a, 'c, 's> {
     in_become: bool,
     /// The function has an `ensures`, so a `become` is E273 (R1461).
     ensures: bool,
-    /// Dict elements that `place` copied out; a mutating caller stores them back.
-    dict_places: Vec<assign::DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
     n37: n37::N37,
@@ -716,7 +714,6 @@ fn function_body_with(
         ensures: false,
         in_launch: false,
         sent_through: None,
-        dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
         n37: n37::N37::default(),
         inlined: Vec::new(),

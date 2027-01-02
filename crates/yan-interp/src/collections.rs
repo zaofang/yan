@@ -39,7 +39,7 @@ fn find(xs: &[Value], x: &Value) -> Result<usize, usize> {
     xs.binary_search_by(|y| cmp(y, x))
 }
 
-fn find_key(m: &[(Value, Value)], k: &Value) -> Result<usize, usize> {
+pub(crate) fn find_key(m: &[(Value, Value)], k: &Value) -> Result<usize, usize> {
     m.binary_search_by(|(y, _)| cmp(y, k))
 }
 
