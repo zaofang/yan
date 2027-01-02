@@ -1,0 +1,4 @@
+pub def main() -> None fail Timeout uses io, time:
+    with time = virtual(time.now()):
+        time.sleep(2 * s)?
+        io.print("slept")

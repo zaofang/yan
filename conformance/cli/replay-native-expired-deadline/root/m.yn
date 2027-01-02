@@ -1,0 +1,28 @@
+get(var rx: Receiver[int]) -> int fail Cancelled | Timeout uses nondet =
+  rx.recv()? else 0
+
+cut(var rx: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
+  with timeout(5ms)
+    get(&rx)?
+
+held(var rx: Receiver[int]) -> int fail Cancelled | Timeout | ShieldTimeout uses nondet, shield, time =
+  with shield(5ms)
+    get(&rx)?
+
+picked(var rx: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
+  with timeout(5ms)
+    select
+      rx.recv() is Some(v) -> v
+      after(1min) -> 0 - 1
+
+main() fail Cancelled | Timeout uses env, io, nondet, shield, time =
+  let (t, r) = Channel[int](1)
+  var rx = r
+  var tx = t
+  let a = cut(&rx) else e -> 0 - 1
+  let b = held(&rx) else e -> 0 - 2
+  let c = picked(&rx) else e -> 0 - 3
+  tx.send(3)?
+  let d = cut(&rx) else e -> 0 - 1
+  let _ = env.var("ends_\(a)_\(b)_\(c)_\(d)")
+  io.print("\(a) \(b) \(c) \(d)")

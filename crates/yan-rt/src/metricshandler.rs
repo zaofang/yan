@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use crate::record_text::metric_line;
-use crate::replay::{Run, Slot, begin, end};
+use crate::replay::{Run, Slot, begin, binding, end};
 
 const STDOUT: i64 = 1;
 const DISCARD: i64 = 2;
@@ -43,23 +43,13 @@ pub fn record_out(
     Some((to, metric_line(kind, name, value)))
 }
 
-/// The handler a trace header names, as the interpreter names it: `MetricsHandler` for a made
-/// handler, `live` for the ambient default (#3501).
-fn binding(h: i64) -> &'static str {
-    if h & MADE != 0 {
-        "MetricsHandler"
-    } else {
-        "live"
-    }
-}
-
 /// One hooked sample: the live record, or the recorded one under `replay`. 1 when the replay
 /// diverged.
 fn op(h: i64, name: &str, op: &str, kind: i64, arg: Slot, value: &str) -> i64 {
     match begin(h, "metrics", op, &[Slot::Str(name), arg]) {
         Run::Live(digest) => {
             record(h, kind, name, value);
-            end(h, digest, "metrics", op, binding(h), Slot::Unit);
+            end(h, digest, "metrics", op, binding(h, "metrics"), Slot::Unit);
             0
         }
         Run::Replayed(..) => 0,

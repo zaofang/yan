@@ -898,6 +898,8 @@ struct Fn<'a, 'm> {
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
     /// Set while a hooked capability operation lowers its live path (`hook.rs`).
     hooking: bool,
+    /// The status of the sleep lowered last, which its hook records.
+    slept: Option<Operand>,
     mismatch: Option<Local>,
     /// The `unreachable` panic every `Switch` of the function leaves to when its index is out of
     /// range (`switch.rs`).
@@ -962,6 +964,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ends: false,
             rands: Vec::new(),
             hooking: false,
+            slept: None,
             mismatch: None,
             unreachable: None,
         }

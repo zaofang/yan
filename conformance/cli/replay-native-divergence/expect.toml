@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1713", "R1484"]
+note = "a divergence in native code is reported as on the interpreter: the operation's line, the expected and the actual operation, and exit status 1 (#5222)"
+commands = [["run", "--record", "t.trace", "m.yag", "--", "a", "b"], ["replay", "--backend", "cranelift", "t.trace", "m2.yag"]]
+exit = 1
+milestone = "M2a"

@@ -23,9 +23,6 @@ pub(crate) struct Replay {
     /// for the live capabilities (R306). A recorder does not log what the program's replay
     /// serves (#2490).
     pub(crate) made: bool,
-    /// For the replay of a trace file, the handler the file's header binds each capability to,
-    /// which the replay stands in for (#2496).
-    bound: HashMap<String, String>,
 }
 
 pub(crate) const HANDLER: &str = "ReplayHandler";
@@ -57,14 +54,7 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
         if live.iter().any(|l| l == capability.as_ref()) {
             continue;
         }
-        let task = if task.is_empty() {
-            Vec::new()
-        } else {
-            task.split('.')
-                .map(|i| i.parse().ok())
-                .collect::<Option<_>>()?
-        };
-        streams.entry(task).or_default().push(Entry {
+        streams.entry(self::task(task)?).or_default().push(Entry {
             capability: capability.to_string(),
             op: op.to_string(),
             args: *args,
@@ -75,124 +65,40 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
         streams,
         cursor: HashMap::new(),
         made: true,
-        bound: HashMap::new(),
     })
 }
 
-/// The `Replay` of a trace file (7.6), for the debugger (R306), which feeds it every capability
-/// `main` takes: the entries of a capability bound only to handlers the program makes itself
-/// (`seeded`, `fake_fs`) are skipped, since those handlers run again as they ran. A capability
-/// bound both live and to such a handler cannot be told apart entry by entry, so it is refused.
 /// The identity hashes of the root items a trace file's header names (R305).
 pub fn roots(bytes: &[u8]) -> Result<Vec<String>, String> {
-    use yan_rt::wire::{Limits, Val, decode};
-    let lim = Limits {
-        depth: 16,
-        bytes: bytes.len(),
-        len: usize::MAX,
-    };
-    let bad = || "not a trace file (7.6)".to_owned();
-    let Ok(Val::Record(f)) = decode(&yan_rt::tracewire::schemas("File"), bytes, lim) else {
-        return Err(bad());
-    };
-    let Some(Val::List(roots)) = f.get(1) else {
-        return Err(bad());
-    };
-    roots
-        .iter()
-        .map(|r| match r {
-            Val::Str(s) => Ok(s.clone()),
-            _ => Err(bad()),
-        })
-        .collect()
+    yan_rt::tracewire::read(bytes, &crate::record::toolchain()).map(|t| t.roots)
 }
 
+/// The `Replay` of a trace file (7.6), for the debugger (R306), which feeds it every capability
+/// `main` takes.
 pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
-    use yan_rt::wire::{Limits, Val, decode};
-    let lim = Limits {
-        depth: 16,
-        bytes: bytes.len(),
-        len: usize::MAX,
-    };
-    let bad = || "not a trace file (7.6)".to_owned();
-    let Ok(Val::Record(f)) = decode(&yan_rt::tracewire::schemas("File"), bytes, lim) else {
-        return Err(bad());
-    };
-    let [
-        Val::Str(toolchain),
-        _roots,
-        _edition,
-        Val::List(bindings),
-        _seeds,
-        Val::List(entries),
-    ] = &f[..]
-    else {
-        return Err(bad());
-    };
-    if *toolchain != crate::record::toolchain() {
-        return Err(format!(
-            "the trace was written by toolchain {toolchain}, and a trace replays only on the minor that wrote it (20.2)"
-        ));
-    }
-    let mut live: Vec<&str> = Vec::new();
-    let mut made: Vec<&str> = Vec::new();
-    let mut bound = HashMap::new();
-    for b in bindings {
-        let Val::Str(b) = b else { return Err(bad()) };
-        let (cap, handler) = b.split_once('=').ok_or_else(bad)?;
-        bound
-            .entry(cap.to_owned())
-            .or_insert_with(|| handler.to_owned());
-        if handler == "live" {
-            &mut live
-        } else {
-            &mut made
-        }
-        .push(cap);
-    }
-    if let Some(c) = live.iter().find(|c| made.contains(c)) {
-        return Err(format!(
-            "not supported yet: replaying a trace that binds `{c}` both live and to a handler the program makes (R306)"
-        ));
-    }
+    let t = yan_rt::tracewire::read(bytes, &crate::record::toolchain())?;
     let mut streams: HashMap<Vec<usize>, Vec<Entry>> = HashMap::new();
-    for e in entries {
-        let Val::Record(e) = e else { return Err(bad()) };
-        let [
-            Val::Str(task),
-            _,
-            Val::Str(capability),
-            Val::Str(op),
-            Val::Int(args),
-            Val::Bytes(result),
-        ] = &e[..]
-        else {
-            return Err(bad());
-        };
-        if made.contains(&capability.as_str()) {
-            continue;
-        }
-        let task = if task.is_empty() {
-            Vec::new()
-        } else {
-            task.split('.')
-                .map(|i| i.parse().ok())
-                .collect::<Option<_>>()
-                .ok_or_else(bad)?
-        };
+    for e in t.entries {
+        let task = task(&e.task).ok_or("not a trace file (7.6)")?;
         streams.entry(task).or_default().push(Entry {
-            capability: capability.clone(),
-            op: op.clone(),
-            args: i128::from(*args),
-            result: result.clone(),
+            capability: e.capability,
+            op: e.op,
+            args: e.args,
+            result: e.result,
         });
     }
     Ok(Replay {
         streams,
         cursor: HashMap::new(),
         made: false,
-        bound,
     })
+}
+
+/// The path of the task that a trace names `path`.
+fn task(path: &str) -> Option<Vec<usize>> {
+    (path.split('.').filter(|_| !path.is_empty()))
+        .map(|i| i.parse().ok())
+        .collect()
 }
 
 /// A replay handler value for replay `id`, which stands in for a capability.
@@ -212,6 +118,22 @@ pub(crate) fn handler(args: &[Value]) -> Option<usize> {
         },
         _ => None,
     }
+}
+
+/// Whether the fail type `t` is `ReplayDiverged` or a union with it (R1201).
+pub(crate) fn declared(t: &yan_core::ast::Type) -> bool {
+    use yan_core::ast::Type;
+    match t {
+        Type::Union(ms) => ms.iter().any(declared),
+        Type::Refined { ty, .. } => declared(ty),
+        Type::Named(n) => is_diverged(&yan_core::std_origin::value_name(&n.path)),
+        _ => false,
+    }
+}
+
+/// Whether `name` is the record `ReplayDiverged` of std.
+pub(crate) fn is_diverged(name: &str) -> bool {
+    crate::std_origin::is(name, "test", "ReplayDiverged")
 }
 
 fn diverged(task: &[usize], index: usize, expected: String, got: String) -> Value {
@@ -257,10 +179,26 @@ impl Replay {
         (at, entry.map_or_else(|| "end of trace".into(), named))
     }
 
-    /// The handler a trace header names for `capability` served by this replay: the one the
-    /// trace file recorded, `live` when it recorded none.
-    pub(crate) fn stands_for(&self, capability: &str) -> &str {
-        self.bound.get(capability).map_or("live", String::as_str)
+    /// The recorded result of the next operation of `task`, which must be `id` with arguments of
+    /// digest `args`, or how the two differ.
+    pub(crate) fn take(&mut self, id: Id, task: &[usize], args: i128) -> Result<&[u8], Value> {
+        let (capability, op) = crate::record::split(id);
+        let next = self.cursor.entry(task.to_vec()).or_default();
+        match self.streams.get(task).and_then(|s| s.get(*next)) {
+            Some(e) if (e.capability.as_str(), e.op.as_str(), e.args) == (capability, op, args) => {
+                *next += 1;
+                Ok(&e.result)
+            }
+            _ => {
+                let (index, expected) = self.expected(task);
+                Err(diverged(
+                    task,
+                    index,
+                    expected,
+                    describe(capability, op, args),
+                ))
+            }
+        }
     }
 
     /// The recorded outcome of the next operation of `task`, which must be `id` with the
@@ -273,26 +211,17 @@ impl Replay {
         given: &[Value],
     ) -> R<Result<Value, Value>> {
         let path = entry(id).path;
-        let mut parts = path.splitn(3, '.').skip(1);
-        let (capability, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        let got = describe(capability, op, args);
-        let next = self.cursor.entry(task.to_vec()).or_default();
-        let index = *next;
-        let Some(e) = self.streams.get(task).and_then(|s| s.get(index)) else {
-            return Ok(Err(diverged(task, index, "end of trace".into(), got)));
+        let result = match self.take(id, task, args) {
+            Ok(r) => r,
+            Err(d) => return Ok(Err(d)),
         };
-        if (e.capability.as_str(), e.op.as_str(), e.args) != (capability, op, args) {
-            let expected = describe(&e.capability, &e.op, e.args);
-            return Ok(Err(diverged(task, index, expected, got)));
-        }
-        *next += 1;
         if tracewire::is_handler_op(id) {
             return Ok(Ok(Value::Unit));
         }
         if id == STD_RAND_CHOICE {
-            return crate::rand::chosen(given, &e.result).map(Ok);
+            return crate::rand::chosen(given, result).map(Ok);
         }
-        match tracewire::from_outcome(&e.result) {
+        match tracewire::from_outcome(result) {
             Ok(Ok(Value::List(xs))) if id == STD_FS_LIST_DIR => Ok(Ok(Value::List(
                 xs.iter()
                     .map(|x| match x {
@@ -320,6 +249,7 @@ impl Interp<'_> {
         args: i128,
         given: &[Value],
     ) -> R<Result<Value, Value>> {
+        crate::crypto_rand::check(id, given)?;
         let r = self.replays[handler].step(id, task, args, given)?;
         if !self.replays[handler].made {
             self.waits.entry();

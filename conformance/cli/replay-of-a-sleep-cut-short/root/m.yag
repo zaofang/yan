@@ -1,0 +1,19 @@
+def nap() -> str fail Cancelled | Timeout uses time:
+    with timeout(20 * ms):
+        time.sleep(2 * s)?
+    return "slept"
+
+def held() -> str fail Cancelled | Timeout | ShieldTimeout uses shield, time:
+    with shield(20 * ms):
+        time.sleep(2 * s)?
+    return "slept"
+
+def handled() -> str fail Timeout uses time:
+    with timeout(20 * ms):
+        r = time.sleep(2 * s) else e -> None
+        return f"handled {r}"
+
+pub def main() -> None uses io, shield, time:
+    io.print(nap() else e -> f"{e}")
+    io.print(held() else e -> f"{e}")
+    io.print(handled() else e -> f"{e}")

@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R1713", "R1484", "R1629"]
+note = "`yan replay --backend cranelift` takes from the trace the cancellation point at which each task found its scope's grace over, and replays the run in native code without a divergence (#5222)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yag"], ["replay", "--backend", "cranelift", "t.trace", "m.yag"]]
+milestone = "M2a"

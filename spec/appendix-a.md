@@ -1023,6 +1023,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
+| R1713 | `yan replay --backend cranelift` runs the program in native code under the trace: every operation that ends at a handler of the host and the end of every wait on the clock come from the trace, on either engine and whichever recorded it, a handler that the program makes itself runs again and uses up its entries, and the command prints what it prints on the interpreter (#5222) | 7.6 |
 
 <!-- /rows -->
 

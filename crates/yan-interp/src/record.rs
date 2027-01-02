@@ -65,14 +65,19 @@ pub(crate) fn lineage(it: &Interp, h: &Value) -> Vec<Ident> {
                 },
                 None => break,
             },
-            Value::Data { fields, .. } => match fields.iter().find(|(n, _)| &**n == "inner") {
-                Some((_, p)) => p.clone(),
+            Value::Data { fields, .. } => match inner(fields) {
+                Some(p) => p.clone(),
                 None => break,
             },
             _ => break,
         };
     }
     out
+}
+
+/// The handler that one with `fields` derives from, if it does.
+fn inner(fields: &[(super::Sym, Value)]) -> Option<&Value> {
+    (fields.iter().find(|(n, _)| &**n == "inner")).map(|(_, h)| h)
 }
 
 /// A task path as a trace names it: indices joined by `.`.
@@ -154,16 +159,22 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
     ))
 }
 
-/// How a trace header names `handler`: its binding and its seed, if it has one. A seed is a
+/// How a trace header names a handler of the host.
+pub(crate) const LIVE: &str = "live";
+
+/// How a trace header names `handler`: its binding and its seed, if it has one. `fs.only`,
+/// `env.only` and `log.span` derive a handler, which is named as the one it derives from, since
+/// its operations end there. A seed is a
 /// 64-bit word, a `seeded` handler's `uint64` or a `sim` handler's `int`, so none is dropped
 /// (#2504); the header holds each as the `int` with the same bits (`seed_word`).
 pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
     match handler {
         Value::Net(k, _) => (k.name(), None),
         Value::Seeded { seed, .. } => ("Seeded", Some(*seed)),
-        Value::Cap(_) => ("live", None),
+        Value::Cap(_) => (LIVE, None),
         // A header named the bare file map of `fake_fs` so before it had an identity.
         Value::Data { name, .. } if &**name == crate::native::FAKE_FS => ("handler", None),
+        Value::Data { fields, .. } if let Some(h) = inner(fields) => bound(h),
         Value::Data { name, fields } => (
             name.strip_prefix('#').unwrap_or(name),
             fields.iter().find_map(|(n, v)| match (n.as_str(), v) {

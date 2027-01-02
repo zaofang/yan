@@ -210,6 +210,15 @@ pub const SHUTDOWN: u64 = 12;
 /// is [`DEADLOCK`].
 pub(crate) fn idle_or_deadlock() -> u64 {
     if crate::actor::yan_rt_actor_idle() == 0 {
+        if crate::waits::replaying() {
+            let cut = crate::deadline::current();
+            if cut.is_none() && crate::waits::ends_at(Op::Wait).is_none() {
+                return DEADLOCK;
+            }
+            let status = crate::waits::must_end(Op::Wait);
+            cut.into_iter().for_each(crate::civil::wait_until);
+            return status;
+        }
         let Some(d) = crate::deadline::current() else {
             return DEADLOCK;
         };
@@ -403,6 +412,45 @@ pub unsafe extern "C" fn yan_rt_select_wait(
     status
 }
 
+/// What a `select` of `keys` parks on: the channel of its first receive arm, if it has one.
+fn first_recv(keys: &[u64]) -> Result<sched::Park> {
+    let receives = |k: &i64| *k >= 0 && k & 3 != SEL_SEND;
+    let Some(k) = keys.iter().map(|&k| k as i64).find(receives) else {
+        return Ok((false, usize::MAX));
+    };
+    let mut table = channels().lock().expect("channel table");
+    let (id, _) = table.lookup((k & !3) as u64, Some(false), None)?;
+    Ok((true, id as usize))
+}
+
+/// One poll of a `select` with a timer arm in the replay of a trace file (R342): it ends at the
+/// poll and on the arm that the file holds, and until then waits as it did in the run. None when
+/// its next poll is the one that ends it.
+fn replayed_select(on: sched::Park, wake: i128, in_task: bool) -> Option<(u64, u64)> {
+    let poll = crate::waits::poll(Op::Select);
+    match crate::waits::taken(Op::Select, Some(poll)) {
+        Some(End::At(i)) => return Some((0, i as u64)),
+        Some(end) => {
+            let cut = crate::deadline::current();
+            cut.into_iter().for_each(crate::civil::wait_until);
+            return crate::waits::status(end).map(|s| (s, 0));
+        }
+        None if in_task && sched::left() => return Some((CANCELLED, 0)),
+        None => {}
+    }
+    if sched::park_until(on, Some(wake), in_task) {
+        return Some((BLOCKED, 0));
+    }
+    if crate::actor::yan_rt_actor_idle() != 0 {
+        return Some((crate::actor::WORK, 0));
+    }
+    if crate::waits::ends_at(Op::Select) != Some(poll + 1) {
+        crate::replay::wait_diverged(&sched::path(), Op::Select);
+    }
+    crate::civil::wait_until(wake);
+    None
+}
+
 /// `select_wait` over the arm keys and timer readings: the status and, when 0, the ready arm.
 pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)> {
     if !at.len().is_multiple_of(2)
@@ -420,7 +468,16 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
         .collect();
     // The clock decides how a wait with a timer ends, so a trace file holds the end of each.
     let op = if at.is_empty() { Op::Point } else { Op::Select };
+    let replayed = op == Op::Select && crate::waits::replaying();
     loop {
+        if replayed {
+            let wake = at.iter().min().copied().expect("a timer arm");
+            let first = first_recv(keys)?;
+            match replayed_select(first, wake, in_task) {
+                Some(end) => return Ok(end),
+                None => continue,
+            }
+        }
         if let Some(s) = sched::cancellation(op, in_task) {
             return Ok((s, 0));
         }
@@ -458,18 +515,7 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
                 return Ok((0, i as u64));
             }
         }
-        let first_recv = keys
-            .iter()
-            .map(|&k| k as i64)
-            .find(|&k| k >= 0 && k & 3 != SEL_SEND);
-        let on = if let Some(k) = first_recv {
-            let mut table = channels().lock().expect("channel table");
-            let (id, _) = table.lookup((k & !3) as u64, Some(false), None)?;
-            (true, id as usize)
-        } else {
-            (false, usize::MAX)
-        };
-        if sched::park_until(on, wake, in_task) {
+        if sched::park_until(first_recv(keys)?, wake, in_task) {
             return Ok((BLOCKED, 0));
         }
         if crate::actor::yan_rt_actor_idle() != 0 {

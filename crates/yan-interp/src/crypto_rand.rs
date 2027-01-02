@@ -66,12 +66,23 @@ pub(super) fn restore(id: Id, args: &mut [Value], r: &mut Result<Value, Value>) 
     Ok(())
 }
 
+/// The length `n` of `random_bytes(n)`, which panics for a negative one.
+fn length(n: i128) -> R<usize> {
+    usize::try_from(n).or_else(|_| panic("value"))
+}
+
+/// The panic of operation `id` with the arguments `args` of a replay, if it has one: a trace holds
+/// no entry of an operation that panicked.
+pub(crate) fn check(id: Id, args: &[Value]) -> R<()> {
+    match (id, args) {
+        (STD_CRYPTO_RAND_RANDOM_BYTES, [_, Value::Int(n)]) => length(*n).map(drop),
+        _ => Ok(()),
+    }
+}
+
 /// `fill_bytes` on a fresh buffer of `n` bytes.
 fn random_bytes(test: bool, h: &Value, n: i128) -> R<Value> {
-    let Ok(n) = usize::try_from(n) else {
-        return panic("value");
-    };
-    let mut buf = vec![0u8; n];
+    let mut buf = vec![0u8; length(n)?];
     fill_bytes(test, h, &mut buf)?;
     Ok(Value::Bytes(buf.into()))
 }

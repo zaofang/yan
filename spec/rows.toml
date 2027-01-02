@@ -5083,3 +5083,8 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
+
+[[entry]]
+rows = "R1713"
+topic = "`yan replay --backend cranelift` runs the program in native code under the trace: every operation that ends at a handler of the host and the end of every wait on the clock come from the trace, on either engine and whichever recorded it, a handler that the program makes itself runs again and uses up its entries, and the command prints what it prints on the interpreter (#5222)"
+sections = "7.6"

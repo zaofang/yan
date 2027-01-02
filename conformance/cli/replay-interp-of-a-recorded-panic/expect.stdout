@@ -1,0 +1,1 @@
+f.trace replays without a divergence (panic(div_zero): floor division of 100 by zero)

@@ -1,0 +1,24 @@
+def clock() -> None fail Timeout uses io, time:
+    with time = virtual(time.now()):
+        start = time.now()
+        time.sleep(2 * s)?
+        io.print(f"{time.now() - start}")
+
+def files() -> None fail FsError uses fs, io:
+    io.print(fs.read("note.txt")?)
+    with fs = fs.only(read=["."]):
+        io.print(fs.read("note.txt")?)
+    with fs = fake_fs({"note.txt": "fake"}):
+        io.print(fs.read("note.txt")?)
+
+pub def main() -> None uses env, fs, io, log, time:
+    io.print(f"{time.now()}")
+    clock() else e -> io.print(f"{e}")
+    files() else e -> io.print(f"{e}")
+    with env = fake_env(args=["a", "b"]):
+        io.print(f"{env.args()}")
+    io.print(f"{env.args()}")
+    log.info("start")
+    with log = log.span("inner"):
+        log.info("in")
+    io.print(f"{time.now()}")

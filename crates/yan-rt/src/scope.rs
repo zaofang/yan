@@ -193,8 +193,10 @@ pub extern "C" fn yan_rt_scope_drain(id: u64, hi: i64, lo: i64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_scope_draining(id: u64) -> u64 {
     crate::signal::observe(crate::civil::mono_now);
-    crate::waits::poll(Op::Draining);
-    let draining = SCOPES.with(|s| s.borrow().draining(id));
+    let poll = crate::waits::poll(Op::Draining);
+    let replayed =
+        crate::waits::replaying() && crate::waits::taken(Op::Draining, Some(poll)).is_some();
+    let draining = replayed || SCOPES.with(|s| s.borrow().draining(id));
     if draining {
         crate::waits::ended(Op::Draining, End::Draining);
     }
