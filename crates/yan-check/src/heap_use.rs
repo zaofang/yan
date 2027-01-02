@@ -240,6 +240,11 @@ impl Bodies {
         }
     }
 
+    /// Whether the body `key` itself needs memory outside every such block.
+    pub(crate) fn needs(&self, key: &str) -> bool {
+        self.first.contains_key(key)
+    }
+
     /// The first expression that needs memory in each body that `main` reaches along calls made
     /// outside every such block, in source order.
     pub(crate) fn reached(&self) -> Vec<&(Span, String)> {

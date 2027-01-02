@@ -1,0 +1,25 @@
+-- spec: 3.5, 17.1
+-- rows: R1712, R1354, R320
+-- note: `@kernel` on a function of Yan Core applies the kernel profile to what it calls; joining two texts needs memory, and the function that joins them after it is no callee of a kernel
+-- expect: E320 at 9:4
+
+module conf.kernel_std_call
+
+@kernel
+fn scale(let x: f64) -> f64 {
+    let n: i64 = joined()
+    let _t: f64 = std.prelude.float[i64](let n)
+    let y: f64 = mul_f64(let x, let _t)
+    ret y
+}
+
+fn joined() -> i64 {
+    let s: Str = std.text.concat(let "a", let "b")
+    let n: i64 = std.text.byte_len(let s)
+    ret n
+}
+
+fn apart() -> i64 {
+    let n: i64 = joined()
+    ret n
+}

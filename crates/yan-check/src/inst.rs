@@ -234,11 +234,13 @@ pub(crate) fn at_args(g: &Globals, callee: &str, targs: &[Option<TArg>], t: &Typ
 /// its span; one whose receiver's type still names a type parameter of that caller is a call
 /// through a bound there. Gives `calls` with the calls so resolved, until none is added, the
 /// calls through a bound of each body then, and the instantiating calls whose receiver's type
-/// nests past the bound (R772).
+/// nests past the bound (R772). `bodies` takes the caller and the body of each call so resolved,
+/// those of a body without type parameters too, which `calls` has no use for.
 pub(crate) fn resolved(
     g: &Globals,
     mut dispatches: Dispatches,
     mut calls: Vec<GenericCall>,
+    bodies: &mut BTreeSet<(String, String)>,
     analysis: &mut Analysis,
 ) -> (Vec<GenericCall>, Dispatches, Deep) {
     let id = |c: &GenericCall| {
@@ -302,6 +304,7 @@ pub(crate) fn resolved(
                     .collect();
                 let Some(targs) = targs else { continue };
                 if let Some(key) = g.methods.resolve(&g.module, &d.name, &receiver) {
+                    bodies.insert((c.caller.clone(), key.clone()));
                     if let Some(ta) = g.methods.call_targs(&key, &targs, &[Some(&receiver)]) {
                         added.push(GenericCall {
                             caller: c.caller.clone(),

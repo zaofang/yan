@@ -5083,3 +5083,8 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
+
+[[entry]]
+rows = "R1712"
+topic = "the `kernel` profile is checked on Yan Core, from the attribute `@kernel` of a function, over every function and method it calls in any module and std, the method a bound names being the one of the type given there (#1950)"
+sections = "3.5, 17.1"
