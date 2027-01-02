@@ -99,7 +99,8 @@ pub fn interp_module(name: &str, module: &Module) -> Result<Module, Error> {
 }
 
 /// The passes native builds always run (R773): monomorphization, the instances of functions
-/// called with fail-transparent closures (4.6), drop elaboration, then reuse analysis.
+/// called with fail-transparent closures (4.6), dict values read where they are ([`fuse::entries`]),
+/// drop elaboration, then reuse analysis.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
     let checked = with_checks(m)?;
     let m = checked.as_ref().unwrap_or(m);
@@ -111,7 +112,8 @@ pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
         return Err(Error::Unsupported(yan_diag::message(u.what, &[])));
     }
     let m = failinst::instantiate(file, &monomorphize(file, &m)?)?;
-    let mut m = unshadow::module(&m);
+    let m = unshadow::module(&m);
+    let mut m = fuse::entries(&m).unwrap_or(m);
     last_use::module(&mut m);
     let out = reuse::module(drops::elaborate_in(file, &m)?);
     match yan_check::check_optimized(file, &out).into_iter().next() {
