@@ -1024,6 +1024,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
 | R1718 | `yan patch --check`, `check_patch` and `apply_patch` check every other file of the patched module's package and of each package of its workspace that depends on it, and refuse the patch with P003 and each error that such a file has at a place where it had none of that code before (#4853) | 18.3 |
+| R1705 | a copy of a `deque` has its `maxlen`, also where what holds it is copied | 17.3 |
 
 <!-- /rows -->
 
