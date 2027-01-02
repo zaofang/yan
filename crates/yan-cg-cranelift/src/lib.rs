@@ -16,7 +16,7 @@ use cranelift_codegen::ir::{
 use cranelift_codegen::isa::{self, CallConv};
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Switch, Variable};
-use cranelift_jit::{JITBuilder, JITModule};
+use cranelift_jit::{ArenaMemoryProvider, JITBuilder, JITModule};
 use cranelift_module::{
     DataDescription, DataId, FuncId as CFuncId, Linkage, Module, default_libcall_names,
 };
@@ -602,6 +602,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let main = p.main.ok_or("a library has no `main` to run")? as usize;
     let isa = host_isa(false)?;
     let mut jb = JITBuilder::with_isa(isa, default_libcall_names());
+    jb.memory_provider(Box::new(arena()?));
     jb.symbol("yan_rt_panic", abi::yan_rt_panic as *const u8);
     jb.symbol("yan_rt_panic_ops", abi::yan_rt_panic_ops as *const u8);
     jb.symbol("yan_rt_panic_fields", abi::yan_rt_panic_fields as *const u8);
@@ -685,6 +686,16 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
         entry_point(&mut st, main)?
     };
     Ok(Compiled { _lazy: lazy, entry })
+}
+
+/// Where the code of a program goes. A function is compiled when it is first called, and code calls code at a distance
+/// of 31 bits. The stacks of a few threads take more address space than that, so all of it is set aside at once. It
+/// takes no memory until code is there.
+fn arena() -> R<ArenaMemoryProvider> {
+    let sizes = [1 << 30, 1 << 27];
+    (sizes.into_iter())
+        .find_map(|n| ArenaMemoryProvider::new_with_size(n).ok())
+        .ok_or_else(|| err("no address space for the program's code"))
 }
 
 const ARMS_RAN: &str = "yan_rt_arms_ran";
@@ -4754,11 +4765,41 @@ fn conv_bounds(from: IntTy, to: IntTy) -> (Option<i64>, Option<i64>) {
 #[cfg(test)]
 mod selftest {
     use super::{Jit, compile_with};
+    use cranelift_jit::{JITMemoryKind, JITMemoryProvider, SystemMemoryProvider};
 
     fn run_both(p: &yan_mir::Program) {
         for jit in [Jit::Eager, Jit::Lazy] {
             compile_with(p, jit).expect("compiles").run();
         }
+    }
+
+    /// A function compiled when threads have taken the address space around the first ones still reaches them.
+    #[test]
+    fn code_compiled_later_is_near_the_rest() {
+        // The closure holds the address of what frees its list, which is compiled before `main`.
+        let src = "module t\n\
+            fn main() -> Unit {\n let xs: List[i64] = std.list.new[i64]()\n\
+            let f: Fn() -> i64 = fn [let xs] () -> i64 {\n let n: i64 = std.list.len[i64](let xs)\n ret n\n }\n\
+            let r: i64 = f()\n assert eq_i64(let r, let 0)\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let c = compile_with(&yan_mir::lower(&m.unwrap()).unwrap(), Jit::Lazy).expect("compiles");
+        // Gaps near the first code would take what is compiled now.
+        let mut gaps = SystemMemoryProvider::new();
+        for (n, size) in [(32, 32 << 20), (64, 1 << 20), (4096, 4096)] {
+            for _ in 0..n {
+                gaps.allocate(size, 1, JITMemoryKind::Writable).unwrap();
+            }
+        }
+        let barrier = std::sync::Barrier::new(65);
+        std::thread::scope(|s| {
+            for _ in 0..64 {
+                let thread = std::thread::Builder::new().stack_size(256 << 20);
+                thread.spawn_scoped(s, || barrier.wait()).unwrap();
+            }
+            c.run();
+            barrier.wait();
+        });
     }
 
     /// Runs in process: a failed `assert` in the program exits the test binary with 101.

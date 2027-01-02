@@ -1,0 +1,11 @@
+-- A C `long` has 32 bits on Windows, whoever's libraries a program is linked with.
+long_bytes() -> int =
+  #if meta.target().os == Windows()
+    4
+  else
+    8
+
+main() uses io =
+  let t = meta.target()
+  io.print("\(t.triple) \(t.os) \(t.arch) \(t.abi) \(t.pointer_bits) \(t.endian)")
+  io.print("\(long_bytes()) \(meta.target_has("fma"))")

@@ -9,8 +9,8 @@ cache in. A runtime of other sources than `yan`'s must be an error. An object fo
 for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct` must still select without
 a branch in the linked program (R611), on x86-64 and on 64-bit ARM, and `math.fma` must be one
 instruction (11.1), which is checked on x86-64. A static and a shared library must do in a C program
-what the ones without `--release` do (12.7). Needs the parts that `tools.llvm_gen` puts beside
-`yan`, and Linux.
+what the ones without `--release` do (12.7). A build for a profile must do what `tools.llvm_pgo`
+says. Needs the parts that `tools.llvm_gen` puts beside `yan`, and Linux.
 """
 
 import argparse
@@ -23,6 +23,8 @@ import sys
 import tempfile
 from itertools import product
 from pathlib import Path
+
+from tools import llvm_pgo
 
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = """\
@@ -206,7 +208,7 @@ def main() -> int:
         (tmp / "main.yn").write_text(SECRET, encoding="utf-8")
         built(every)
         bad = outlined(given, tmp) + refused(given, tmp) + libraries(given, tmp)
-        bad += arm_branches(given, tmp)
+        bad += arm_branches(given, tmp) + llvm_pgo.wrong(given, tmp)
         if platform.machine() == "x86_64":
             bad += branches(main_of(code()), r"j[a-z]+", r"\sneg\s", r"shr +\$0x3f")
             (tmp / "main.yn").write_text(FUSED, encoding="utf-8")
@@ -224,7 +226,8 @@ def main() -> int:
         "\n".join(bad)
         or "llvm_lto: a read is inline, no selection branches, here or on 64-bit ARM, "
         "`math.fma` is one instruction, "
-        f"C calls both libraries, and 1 processor, {len(every)} and a cache give one file"
+        f"C calls both libraries, and 1 processor, {len(every)} and a cache give one file; "
+        "a profile is pinned and used"
     )
     return 1 if bad else 0
 

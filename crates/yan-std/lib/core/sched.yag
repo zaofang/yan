@@ -28,10 +28,42 @@ pub def main_thread() -> Sched:
 @since("1.0")
 pub def par_map[T, U](xs: list[T], f: par Callable[[T], U]) -> list[U]:
     """A collecting `par for` (9.3, RFC 0145 D3): `f` once per element, possibly concurrently, with the results in input order. A typed failure of item k cancels later items and the lowest failing index wins (9.2). Running the items in order is a valid schedule."""
-    out: list[U] = []
-    for x in xs:
-        out.append(f(x))
-    return out
+    n = len(xs)
+    if n < 2:
+        return [f(x) for x in xs]
+    par:
+        p0 = [f(xs[i]) for i in range(n * 0 // 16, n * 1 // 16)]
+        p1 = [f(xs[i]) for i in range(n * 1 // 16, n * 2 // 16)]
+        p2 = [f(xs[i]) for i in range(n * 2 // 16, n * 3 // 16)]
+        p3 = [f(xs[i]) for i in range(n * 3 // 16, n * 4 // 16)]
+        p4 = [f(xs[i]) for i in range(n * 4 // 16, n * 5 // 16)]
+        p5 = [f(xs[i]) for i in range(n * 5 // 16, n * 6 // 16)]
+        p6 = [f(xs[i]) for i in range(n * 6 // 16, n * 7 // 16)]
+        p7 = [f(xs[i]) for i in range(n * 7 // 16, n * 8 // 16)]
+        p8 = [f(xs[i]) for i in range(n * 8 // 16, n * 9 // 16)]
+        p9 = [f(xs[i]) for i in range(n * 9 // 16, n * 10 // 16)]
+        p10 = [f(xs[i]) for i in range(n * 10 // 16, n * 11 // 16)]
+        p11 = [f(xs[i]) for i in range(n * 11 // 16, n * 12 // 16)]
+        p12 = [f(xs[i]) for i in range(n * 12 // 16, n * 13 // 16)]
+        p13 = [f(xs[i]) for i in range(n * 13 // 16, n * 14 // 16)]
+        p14 = [f(xs[i]) for i in range(n * 14 // 16, n * 15 // 16)]
+        p15 = [f(xs[i]) for i in range(n * 15 // 16, n * 16 // 16)]
+    p0.extend(p1)
+    p0.extend(p2)
+    p0.extend(p3)
+    p0.extend(p4)
+    p0.extend(p5)
+    p0.extend(p6)
+    p0.extend(p7)
+    p0.extend(p8)
+    p0.extend(p9)
+    p0.extend(p10)
+    p0.extend(p11)
+    p0.extend(p12)
+    p0.extend(p13)
+    p0.extend(p14)
+    p0.extend(p15)
+    return p0
 
 @since("1.0")
 pub def par_map_concurrent[T, U](xs: list[T], f: par Callable[[T], U]) -> list[U]:

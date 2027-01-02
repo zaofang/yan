@@ -1,0 +1,78 @@
+-- What a program for Windows says to C, which the suite's own programs say to a library of POSIX (`tools.difftest
+-- --windows-only`).
+-- stdout:
+-- -3 -1
+-- -922337203685477580 7
+-- 0.75 8.5
+-- 26 -7 1234567890123 2.50 abc|
+-- 32 1 2.0 3 4.0 5 6.0 7 8.0 9 10.5 x
+-- fopen 2
+-- attributes 3
+-- process True
+
+@layout(c)
+type Div = { quot: c_int, rem: c_int }
+
+@layout(c)
+type Wide = { quot: i64, rem: i64 }
+
+unsafe extern "C" lib c link "c"
+  safe div(a: c_int, b: c_int) -> Div uses none
+  safe lldiv(a: i64, b: i64) -> Wide uses none
+  @errno(null)
+  safe fopen(path: CStr, mode: CStr) -> Ptr[c_void]
+
+unsafe extern "C" lib m link "m"
+  safe ldexp(x: float, n: c_int) -> float uses none
+  safe fma(x: float, y: float, z: float) -> float uses none
+
+-- `sprintf` of the UCRT is not among the functions of its library.
+unsafe extern "C" lib old link "msvcrt"
+  unsafe sprintf(buf: Ptr[u8], format: CStr, ...) -> c_int
+
+unsafe extern "C" lib kernel link "kernel32"
+  safe `SetLastError`(code: u32) -> ()
+  @last_error(4294967295)
+  safe `GetFileAttributesA`(path: CStr) -> u32
+  @last_error
+  safe `GetCurrentProcessId`() -> u32
+
+text(buf: List[u8]) -> str =
+  var out = ""
+  for b in buf
+    if b == 0
+      break
+    out = out + "\(chr(int(b)) else c'?')"
+  out
+
+missing() -> str uses c =
+  let f = fopen(c"Z:/nonexistent/yan", c"r") else e ->
+    return "\(e.code)"
+  "opened \(f)"
+
+attributes() -> str uses kernel =
+  let found = `GetFileAttributesA`(c"Z:/nonexistent/yan") else e ->
+    return "\(e.code)"
+  "\(found)"
+
+main() uses io, c, old, kernel =
+  let d = div(-7, 2)
+  io.print("\(d.quot) \(d.rem)")
+  let l = lldiv(9223372036854775807, -10)
+  io.print("\(l.quot) \(l.rem)")
+  io.print("\(ldexp(1.5, -1)) \(fma(2.0, 3.0, 2.5))")
+  var buf: List[u8] = []
+  for _ in range(99)
+    buf.append(0)
+  let p = buf.as_ptr()
+  let x: i32 = -7
+  unsafe  -- safety: `buf` has room for each text, and each argument is what its format says
+    let a = sprintf(p, c"%d %I64d %.2f %s|", x, 1234567890123, 2.5, c"abc")
+    io.print("\(a) \(text(buf))")
+    let b = sprintf(p, c"%I64d %.1f %I64d %.1f %I64d %.1f %I64d %.1f %I64d %.1f x", 1, 2.0, 3, 4.0, 5, 6.0, 7, 8.0, 9, 10.5)
+    io.print("\(b) \(text(buf))")
+  io.print("fopen \(missing())")
+  `SetLastError`(123)
+  io.print("attributes \(attributes())")
+  `SetLastError`(123)
+  io.print("process \((`GetCurrentProcessId`() else e -> 0) > 0)")

@@ -1,6 +1,7 @@
 //! Extern blocks, `unsafe`, inline assembly and `@export` (12).
 
 use yan_core::ast as y;
+use yan_core::target::{Os, Target};
 use yan_diag::Span;
 use yan_hir as j;
 
@@ -362,8 +363,7 @@ fn slot_check(attrs: &[j::Decorator], ret: &Ty, name: &str, cx: &mut Cx) -> bool
             yan_diag::message(key, &[("marker", marker), ("t", &ret.to_string())]),
         );
     };
-    // The host is the only target (RFC 0083 D4).
-    if marker == "last_error" && !cfg!(windows) {
+    if marker == "last_error" && Target::current().os != Os::Windows {
         bad(cx, "E923.last_error");
     } else if *ret == Ty::Unit {
         bad(cx, "E923.no_result");

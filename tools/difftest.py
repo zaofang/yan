@@ -39,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from tools import bare_leg, board_depth, conform, expiry, llvm_gen
+from tools import bare_leg, board_depth, conform, expiry, llvm_gen, windows_rt
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
@@ -48,6 +48,8 @@ ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
 LLVM = "llvm"
+# The same code for Windows, which Wine runs (RFC 0242 D7).
+WINDOWS = "windows"
 # The suite has at least this many programs, so losing some is not silent. Raise it as it grows.
 FLOOR = 1000
 # The programs that the LLVM leg does not run, each with the reason.
@@ -57,6 +59,40 @@ LEFT_OUT = {
     ),
     "conformance/yir/run/loop_decreases_stuck.yir": (
         "it never ends in a release build, where nothing checks its `decreases` (8.5)"
+    ),
+}
+# The programs that ask the C library for what POSIX has and Windows lacks, and what that is.
+POSIX = {
+    "conformance/yn/run/ffi/c_enum_by_value.yn": "qsort_r",
+    "conformance/yn/run/ffi/callback_captures_its_context.yn": "qsort_r",
+    "conformance/yn/run/ffi/drop_bodies_run_once.yn": "write",
+    "conformance/yn/run/ffi/extern_static_is_read.yn": "optind",
+    "conformance/yn/run/ffi/moved_field_is_written_back.yn": "write",
+    "conformance/yn/run/ffi/optional_pointer_crosses_as_null.yn": "strdup",
+    "conformance/yn/run/ffi/owned_pointer_is_freed_once.yn": "fileno",
+    "conformance/yn/run/ffi/partly_moved_value_drops_in_place.yn": "write",
+    "conformance/yn/run/ffi/record_crosses_beside_a_pointer.yn": "inet_ntoa",
+    "conformance/yn/run/ffi/temporary_drops_with_its_statement.yn": "write",
+    "conformance/yn/run/ffi/variadic_takes_further_arguments.yn": "snprintf",
+    "conformance/yn/run/ffi/with_body_drops_its_handler.yn": "write",
+    "conformance/yn/run/stage0/ffi/errno_slot.yn": "open",
+    "conformance/yn/run/stage0/ffi/extern_out_parameter.yn": "strdup",
+    "conformance/yn/run/stage0/ffi/main_thread_par_for.yn": "pthread_self",
+    "conformance/yn/run/stage0/ffi/main_thread_par_for_statement.yn": "pthread_self",
+    "conformance/yn/run/stage0/ffi/main_thread_scope.yn": "pthread_self",
+    "conformance/yn/run/stage0/ffi/thread_affine_root_task.yn": "pthread_self",
+}
+# What the Windows leg leaves out besides (RFC 0242 D7).
+WINDOWS_LEFT_OUT = {
+    **{
+        p: f"it asks the C library for `{name}`, which that of Windows lacks"
+        for p, name in POSIX.items()
+    },
+    "conformance/yn/run/ffi/record_crosses_by_value.yn": (
+        "its `ldiv` is that of a C `long` of 64 bits, and Wine has no `csqrt`"
+    ),
+    "conformance/yn/run/stage0/ffi/extern_scalar_calls.yn": (
+        "it gives a C `long` a number that takes more than 32 bits"
     ),
 }
 LIVE = re.compile(r"^live: \d+\n", re.M)
@@ -149,19 +185,25 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
 
 
-def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcome, list[str]]:
-    """What `program` does as LLVM's code, or why `yan build --release` does not make it, and what
-    the generator and the program say of the blocks they leave. `facts` is `YAN_LLVM_FACTS`."""
-    exe = at / program.replace("/", "__")
+def run_llvm(
+    yan: Path, on: str, program: str, at: Path, facts: str = ""
+) -> tuple[Outcome, list[str]]:
+    """What `program` does as LLVM's code, `on` the host or Windows, or why `yan build --release`
+    does not make it, and what the generator and the program say of the blocks they leave. `facts`
+    is `YAN_LLVM_FACTS`."""
+    exe = at / (program.replace("/", "__") + (".exe" if on == WINDOWS else ""))
+    target = ["--target", windows_rt.TARGET] if on == WINDOWS else []
+    runner = [windows_rt.WINE] if on == WINDOWS else []
     env = {**os.environ, "YAN_REPORT_LIVE": "1", "YAN_LLVM_FACTS": facts}
-    argv = [str(yan), "build", "--release", str(ROOT / program), "-o", str(exe)]
+    ran_with = {**windows_rt.environment(), "YAN_REPORT_LIVE": "1"} if on == WINDOWS else env
+    argv = [str(yan), "build", "--release", *target, str(ROOT / program), "-o", str(exe)]
     built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, env=env)
     if built.returncode != 0:
         return Outcome(built.stdout, built.returncode, diagnostics(built.stderr)), []
 
     def run(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [str(exe)],
+            [*runner, str(exe)],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -171,9 +213,9 @@ def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcom
         )
 
     try:
-        out = run(env)
+        out = run(ran_with)
         # As a user runs it: one that nobody asks for a report frees less at its end (RFC 0274).
-        unasked = run({k: v for k, v in env.items() if k != "YAN_REPORT_LIVE"})
+        unasked = run({k: v for k, v in ran_with.items() if k != "YAN_REPORT_LIVE"})
     except subprocess.TimeoutExpired:
         return Outcome("", -1, f"timeout after {TIMEOUT}s"), []
     finally:
@@ -186,53 +228,71 @@ def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcom
     return Outcome(out.stdout, out.returncode, diagnostics(LIVE.sub("", out.stderr))), said
 
 
+def windows_calls(yan: Path) -> list[Mismatch]:
+    """The programs of `tools/windows` that say to Windows what the suite says to POSIX,
+    each against the output that it names itself."""
+    fails = []
+    for source in sorted((ROOT / "tools/windows/ffi").glob("*.yn")):
+        program = source.relative_to(ROOT).as_posix()
+        said = source.read_text(encoding="utf-8").partition("-- stdout:\n")[2]
+        want = re.match(r"(?:-- .*\n)*", said)
+        with tempfile.TemporaryDirectory() as tmp:
+            got, _ = run_llvm(yan, WINDOWS, program, Path(tmp))
+        oracle = Outcome(re.sub(r"^-- ", "", want[0] if want else "", flags=re.M), 0, "")
+        fails += compare(program, WINDOWS, oracle, got)
+    for m in fails:
+        print(f"WINDOWS {m.program} {m.field}: want={m.oracle[:300]!r} got={m.got[:300]!r}")
+    return fails
+
+
 def third_leg(
-    yan: Path, progs: list[tuple[str, list[str]]], jobs: int
+    yan: Path, progs: list[tuple[str, list[str]]], jobs: int, on: str = LLVM
 ) -> tuple[list[Mismatch], list[Mismatch]]:
-    """LLVM's code against the interpreter at the release level: what fails, and the programs that
-    Cranelift refuses too, which must be those of `REFUSED`. A program that `yan build --release`
-    cannot run as its flags say must be in `LEFT_OUT`."""
+    """LLVM's code `on` the host or Windows against the interpreter at the release level: what
+    fails, and the programs that Cranelift refuses too, which must be those of `REFUSED`. A program
+    that `yan build --release` cannot run as its flags say must be in `LEFT_OUT`."""
+    left_out = LEFT_OUT if on == LLVM else {**LEFT_OUT, **WINDOWS_LEFT_OUT}
     release = ["--level", "release"]
-    out = [p for p, _ in progs if p in LEFT_OUT]
-    unfit = [p for p, flags in progs if flags not in ([], release) and p not in LEFT_OUT]
+    out = [p for p, _ in progs if p in left_out]
+    unfit = [p for p, flags in progs if flags not in ([], release) and p not in left_out]
     chosen = [p for p, _ in progs if p not in out and p not in unfit]
 
     def work(program: str) -> list[Mismatch]:
         oracle = run_one(yan, ORACLE, program, release)
         if timed_out_run(oracle):
-            return [Mismatch(program, LLVM, "no verdict", oracle.stderr, "")]
-        got, said = run_llvm(yan, program, Path(tmp))
-        found = compare(program, LLVM, oracle, got)
+            return [Mismatch(program, on, "no verdict", oracle.stderr, "")]
+        got, said = run_llvm(yan, on, program, Path(tmp))
+        found = compare(program, on, oracle, got)
         if any(m.field == "refused" for m in found):
             if not refused(run_one(yan, "cranelift", program, release)):
                 found[0].field = "refused by LLVM alone"
             return found
         if found:
-            plain, _ = run_llvm(yan, program, Path(tmp), "none")
-            if not compare(program, LLVM, oracle, plain):
+            plain, _ = run_llvm(yan, on, program, Path(tmp), "none")
+            if not compare(program, on, oracle, plain):
                 found[0].field += " (agrees with YAN_LLVM_FACTS=none)"
         left = [s for s in said if s != "live: 0\n"]
-        return found + [Mismatch(program, LLVM, "blocks", "live: 0\n", s) for s in left]
+        return found + [Mismatch(program, on, "blocks", "live: 0\n", s) for s in left]
 
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(jobs) as pool:
         found = [m for ms in pool.map(work, chosen) for m in ms]
-    found += [Mismatch(p, LLVM, "left out without a reason", "", "") for p in unfit]
+    found += [Mismatch(p, on, "left out without a reason", "", "") for p in unfit]
     lacks = [m for m in found if m.field == "refused"]
     listed, lacking = known_refusals(), {m.program for m in lacks}
     for m in lacks:
         if m.program not in listed:
             m.field = "refused, and not in the list"
     built = [p for p in chosen if p in listed and p not in lacking]
-    found += [Mismatch(p, LLVM, "in the list of the refused, and it builds", "", "") for p in built]
+    found += [Mismatch(p, on, "in the list of the refused, and it builds", "", "") for p in built]
     lacks = [m for m in found if m.field == "refused"]
     fails = [m for m in found if m.field != "refused"]
     for m in fails:
-        print(f"LLVM {m.program} {m.field}: oracle={m.oracle[:200]!r} got={m.got[:200]!r}")
+        print(f"{on.upper()} {m.program} {m.field}: oracle={m.oracle[:200]!r} got={m.got[:200]!r}")
     for p in out:
-        print(f"LEFT OUT {p}: {LEFT_OUT[p]}")
+        print(f"LEFT OUT {p}: {left_out[p]}")
     bad = len({m.program for m in fails})
     print(
-        f"llvm: {len(progs)} programs, {len(progs) - len(lacks) - len(out) - bad} agree, "
+        f"{on}: {len(progs)} programs, {len(progs) - len(lacks) - len(out) - bad} agree, "
         f"{bad} fail, {len(lacks)} refused by Cranelift too, {len(out)} left out"
     )
     return fails, lacks
@@ -381,6 +441,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--bare-only", choices=sorted(bare_leg.MACHINES), help="run this leg alone (tools.bare_leg)"
     )
+    ap.add_argument(
+        "--windows-only", action="store_true", help="run the programs for Windows alone, under Wine"
+    )
     ap.add_argument("--report-only", action="store_true", help="always exit 0")
     ap.add_argument(
         "--level",
@@ -415,6 +478,11 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(f"difftest: no {generator}; `tools.llvm_gen` builds it")
         bad, _ = third_leg(args.yan, progs, args.jobs)
         bad += each_bare(args.yan, progs, args.jobs)
+        return 1 if bad and not args.report_only else 0
+
+    if args.windows_only:
+        bad, _ = third_leg(args.yan.resolve(), progs, args.jobs, WINDOWS)
+        bad += windows_calls(args.yan.resolve())
         return 1 if bad and not args.report_only else 0
 
     if args.bare_only:

@@ -335,6 +335,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y valgrind
           uv run python -m tools.valgrind_sweep --yan ${{ github.workspace }}/target/release/yan
+      # Programs for Windows (RFC 0242 D7), built here and run by Wine: each must do there what it does on the
+      # interpreter. Then the unit tests of the runtime. Nightly only, since the target is of tier 3.
+      - if: github.event_name == 'schedule'
+        run: |
+          sudo apt-get install -y gcc-mingw-w64-x86-64-posix wine64
+          rustup target add x86_64-pc-windows-gnu
+          uv run python -m tools.windows_rt --yan ${{ github.workspace }}/target/release/yan
+          uv run python -m tools.difftest --windows-only --yan ${{ github.workspace }}/target/release/yan
+          uv run python -m tools.windows_rt --test
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

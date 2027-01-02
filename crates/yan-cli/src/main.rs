@@ -35,6 +35,7 @@ mod nativetest;
 mod new;
 mod own_main;
 mod patch;
+mod pgo;
 mod pins;
 mod profile;
 mod publish;
@@ -717,6 +718,14 @@ enum Command {
         /// Build twice in separate roots and fail on any byte difference (E010).
         #[arg(long)]
         verify: bool,
+        /// Make a program that counts what runs and adds it to `yan-N.profraw` in the directory it
+        /// runs in, for `yan profile --merge` (RFC 0277). Release builds only.
+        #[arg(long, conflicts_with = "pgo")]
+        instrument: bool,
+        /// Make the program for what this profile says runs most; `yan profile --merge` writes it.
+        /// Release builds only.
+        #[arg(long, value_name = "PROFILE")]
+        pgo: Option<PathBuf>,
         /// What to write: an executable, or the canonical MIR text that native code is built from (22.4).
         #[arg(long, value_enum, default_value_t = build::Emit::Exe)]
         emit: build::Emit,
@@ -758,7 +767,13 @@ enum Command {
     /// self and inclusive; otherwise report its wall time with the off-CPU time split by
     /// capability operation and call site. The report goes to stderr.
     Profile {
-        file: PathBuf,
+        #[arg(required_unless_present = "merge")]
+        file: Option<PathBuf>,
+        /// Make the one profile that `yan build --pgo` reads, at `--output`, of these files, which
+        /// programs of `yan build --instrument` wrote, and pin its digest in `yan.lock` (RFC 0277).
+        #[arg(long, value_name = "FILE", num_args = 1.., requires = "output")]
+        #[arg(conflicts_with_all = ["file", "count", "bench", "causal", "format", "args"])]
+        merge: Vec<PathBuf>,
         /// Count abstract steps (each executed call and loop iteration) by item and task.
         #[arg(long)]
         count: bool,
@@ -810,12 +825,12 @@ fn main() -> ExitCode {
         match cli.command {
             Command::Check { .. } | Command::View { .. } => t.select(),
             Command::Run { .. } if !native => t.select(),
-            Command::Build { release: true, .. } if t.freestanding.is_some() => t.select(),
+            Command::Build { release: true, .. } if build::made_here(t) => t.select(),
             _ => {
                 return tool_failure(&format!(
                     "not supported yet: `--target {}` with anything but `check`, `view` and `run` \
                      on the interpreter or the machine, and `build --release` for \
-                     `wasm32-freestanding`",
+                     `wasm32-freestanding` and `x86_64-pc-windows-gnu`",
                     t.name
                 ));
             }
@@ -1028,7 +1043,14 @@ fn run(cli: Cli) -> ExitCode {
             code
         }
         Command::Profile {
-            file,
+            file: None,
+            merge,
+            output,
+            ..
+        } => pgo::merge(&merge, &output.unwrap_or_default()),
+        Command::Profile {
+            file: Some(file),
+            merge: _,
             count,
             diff,
             bench,
@@ -1053,12 +1075,15 @@ fn run(cli: Cli) -> ExitCode {
             level,
             release,
             verify,
+            instrument,
+            pgo,
             emit,
             output,
         } => build::run(
             &file,
             &output,
             verify,
+            &pgo::Profiling::of(instrument, pgo),
             emit,
             level.database(strict, release),
         ),

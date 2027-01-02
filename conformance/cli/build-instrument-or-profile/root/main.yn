@@ -1,0 +1,1 @@
+main() uses io = io.print("hot")
