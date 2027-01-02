@@ -23,10 +23,13 @@ use yan_std::registry;
 use crate::generated::Names;
 use crate::unshadow::Ren;
 
+mod entry;
 mod pieces;
 mod reduce;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use entry::entries;
 
 /// `m` with its fused comprehensions, or `None` when it has none.
 pub(crate) fn module(m: &Module) -> Option<Module> {
@@ -37,6 +40,11 @@ pub(crate) fn module(m: &Module) -> Option<Module> {
 /// `m` with its fused comprehensions, where each of those is written, and whether anything else
 /// changed.
 pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>, bool) {
+    walked(m, false)
+}
+
+/// [`with_sites`], or `m` with what [`entry`] does instead.
+fn walked(m: &Module, entries: bool) -> (Module, HashSet<Span>, bool) {
     let mut out = m.clone();
     let mut f = Fuse {
         m,
@@ -48,6 +56,7 @@ pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>, bool) {
         generic: HashSet::new(),
         sites: HashSet::new(),
         split: false,
+        entries,
     };
     for it in &mut out.items {
         match &mut it.kind {
@@ -132,6 +141,8 @@ struct Fuse<'a> {
     sites: HashSet<Span>,
     /// Whether a loop takes the pieces of a text one by one.
     split: bool,
+    /// Whether this walk is that of [`entry`].
+    entries: bool,
 }
 
 /// What takes the elements of a list that is only iterated.
@@ -180,6 +191,10 @@ impl Fuse<'_> {
         while i > 0 {
             i -= 1;
             let at = b.stmts[i].span;
+            if self.entries {
+                self.split |= self.entry(b, i, scope);
+                continue;
+            }
             if let Some((c, t)) = new_list(&b.stmts[i])
                 && self.fuse(b, i, &c, &t, scope)
             {
