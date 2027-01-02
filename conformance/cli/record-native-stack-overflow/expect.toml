@@ -1,0 +1,7 @@
+spec = "7.6"
+rows = ["R1714"]
+note = "a run that ends by a stack overflow in native code writes the trace that the interpreter writes of it, so its replay can tell how it ended (#5227, #5225)"
+command = ["run", "--backend", "cranelift", "--record", "t.trace", "m.yn"]
+files = ["t.trace"]
+exit = 101
+milestone = "M2a"

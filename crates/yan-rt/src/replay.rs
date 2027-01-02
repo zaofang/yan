@@ -10,6 +10,7 @@ use crate::os::prelude::*;
 
 use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
+use crate::bound::{host, on_host};
 use crate::dynslots::{Forms, command};
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
@@ -208,6 +209,7 @@ fn dotted(path: &[usize]) -> String {
         .join(".")
 }
 
+#[derive(Clone)]
 struct Entry {
     task: String,
     index: i128,
@@ -239,6 +241,7 @@ struct Table {
     cursor: HashMap<String, usize>,
 }
 
+#[derive(Clone)]
 struct Divergence {
     task: String,
     index: usize,
@@ -292,8 +295,54 @@ static STATE: Mutex<State> = Mutex::new(State {
     diverged: None,
 });
 
-fn state() -> crate::os::MutexGuard<'static, State> {
-    STATE.lock().expect("the replay state")
+crate::os::per_thread! {
+    /// Whether this thread has the state, or waits for it.
+    static HELD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// The state, and the process's heap for what is allocated meanwhile: a handler of `alloc` that the
+/// program binds may end it, and what runs at the end needs the state again.
+struct Held {
+    st: crate::os::MutexGuard<'static, State>,
+    _mine: Mine,
+    _heap: crate::bound::Back,
+}
+
+struct Mine;
+
+impl Drop for Mine {
+    fn drop(&mut self) {
+        HELD.set(false);
+    }
+}
+
+impl core::ops::Deref for Held {
+    type Target = State;
+    fn deref(&self) -> &State {
+        &self.st
+    }
+}
+
+impl core::ops::DerefMut for Held {
+    fn deref_mut(&mut self) -> &mut State {
+        &mut self.st
+    }
+}
+
+fn state() -> Held {
+    let heap = crate::bound::on_host();
+    HELD.set(true);
+    Held {
+        st: STATE.lock().expect("the replay state"),
+        _mine: Mine,
+        _heap: heap,
+    }
+}
+
+/// Whether this thread has the state, so that it cannot be asked for here. Safe in a signal handler.
+#[cfg(feature = "hosted")]
+pub(crate) fn held() -> bool {
+    HELD.get()
 }
 
 pub(crate) fn registered(h: i64) -> bool {
@@ -316,9 +365,11 @@ pub enum Run {
     Diverged,
 }
 
-/// The start of operation `capability.op` under handler `h` with `args`.
+/// The start of operation `capability.op` under handler `h` with `args`. What recording and replaying
+/// allocate is the process's, here and in each function that compiled code calls for them: a run with
+/// a small heap of its own is recorded and replayed as it is.
 pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
-    begin_checked(h, capability, op, args).unwrap_or_else(|message| unsupported(message))
+    host(|| begin_checked(h, capability, op, args)).unwrap_or_else(|message| unsupported(message))
 }
 
 fn begin_checked(h: i64, capability: &str, op: &str, args: &[Slot]) -> Result<Run, &'static str> {
@@ -434,8 +485,8 @@ pub(crate) fn recorded(task: &[usize], op: crate::waits::Op) -> Option<(i64, cra
 
 /// The entry that [`recorded`] gave is used up.
 pub(crate) fn took(task: &[usize]) {
-    let task = dotted(task);
     if let Some(f) = state().from.as_mut() {
+        let task = dotted(task);
         f.polls.remove(&task);
         f.table.skip(&task);
     }
@@ -454,10 +505,17 @@ pub(crate) fn wait_diverged(task: &[usize], op: crate::waits::Op) -> ! {
 
 /// The panic of a replay of a trace file that differs from it (R1202).
 fn diverged(d: &Divergence) -> ! {
-    let index = crate::abi::PanicOperand::Int(d.index as i128);
-    crate::abi::set_panic_fields(vec![("index", index)]);
-    let message = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
-    crate::abi::panic_with("diverged", &message)
+    host(|| {
+        let index = crate::abi::PanicOperand::Int(d.index as i128);
+        crate::abi::set_panic_fields(vec![("index", index)]);
+        crate::abi::panic_with("diverged", &d.text())
+    })
+}
+
+impl Divergence {
+    fn text(&self) -> String {
+        crate::panic_text::diverged(self.index, &self.task, &self.expected, &self.got)
+    }
 }
 
 /// `yan replay` on native code: the run that follows takes the results of its capabilities from
@@ -485,13 +543,13 @@ pub fn replay_run(bytes: &[u8]) -> Result<(), String> {
         polls: HashMap::new(),
     });
     crate::waits::replay();
-    at_exit(write_left);
-    Ok(())
+    at_exit(write_left).map_err(|e| e.to_string())
 }
 
 /// A live operation's end: logs it, in every recorder that is on, when `begin` said one is.
 pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &str, r: Slot) {
     let Some(args) = digest else { return };
+    let _heap = on_host();
     let seed = match capability {
         "rand" => crate::rand::seed_of(h),
         "cluster" if h < REPLAY_BASE => crate::cluster::sim_seed(h).map(|s| s as u64),
@@ -634,9 +692,9 @@ fn lineage(capability: &str, h: i64) -> Vec<i64> {
 /// `capability` is a live `Str` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_rec_through(id: i64, capability: *const String, h: i64) {
+    let mut st = state();
     // SAFETY: the caller's contract.
     let capability = unsafe { &*capability }.clone();
-    let mut st = state();
     let rec = usize::try_from(id)
         .ok()
         .and_then(|i| st.recs.made.get_mut(i))
@@ -651,6 +709,7 @@ pub unsafe extern "C" fn yan_rt_rec_through(id: i64, capability: *const String, 
 /// `caps` is a `List` of `Str` blocks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_rec_start(caps: *const List) -> i64 {
+    let _heap = on_host();
     // SAFETY: the caller's contract.
     let caps = unsafe { caps.as_ref() }
         .map(|l| {
@@ -674,7 +733,19 @@ static RECORD_TO: crate::os::OnceLock<std::path::PathBuf> = crate::os::OnceLock:
 
 #[cfg(feature = "hosted")]
 extern "C" fn write_record() {
-    if let Some(path) = RECORD_TO.get()
+    /// Whether it has been written: two threads may end the process.
+    static WRITTEN: Mutex<bool> = Mutex::new(false);
+    let Some(path) = RECORD_TO.get() else { return };
+    let _heap = on_host();
+    if held() {
+        eprintln!(
+            "cannot write `{}`: the run ended inside the recorder",
+            path.display()
+        );
+        return;
+    }
+    let mut written = WRITTEN.lock().expect("not poisoned");
+    if !core::mem::replace(&mut *written, true)
         && let Err(e) = std::fs::write(path, record_file())
     {
         eprintln!("cannot write `{}`: {e}", path.display());
@@ -682,18 +753,18 @@ extern "C" fn write_record() {
 }
 
 /// `yan run --record`: records from the start of the run and writes the trace to `path` when
-/// the process ends, however it ends (normal exit, `exit`, a panic's exit).
+/// the process ends, however it ends (normal exit, `exit`, a panic's exit, a stack overflow).
 #[cfg(feature = "hosted")]
-pub fn record_run(path: std::path::PathBuf) {
+pub fn record_run(path: std::path::PathBuf) -> std::io::Result<()> {
     state().recs.run = Some(Rec::default());
     crate::waits::record();
     RECORD_TO.get_or_init(|| path);
-    at_exit(write_record);
+    at_exit(write_record)
 }
 
-/// Calls `f` when the process ends, however it ends.
+/// Calls `f` when the process ends, by a stack overflow too where the system is a Unix.
 #[cfg(feature = "hosted")]
-fn at_exit(f: extern "C" fn()) {
+fn at_exit(f: extern "C" fn()) -> std::io::Result<()> {
     #[cfg(unix)]
     use libc::atexit;
     #[cfg(not(unix))]
@@ -702,12 +773,22 @@ fn at_exit(f: extern "C" fn()) {
     }
     // SAFETY: `f` is a plain `extern "C"` function with no arguments.
     unsafe { atexit(f) };
+    #[cfg(unix)]
+    crate::last_words::watch(f)?;
+    Ok(())
 }
 
+/// What [`write_left`] writes of a run that used up its trace.
+pub const USED_UP: &str = "the trace is used up";
+
 /// Writes to stdout, which the program of a replay leaves alone, how the trace file goes on where
-/// the run ended, if it does (R1484): the first entry left, by task.
+/// the run ended (R1484): the first entry left, by task, or [`USED_UP`]. A run that says neither
+/// ended where it could not look.
 #[cfg(feature = "hosted")]
 extern "C" fn write_left() {
+    if held() {
+        return;
+    }
     let st = state();
     let Some(f) = &st.from else { return };
     let left = f
@@ -716,12 +797,12 @@ extern "C" fn write_left() {
         .iter()
         .filter(|(t, s)| f.table.at(t) < s.len());
     let path = |t: &str| -> Vec<usize> { t.split('.').filter_map(|i| i.parse().ok()).collect() };
-    if let Some((task, _)) = left.min_by_key(|(t, _)| path(t)) {
-        let d = f
-            .table
-            .differs(task, crate::panic_text::END_OF_RUN.to_owned());
-        let text = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
-        println!("panic(diverged): {text}");
+    match left.min_by_key(|(t, _)| path(t)) {
+        Some((task, _)) => {
+            let end = crate::panic_text::END_OF_RUN.to_owned();
+            println!("panic(diverged): {}", f.table.differs(task, end).text());
+        }
+        None => println!("{USED_UP}"),
     }
 }
 
@@ -778,19 +859,34 @@ pub unsafe extern "C" fn yan_rt_rec_build(edition: *const String, roots: *const 
 /// 3 the bindings, 4 the seeds, 5 the entries.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
-    let st = state();
-    let Some(rec) = usize::try_from(id).ok().and_then(|i| st.recs.made.get(i)) else {
-        unsupported("`trace` of a recorder that `record` did not make");
+    enum Part {
+        Text(String),
+        Texts(Vec<String>),
+        Words(Vec<u64>),
+        Entries(Vec<Entry>),
+    }
+    // The blocks are the program's, made once the state is let go.
+    let part = {
+        let st = state();
+        let Some(rec) = usize::try_from(id).ok().and_then(|i| st.recs.made.get(i)) else {
+            unsupported("`trace` of a recorder that `record` did not make");
+        };
+        match part {
+            0 => Part::Text(toolchain()),
+            1 => Part::Texts(crate::tracewire::build().roots.clone()),
+            2 => Part::Text(crate::tracewire::build().edition.clone()),
+            3 => Part::Texts(rec.bound.bindings().to_vec()),
+            4 => Part::Words(rec.bound.seeds()),
+            _ => Part::Entries(rec.entries.clone()),
+        }
     };
     match part {
-        0 => str_block(&toolchain()) as i64,
-        1 => strs(&crate::tracewire::build().roots),
-        2 => str_block(&crate::tracewire::build().edition) as i64,
-        3 => strs(rec.bound.bindings()),
-        4 => leak_list(List::images(1, rec.bound.seeds())) as i64,
-        _ => {
+        Part::Text(s) => str_block(&s) as i64,
+        Part::Texts(xs) => strs(&xs),
+        Part::Words(ws) => leak_list(List::images(1, ws)) as i64,
+        Part::Entries(es) => {
             let mut data = Vec::new();
-            for e in &rec.entries {
+            for e in es {
                 data.extend([
                     str_block(&e.task) as u64,
                     e.index as u64,
@@ -860,11 +956,11 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
     if !RECORDS {
         return 0;
     }
-    let st = state();
+    let d = state().diverged.clone();
     if part == 4 {
-        return i64::from(st.diverged.is_some());
+        return i64::from(d.is_some());
     }
-    let Some(d) = &st.diverged else {
+    let Some(d) = d else {
         unsupported("`ReplayDiverged` without a divergence");
     };
     match part {
@@ -881,8 +977,7 @@ pub extern "C" fn yan_rt_replay_div(part: i64) -> i64 {
 pub(crate) fn divergence_text() -> Option<(usize, String)> {
     let st = state();
     let d = st.diverged.as_ref()?;
-    let m = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
-    Some((d.index, m))
+    Some((d.index, d.text()))
 }
 
 crate::os::per_thread! {
@@ -946,6 +1041,7 @@ pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
     if !RECORDS {
         return;
     }
+    let _heap = on_host();
     HOOK.with(|h| {
         let mut h = h.borrow_mut();
         if kind == 4 {
@@ -980,6 +1076,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     if !recording(h) {
         return 0;
     }
+    let _heap = on_host();
     let slots: Vec<Slot> = args
         .iter()
         .enumerate()
@@ -1091,6 +1188,7 @@ pub extern "C" fn yan_rt_hook_end(
     if !RECORDS {
         return;
     }
+    let _heap = on_host();
     let r = match kind {
         0 => Slot::Unit,
         1 => Slot::Int(a),
@@ -1242,6 +1340,7 @@ fn node_id(v: &Val) -> Option<&str> {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     replaying();
+    let _heap = on_host();
     if kind == 9 {
         return i64::from(HOOK.with(|k| k.borrow().failed));
     }
@@ -1530,7 +1629,7 @@ mod tests {
     fn malformed_outcome_releases_state_before_recording_shutdown() {
         const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
         if let Some(path) = std::env::var_os(CHILD) {
-            record_run(path.into());
+            record_run(path.into()).unwrap();
             let h = {
                 let mut st = state();
                 let h = REPLAY_BASE + st.tables.len() as i64;

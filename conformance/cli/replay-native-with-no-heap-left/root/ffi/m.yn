@@ -1,0 +1,12 @@
+type Empty = { n: int }
+
+unsafe impl Allocator for Empty  -- safety: alloc never returns a block, so free is never asked to release one (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    fail OutOfMemory()
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    return
+
+main() =
+  var xs: List[int] = []
+  with alloc = Empty(n: 0)
+    xs.try_append(1) else e -> io.print("before")

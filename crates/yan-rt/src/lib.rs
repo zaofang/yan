@@ -87,6 +87,9 @@ mod jsonplan;
 #[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
+#[cfg(all(feature = "hosted", unix))]
+#[allow(unsafe_code)]
+mod last_words;
 #[allow(unsafe_code)]
 pub mod lazy;
 #[cfg(feature = "hosted")]

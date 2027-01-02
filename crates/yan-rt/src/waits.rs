@@ -4,6 +4,7 @@
 //! is an entry of capability `sched` in its task's stream, whose result is the count of polls
 //! that led to it and its end. A replay takes them from the trace and never reads the clock.
 
+use crate::bound::on_host;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
@@ -152,6 +153,7 @@ pub(crate) fn poll(op: Op) -> i64 {
 /// `op` of the running task ended so.
 pub(crate) fn ended(op: Op, end: End) {
     if MODE.load(Relaxed) == RECORD {
+        let _heap = on_host();
         crate::replay::ended(&crate::sched::path(), op, end);
     }
 }
@@ -178,6 +180,7 @@ pub(crate) fn woke(around: &[usize], task: usize, timed: impl Fn(usize) -> bool)
 /// In a replay, how `op` of the running task ended if it did at this poll: the next entry of its
 /// stream, which is used up.
 pub(crate) fn taken(op: Op, poll: Option<i64>) -> Option<End> {
+    let _heap = on_host();
     let task = crate::sched::path();
     let (polls, end) = crate::replay::recorded(&task, op)?;
     if poll.is_some_and(|p| p != polls) {
@@ -189,11 +192,13 @@ pub(crate) fn taken(op: Op, poll: Option<i64>) -> Option<End> {
 
 /// In a replay, the poll at which `op` of the running task ends, if that is next in its stream.
 pub(crate) fn ends_at(op: Op) -> Option<i64> {
+    let _heap = on_host();
     crate::replay::recorded(&crate::sched::path(), op).map(|(poll, _)| poll)
 }
 
 /// In a replay, the status of `op`, which has to end here.
 pub(crate) fn must_end(op: Op) -> u64 {
+    let _heap = on_host();
     let end = taken(op, None).and_then(status);
     end.unwrap_or_else(|| crate::replay::wait_diverged(&crate::sched::path(), op))
 }
