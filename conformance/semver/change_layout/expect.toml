@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "the offsets and the alignment that dependents see"
+milestone = "M2b"

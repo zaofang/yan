@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "patch"
+note = "the type still has the trait"
+milestone = "M2b"

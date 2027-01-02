@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "patch"
+note = "no dependent can name a module of ffi/, and nothing re-exports the item"
+milestone = "M2b"

@@ -1,0 +1,3 @@
+pub def fill(var xs: list[int]) -> int:
+    xs.append(1)
+    return len(xs)

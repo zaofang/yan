@@ -1,0 +1,2 @@
+pub def area(width: int, h: int) -> int:
+    return width * h

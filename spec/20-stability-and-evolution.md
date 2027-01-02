@@ -42,25 +42,28 @@ A package that builds and passes its tests on toolchain 1.a MUST build, pass and
 | Change to a `pub` item | Bump |
 | --- | --- |
 | remove an item, module or re-export; rename it | major |
-| change a parameter's type, convention or position; add a parameter without default | major |
+| change a parameter's type, convention, position or name; add a parameter without default; remove a parameter's default | major |
+| add, remove or reorder type parameters; add a bound to one (R1719) | major |
 | change the return type, or the sources in its `from` clause | major |
 | add a capability to `uses` | major |
 | grow a `fail` sum or union | major |
 | strengthen `pre` or weaken `post` | major |
 | change an `ex` result | major |
-| become `nondet` or `@unordered` | major |
+| become `nondet`, `@unordered` or `unsafe` | major |
 | lose Send, Sync or Freeze | major |
 | add a sum variant or a `pub` record field (without `@non_exhaustive`) | major |
 | add a field that is not `pub` to a record all of whose fields were `pub`, with or without a default or `@non_exhaustive`: dependents lose its literal (R1165) | major |
 | add a field without default to a `Wire` type | major |
-| change an exported C layout or export signature | major |
-| bump a public dependency's major | major |
-| add a method to a trait without a default | major |
-| add an item or module | minor |
+| change an exported C layout or export signature; remove or rename an exported symbol, whatever its function is called | major |
+| change or remove a declared `@layout`; give one to a type that had none, other than `c` or `ordered` (R1719) | major |
+| remove an impl or a derived trait (R1719) | major |
+| bump the major of a dependency that the API names | major |
+| add a method to a trait without a default; remove a method or its default; change a method's signature, `uses`, `fail` or contracts either way, since dependents both call and implement it; change the supertraits or associated types (R1719) | major |
+| add an item, module or impl; move an item and leave a re-export under its old name | minor |
 | add, remove or retype a record field that is not `pub`, other than the first one (R1164) | patch |
 | add a sum variant or record field to a `@non_exhaustive` type | minor |
 | add a parameter with default; add a trait method with a default | minor |
-| remove a capability from `uses`; shrink a `fail` union | minor |
+| remove a capability from `uses`; shrink a `fail` union; remove a bound from a type parameter; stop being `@unordered` or `unsafe` | minor |
 | weaken `pre` or strengthen `post`; add an `ex` | minor |
 | gain Send, Sync or Freeze | minor |
 | deprecate an item | minor |
@@ -68,7 +71,7 @@ A package that builds and passes its tests on toolchain 1.a MUST build, pass and
 
 `@non_exhaustive` on a `pub` sum or record makes variant and field additions minor: outside the package, matches need a wildcard (W811 exempt) and literals and destructuring need `..` (E543). A record with a field that is not visible at the site is matched the same way, leaving the field out (3.5, R1161).
 
-**`yan semver`.** `yan semver [--base v]` builds each version's API digest from the query database (signatures, `uses`, `fail`, contracts, `ex`, auto traits, layout, exports, public dependencies), skips items whose interface hash is unchanged, and reports findings as diagnostics (E013 for a confirmed break, W014 for a possible one). `yan check` runs it against the last published version.
+**`yan semver`.** `yan semver [--base v]` builds each version's API digest from the query database, for the modules of both surfaces alike, so a module rewritten in the other surface changes nothing (R1719). A version that does not check is an error and not a finding. The digest holds signatures, `uses`, `fail`, contracts, `ex`, impls, auto traits, layout, exports and the majors of public dependencies. `yan semver` skips items whose interface hash is unchanged, and reports findings as diagnostics (E013 for a confirmed break, W014 for a possible one). `yan check` runs it against the last published version.
 
 **Witnesses.** Each type-level break carries a generated Yan Agent program that checks against the old version and fails against the new. A finding without a witness is reported as possible (W014) and does not block publishing.
 

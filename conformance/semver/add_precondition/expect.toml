@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a first pre asks more of every caller"
+milestone = "M2b"

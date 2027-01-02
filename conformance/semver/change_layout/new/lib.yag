@@ -1,0 +1,3 @@
+@layout(packed(1))
+pub class Point:
+    pub x: int

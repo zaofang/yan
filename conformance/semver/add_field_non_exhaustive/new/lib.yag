@@ -1,0 +1,4 @@
+@non_exhaustive
+pub class Point:
+    pub x: int
+    pub y: int = 0

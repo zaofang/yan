@@ -1,0 +1,3 @@
+pub trait Area:
+    def area(self: Self) -> float:
+        return 1.0

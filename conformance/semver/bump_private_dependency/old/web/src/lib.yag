@@ -1,0 +1,2 @@
+pub class Req:
+    pub n: int

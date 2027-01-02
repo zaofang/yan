@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a dependent may use the type where the trait is asked for"
+milestone = "M2b"

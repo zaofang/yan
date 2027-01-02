@@ -1,0 +1,3 @@
+@derive(Eq, Hash)
+pub class Point:
+    pub x: int

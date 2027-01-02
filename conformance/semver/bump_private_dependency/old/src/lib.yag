@@ -1,0 +1,2 @@
+pub def get(n: int) -> int:
+    return web.Req(n=n).n

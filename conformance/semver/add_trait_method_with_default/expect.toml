@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "minor"
+note = "every impl takes the default"
+milestone = "M2b"

@@ -46744,6 +46744,28 @@
    }
   },
   {
+   "path": "semver/add_field_non_exhaustive",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "dependents write no full literal of the type",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/add_first_private_record_field",
    "kind": "semver",
    "milestone": "M2a",
@@ -46763,6 +46785,28 @@
    }
   },
   {
+   "path": "semver/add_impl",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "the type may now be used where the trait is asked for",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/add_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -46775,6 +46819,28 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "minor"
+   }
+  },
+  {
+   "path": "semver/add_layout_c",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "a type with no declared layout promised none",
+    "milestone": "M2b"
    }
   },
   {
@@ -46805,6 +46871,28 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "major"
+   }
+  },
+  {
+   "path": "semver/add_precondition",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a first pre asks more of every caller",
+    "milestone": "M2b"
    }
   },
   {
@@ -46857,6 +46945,50 @@
    }
   },
   {
+   "path": "semver/add_supertrait",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "every impl needs another one beside it",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/add_trait_method_with_default",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "every impl takes the default",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/add_trait_method_without_default",
    "kind": "semver",
    "milestone": "M2a",
@@ -46872,6 +47004,50 @@
    }
   },
   {
+   "path": "semver/add_type_parameter",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a caller that writes the type arguments gives one too few",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/add_type_parameter_bound",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a caller with a type that has no order no longer checks",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/add_variant_non_exhaustive",
    "kind": "semver",
    "milestone": "M2a",
@@ -46884,6 +47060,72 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "minor"
+   }
+  },
+  {
+   "path": "semver/become_nondet",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "nondet is a capability that callers must have",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/become_unsafe",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "every caller must now write an unsafe block",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/binary_item_removed",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "patch",
+    "note": "nothing can import a module of bin/",
+    "milestone": "M2b"
    }
   },
   {
@@ -46905,6 +47147,50 @@
    }
   },
   {
+   "path": "semver/bump_private_dependency",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "patch",
+    "note": "no dependent sees a type of the other package",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/bump_public_dependency",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "the API names a type of the other package, and each major has its own",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/change_ex_result",
    "kind": "semver",
    "milestone": "M2a",
@@ -46917,6 +47203,72 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "major"
+   }
+  },
+  {
+   "path": "semver/change_export_signature",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "C code passes the old arguments",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/change_layout",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "the offsets and the alignment that dependents see",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/change_parameter_convention",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a parameter that is now changed in place needs another argument",
+    "milestone": "M2b"
    }
   },
   {
@@ -46950,6 +47302,28 @@
    }
   },
   {
+   "path": "semver/change_yan_parameter_type",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a Yan module is compared as a Yan Agent one is",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/deprecate_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -46965,6 +47339,72 @@
    }
   },
   {
+   "path": "semver/derive_written_by_hand",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "patch",
+    "note": "the type still has the trait",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/ffi_item_removed",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "patch",
+    "note": "no dependent can name a module of ffi/, and nothing re-exports the item",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/gain_send",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "the type may now go to another task",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/grow_fail_union",
    "kind": "semver",
    "milestone": "M2a",
@@ -46977,6 +47417,50 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "major"
+   }
+  },
+  {
+   "path": "semver/lose_send",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a type that no other task may hold: a hidden field decides it",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/move_behind_reexport",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "an item that moved and keeps its old name as an alias breaks no dependent",
+    "milestone": "M2b"
    }
   },
   {
@@ -47011,6 +47495,50 @@
    }
   },
   {
+   "path": "semver/remove_derive",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a derived impl is an impl",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_impl",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a dependent may use the type where the trait is asked for",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/remove_item",
    "kind": "semver",
    "milestone": "M2a",
@@ -47023,6 +47551,182 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "major"
+   }
+  },
+  {
+   "path": "semver/remove_module",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a module gone takes its pub items with it",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_parameter_default",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a call that left the argument out no longer checks",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_postcondition",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "callers may rely on the promise",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_reexport",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a pub use alias is a name that dependents write",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_trait_method_default",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "an impl that took the default no longer checks",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_type_parameter_bound",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "every old call still checks",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/remove_yan_function",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a Yan module is compared as a Yan Agent one is",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/rename_export",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "C code links by the symbol, whatever the function is called",
+    "milestone": "M2b"
    }
   },
   {
@@ -47041,6 +47745,94 @@
    }
   },
   {
+   "path": "semver/rename_parameter",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a caller may name its arguments",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/same_api_in_yan",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "patch",
+    "note": "the surface a module is written in is no part of its API",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/shrink_fail_union",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "a failure that no longer happens",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/strengthen_post",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "a stronger promise only helps callers",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/strengthen_pre",
    "kind": "semver",
    "milestone": "M2a",
@@ -47056,6 +47848,50 @@
    }
   },
   {
+   "path": "semver/trait_method_gains_capability",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "a caller of the method must have the capability",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/weaken_post",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "callers may rely on the old bound",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "semver/weaken_pre",
    "kind": "semver",
    "milestone": "M2a",
@@ -47068,6 +47904,50 @@
    "expect_toml": {
     "spec": "20.6",
     "bump": "minor"
+   }
+  },
+  {
+   "path": "semver/wire_field_optional",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "minor",
+    "note": "old data without the field reads as None",
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "semver/wire_field_without_default",
+   "kind": "semver",
+   "milestone": "M2b",
+   "spec": [
+    "20.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "20.6",
+    "rows": [
+     "R1719"
+    ],
+    "bump": "major",
+    "note": "data that the old version wrote has no such field, whatever dependents may write",
+    "milestone": "M2b"
    }
   },
   {
@@ -54143,6 +55023,32 @@
       "src/main.yn"
      ]
     ]
+   }
+  },
+  {
+   "path": "cli/audit-lists-exports",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "12.6"
+   ],
+   "rows": [
+    "R1719"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.6",
+    "rows": [
+     "R1719"
+    ],
+    "note": "what C code can link to: each exported symbol, under its given name or its function's, with the types it takes and gives; `twice` is not exported",
+    "commands": [
+     [
+      "audit"
+     ]
+    ],
+    "milestone": "M2b"
    }
   },
   {

@@ -1,0 +1,9 @@
+package: Package = Package(
+    name="@conf/lib",
+    version="1.0.0",
+    edition="next",
+    yan="1.x",
+    platform="service",
+    members=["web"],
+    dependencies=["@t/web 2.0"],
+)

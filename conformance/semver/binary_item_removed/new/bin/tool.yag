@@ -1,0 +1,5 @@
+pub def b() -> int:
+    return 1
+
+pub def main() uses io:
+    io.print("tool")

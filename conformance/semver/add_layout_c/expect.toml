@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "minor"
+note = "a type with no declared layout promised none"
+milestone = "M2b"

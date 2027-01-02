@@ -1,0 +1,2 @@
+pub def fill(xs: list[int]) -> int:
+    return len(xs)

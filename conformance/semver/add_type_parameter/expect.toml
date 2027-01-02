@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a caller that writes the type arguments gives one too few"
+milestone = "M2b"

@@ -1,0 +1,3 @@
+pub half(n: int) -> int = n // 2
+
+pub twice(n: int) -> int = n * 2

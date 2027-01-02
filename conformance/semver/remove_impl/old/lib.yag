@@ -1,0 +1,9 @@
+pub trait Area:
+    def area(self: Self) -> float: ...
+
+pub class Point:
+    pub x: int
+
+impl Area for Point:
+    def area(self: Point) -> float:
+        return 1.0

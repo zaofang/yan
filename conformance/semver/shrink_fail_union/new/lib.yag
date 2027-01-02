@@ -1,0 +1,10 @@
+pub class Bad:
+    pub n: int
+
+pub class Worse:
+    pub n: int
+
+pub def check(n: int) -> int fail Bad:
+    if n < 0:
+        fail Bad(n=n)
+    return n
