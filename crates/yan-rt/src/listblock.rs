@@ -14,20 +14,57 @@ use core::ops::{Deref, DerefMut};
 
 use crate::elem::{Elem, Stored};
 
-#[repr(C)]
+/// The first elements lie right behind it, so it is kept to what every list needs: half a cache line.
+/// The words behind it are aligned as it is, also where an address has four bytes.
+#[repr(C, align(8))]
 pub struct List {
     ptr: *mut u8,
     len: usize,
-    /// Of the buffer, in words.
-    cap: usize,
-    /// Bytes per element.
+    kind: Kind,
+    /// The words of the buffer ([`List::cap`]).
+    cap: u32,
+    /// The bytes of an element in the low [`SIZE_BITS`] bits, and above them the words of [`List::in_block`]'s block behind
+    /// this, 0 outside one.
     size: u32,
-    /// The words of [`List::in_block`]'s block behind this, and 0 outside one.
-    room: u32,
-    elem: Option<&'static Elem>,
-    /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
-    pub(crate) limit: i64,
 }
+
+/// What few lists have: how their elements lie, when they are not their images, and a `deque`'s `maxlen`. It is null, the
+/// address of an [`Elem`], or that of a [`Limited`] and one.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+struct Kind(*const u8);
+
+/// The `maxlen` of a `deque`, with how its elements lie.
+struct Limited {
+    limit: i64,
+    elem: Option<&'static Elem>,
+}
+
+impl Kind {
+    fn new(elem: Option<&'static Elem>) -> Kind {
+        Kind(elem.map_or(core::ptr::null(), |e| (&raw const *e).cast()))
+    }
+
+    fn limited(self) -> Option<*mut Limited> {
+        (self.0.addr() & 1 == 1).then(|| self.0.map_addr(|a| a - 1).cast_mut().cast())
+    }
+
+    fn elem(self) -> Option<&'static Elem> {
+        // SAFETY: the address is that of a `Limited` which the list owns, or of an `Elem`, which lives on, or null.
+        unsafe {
+            match self.limited() {
+                Some(l) => (*l).elem,
+                None => self.0.cast::<Elem>().as_ref(),
+            }
+        }
+    }
+}
+
+/// The bits of `size` that have the bytes of an element.
+pub const SIZE_BITS: u32 = 27;
+/// A `cap` from here on counts [`CHUNK`]s past it.
+const MANY: usize = 1 << 31;
+const CHUNK: usize = 1 << 16;
 
 // SAFETY: `List` owns its buffer as a `Vec` does.
 unsafe impl Send for List {}
@@ -38,21 +75,78 @@ unsafe impl Sync for List {}
 pub const LIST_PTR: usize = core::mem::offset_of!(List, ptr);
 pub const LIST_LEN: usize = core::mem::offset_of!(List, len);
 // Where the release generator finds `size`, of four bytes (`selfhost/llvm/src/listat.yn`).
-const _: () = assert!(core::mem::offset_of!(List, size) == 3 * size_of::<usize>());
+const _: () = assert!(core::mem::offset_of!(List, size) == 3 * size_of::<usize>() + 4);
 
 /// The buffer: words, so that every element is aligned, of which the elements' bytes are
 /// initialized.
 type Buf = Vec<MaybeUninit<u64>>;
 
+/// `v` as a buffer.
+fn words_as_buf(v: Vec<u64>) -> Buf {
+    let mut v = ManuallyDrop::new(v);
+    // SAFETY: the parts of a `Vec<u64>`, which has the layout of a `Buf`.
+    unsafe { Buf::from_raw_parts(v.as_mut_ptr().cast(), v.len(), v.capacity()) }
+}
+
+/// A buffer of `words` words that are zero, which the system gives without writing many of them.
+fn zeros(words: usize) -> Buf {
+    words_as_buf(vec![0; holdable(words)])
+}
+
+/// Room for `more` more words in `v`, if the heap has it.
+fn try_reserve(v: &mut Buf, more: usize) -> bool {
+    match v.len() + more {
+        n if n < MANY => v.try_reserve(more),
+        n => v.try_reserve_exact(holdable(n) - v.len()),
+    }
+    .is_ok()
+}
+
 /// The words behind the header of a list that starts empty.
-const ROOM: usize = 6;
+const ROOM: usize = 8;
 /// The most words behind a header, for a list whose length is known.
-const MOST: usize = 26;
+const MOST: usize = 28;
 
 /// The block of a list with `room` words behind it.
 fn block(room: usize) -> Layout {
     Layout::from_size_align(size_of::<List>() + 8 * room, align_of::<List>())
         .expect("a small block")
+}
+
+/// The capacity from `words` on that `List::cap` can hold.
+fn holdable(words: usize) -> usize {
+    if words < MANY {
+        words
+    } else {
+        words.max(MANY + 1).next_multiple_of(CHUNK)
+    }
+}
+
+/// `words`, which is [`holdable`], as `List::cap` has it. As a number of words that is never more than `words`.
+fn held(words: usize) -> u32 {
+    (if words < MANY {
+        words
+    } else {
+        MANY + words / CHUNK
+    }) as u32
+}
+
+/// What [`held`] was given.
+fn words_of(cap: u32) -> usize {
+    match cap as usize {
+        n if n < MANY => n,
+        n => (n - MANY) * CHUNK,
+    }
+}
+
+/// The `cap` of a list that has the buffer `v`, which grows if its own can't be held.
+fn capacity(v: &mut Buf) -> u32 {
+    let want = holdable(v.capacity());
+    if want != v.capacity() {
+        v.reserve_exact(want - v.len());
+        assert_eq!(v.capacity(), want, "a buffer of the size asked for");
+    }
+    held(want)
 }
 
 impl List {
@@ -75,7 +169,7 @@ impl List {
         let p = List::new(of).with_room(words);
         // SAFETY: the block has room for `words` words behind the header.
         unsafe {
-            (*p).cap = words;
+            (*p).cap = words as u32;
             (*p).ptr.write_bytes(0, 8 * words);
             (*p).len = len;
         }
@@ -91,7 +185,8 @@ impl List {
                 alloc::alloc::handle_alloc_error(block(room));
             }
             if room > 0 {
-                (self.ptr, self.room) = (p.add(1).cast(), room as u32);
+                self.ptr = p.add(1).cast();
+                self.size |= (room as u32) << SIZE_BITS;
             }
             p.write(self);
             p
@@ -106,7 +201,8 @@ impl List {
         // SAFETY: the caller's contract; the layout is the one it was made with.
         unsafe {
             (*p).free();
-            let room = (*p).room as usize;
+            (*p).set_limit(-1);
+            let room = (*p).room();
             alloc::alloc::dealloc(p.cast(), block(room));
         }
     }
@@ -114,16 +210,16 @@ impl List {
     /// Counts the room in the list's own block, if `bytes` bytes of first elements fit there. A handler of `alloc` is
     /// asked for them even so (R1286), since a program sees that a list without elements has no memory for one.
     fn take_room(&mut self, bytes: usize) {
-        let room = self.room as usize;
+        let room = self.room();
         if self.home() && self.cap == 0 && bytes <= 8 * room && !crate::bound::handled() {
-            self.cap = room;
+            self.cap = room as u32;
         }
     }
 
     /// Whether the elements are in the list's own block, or none has been there yet.
     #[inline]
     fn home(&self) -> bool {
-        self.room > 0 && self.ptr.addr() == (&raw const *self).addr() + size_of::<List>()
+        self.room() > 0 && self.ptr.addr() == (&raw const *self).addr() + size_of::<List>()
     }
 
     /// The elements in a buffer with room for `more` more words, or `None` when the heap has none. The list doesn't
@@ -132,7 +228,7 @@ impl List {
         let used = (self.len * self.size()).div_ceil(8);
         let (mut v, n) = (Buf::new(), used.checked_add(more)?);
         match fails {
-            true => v.try_reserve(n).ok()?,
+            true => try_reserve(&mut v, n).then_some(())?,
             false => v.reserve(n),
         }
         // SAFETY: the elements take `used` words, and another buffer has room for them.
@@ -145,20 +241,50 @@ impl List {
             ptr: core::ptr::dangling_mut::<u64>().cast(),
             len: 0,
             cap: 0,
-            size: u32::try_from(of.size()).expect("an element of less than 4 GiB"),
-            room: 0,
-            elem: of.elem,
-            limit: -1,
+            kind: Kind::new(of.elem),
+            size: Self::packed_size(of),
+        }
+    }
+
+    fn packed_size(of: Stored) -> u32 {
+        let size = of.size();
+        assert!(size < 1 << SIZE_BITS, "an element of less than 128 MiB");
+        size as u32
+    }
+
+    /// The words of the block behind this.
+    #[inline]
+    fn room(&self) -> usize {
+        (self.size >> SIZE_BITS) as usize
+    }
+
+    /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
+    pub(crate) fn limit(&self) -> i64 {
+        // SAFETY: the list owns it.
+        self.kind.limited().map_or(-1, |l| unsafe { (*l).limit })
+    }
+
+    pub(crate) fn set_limit(&mut self, limit: i64) {
+        let elem = self.kind.elem();
+        if let Some(l) = self.kind.limited() {
+            // SAFETY: it came from `Box::into_raw` below, and nothing else has it.
+            drop(unsafe { Box::from_raw(l) });
+            self.kind = Kind::new(elem);
+        }
+        if limit >= 0 {
+            let l = Box::into_raw(Box::new(Limited { limit, elem }));
+            self.kind = Kind(l.cast_const().cast::<u8>().map_addr(|a| a | 1));
         }
     }
 
     /// A list of `len` elements that are all zero.
     pub(crate) fn filled(of: Stored, len: usize) -> Self {
-        let mut v = ManuallyDrop::new(vec![0u64; (len * of.size()).div_ceil(8)]);
+        let mut v = ManuallyDrop::new(zeros((len * of.size()).div_ceil(8)));
+        let cap = capacity(&mut v);
         List {
             ptr: v.as_mut_ptr().cast(),
             len,
-            cap: v.capacity(),
+            cap,
             ..List::new(of)
         }
     }
@@ -181,7 +307,7 @@ impl List {
 
     /// Bytes per element.
     fn size(&self) -> usize {
-        self.size as usize
+        (self.size & ((1 << SIZE_BITS) - 1)) as usize
     }
 
     pub fn is_empty(&self) -> bool {
@@ -191,13 +317,13 @@ impl List {
     pub fn stored(&self) -> Stored {
         Stored {
             slots: self.words(),
-            elem: self.elem,
+            elem: self.kind.elem(),
         }
     }
 
     /// Slots per element.
     pub fn words(&self) -> usize {
-        self.elem.map_or(self.size() / 8, |e| e.slots.len())
+        self.kind.elem().map_or(self.size() / 8, |e| e.slots.len())
     }
 
     /// Slots between the images of two elements in [`List::slots`] and [`List::edit`]: an element
@@ -218,7 +344,7 @@ impl List {
 
     /// The elements' images.
     pub fn slots(&self) -> Cow<'_, [u64]> {
-        match self.elem {
+        match self.kind.elem() {
             _ if self.size() == 0 => vec![0; self.len * self.stride()].into(),
             None => {
                 // SAFETY: the elements are initialized words.
@@ -271,7 +397,7 @@ impl List {
     #[inline]
     pub(crate) fn push(&mut self) -> *mut u8 {
         let (at, n) = (self.len * self.size(), self.size());
-        if 8 * self.cap - at < n {
+        if 8 * (self.cap as usize) < at + n {
             self.grow();
         }
         self.len += 1;
@@ -294,22 +420,25 @@ impl List {
     #[inline(never)]
     fn grow(&mut self) {
         self.take_room(self.size());
-        if 8 * self.cap - self.len * self.size() >= self.size() {
+        if 8 * words_of(self.cap) - self.len * self.size() >= self.size() {
             return;
         }
         if self.home() {
-            let v = self.moved(self.cap.max(self.size().div_ceil(8)), false);
+            let v = self.moved((self.cap as usize).max(self.size().div_ceil(8)), false);
             let mut v = v.expect("room, or the end of the program");
-            (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
+            self.cap = capacity(&mut v);
+            self.ptr = v.as_mut_ptr().cast();
             return;
         }
         let used = (self.len * self.size()).div_ceil(8);
         // SAFETY: the parts came from a `Buf`. `reserve` frees nothing when it fails, so the parts
         // stay valid until they are replaced.
-        let mut v =
-            ManuallyDrop::new(unsafe { Buf::from_raw_parts(self.ptr.cast(), used, self.cap) });
+        let mut v = ManuallyDrop::new(unsafe {
+            Buf::from_raw_parts(self.ptr.cast(), used, words_of(self.cap))
+        });
         v.reserve(self.size().div_ceil(8));
-        (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
+        self.cap = capacity(&mut v);
+        self.ptr = v.as_mut_ptr().cast();
     }
 
     /// Whether there is room for `n` more elements, made here if the heap has it; when it has not,
@@ -321,21 +450,24 @@ impl List {
         };
         self.take_room(more);
         if self.home() {
-            if 8 * self.cap - self.len * self.size() >= more {
+            if 8 * self.cap as usize - self.len * self.size() >= more {
                 return true;
             }
             let v = crate::bound::may_fail(|| self.moved(more.div_ceil(8), true));
             let Some(mut v) = v else {
                 return false;
             };
-            (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
+            self.cap = capacity(&mut v);
+            self.ptr = v.as_mut_ptr().cast();
             return true;
         }
         // SAFETY: as in `grow`.
-        let mut v =
-            ManuallyDrop::new(unsafe { Buf::from_raw_parts(self.ptr.cast(), used, self.cap) });
-        let ok = crate::bound::may_fail(|| v.try_reserve(more.div_ceil(8))).is_ok();
-        (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
+        let mut v = ManuallyDrop::new(unsafe {
+            Buf::from_raw_parts(self.ptr.cast(), used, words_of(self.cap))
+        });
+        let ok = crate::bound::may_fail(|| try_reserve(&mut v, more.div_ceil(8)));
+        self.cap = capacity(&mut v);
+        self.ptr = v.as_mut_ptr().cast();
         ok
     }
 
@@ -383,7 +515,8 @@ impl List {
         let mut v = ManuallyDrop::new(Buf::with_capacity(n.div_ceil(8)));
         // SAFETY: `n` bytes of the elements, into a buffer with room for them.
         unsafe { core::ptr::copy_nonoverlapping(bytes[..n].as_ptr(), v.as_mut_ptr().cast(), n) };
-        (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), to - from);
+        (l.cap, l.len) = (capacity(&mut v), to - from);
+        l.ptr = v.as_mut_ptr().cast();
         l
     }
 
@@ -396,11 +529,7 @@ impl List {
         let mut l = List::new(self.stored());
         let words = size.div_ceil(8);
         let mut v = if one.iter().all(|&b| b == 0) {
-            let mut zeros = ManuallyDrop::new(vec![0u64; words]);
-            // SAFETY: the parts of a `Vec<u64>`, which has the layout of a `Buf`.
-            ManuallyDrop::new(unsafe {
-                Buf::from_raw_parts(zeros.as_mut_ptr().cast(), 0, zeros.capacity())
-            })
+            ManuallyDrop::new(zeros(words))
         } else {
             let mut v = ManuallyDrop::new(Buf::with_capacity(words));
             let to: *mut u8 = v.as_mut_ptr().cast();
@@ -416,7 +545,8 @@ impl List {
             }
             v
         };
-        (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), len);
+        (l.cap, l.len) = (capacity(&mut v), len);
+        l.ptr = v.as_mut_ptr().cast();
         Some(l)
     }
 
@@ -443,20 +573,23 @@ impl List {
     pub(crate) fn store_as(&mut self, of: Stored) {
         debug_assert_eq!(self.words(), of.slots);
         let v = self.take();
-        let of = List::new(of);
-        (self.size, self.elem) = (of.size, of.elem);
+        let limit = self.limit();
+        self.set_limit(-1);
+        self.size = Self::packed_size(of) | (self.room() as u32) << SIZE_BITS;
+        self.kind = Kind::new(of.elem);
+        self.set_limit(limit);
         self.put(v);
     }
 
     /// The images, leaving the list empty.
     fn take(&mut self) -> Vec<u64> {
-        if self.elem.is_some() || self.size() == 0 || self.home() {
+        if self.kind.elem().is_some() || self.size() == 0 || self.home() {
             let v = self.slots().into_owned();
             self.free();
             return v;
         }
         let n = core::mem::take(&mut self.len) * self.size() / 8;
-        let cap = core::mem::take(&mut self.cap);
+        let cap = words_of(core::mem::take(&mut self.cap));
         let p = core::mem::replace(&mut self.ptr, core::ptr::dangling_mut::<u64>().cast());
         // SAFETY: the parts came from a `Vec` of words, all initialized, and `self` no longer
         // holds them.
@@ -468,12 +601,13 @@ impl List {
         let stride = self.stride();
         debug_assert_eq!((self.len, v.len() % stride), (0, 0));
         let n = v.len() / stride;
-        match self.elem {
+        match self.kind.elem() {
             _ if self.size() == 0 => self.len = n,
             None => {
                 self.free();
-                let mut v = ManuallyDrop::new(v);
-                (self.ptr, self.cap, self.len) = (v.as_mut_ptr().cast(), v.capacity(), n);
+                let mut v = ManuallyDrop::new(words_as_buf(v));
+                (self.cap, self.len) = (capacity(&mut v), n);
+                self.ptr = v.as_mut_ptr().cast();
             }
             Some(e) => {
                 for image in v.chunks_exact(stride) {
@@ -506,7 +640,7 @@ impl List {
         if self.home() {
             return;
         }
-        let cap = core::mem::take(&mut self.cap);
+        let cap = words_of(core::mem::take(&mut self.cap));
         let p = core::mem::replace(&mut self.ptr, core::ptr::dangling_mut::<u64>().cast());
         // SAFETY: the parts came from a `Buf`, and `self` no longer holds them.
         drop(unsafe { Buf::from_raw_parts(p.cast(), 0, cap) });
@@ -516,15 +650,16 @@ impl List {
 impl Drop for List {
     fn drop(&mut self) {
         // Its first elements may still lie in the block that it was moved out of.
-        assert!(self.room == 0, "a list left its block");
+        assert!(self.room() == 0, "a list left its block");
         self.free();
+        self.set_limit(-1);
     }
 }
 
 impl Clone for List {
     fn clone(&self) -> Self {
         let mut l = self.range(0, self.len);
-        l.limit = self.limit;
+        l.set_limit(self.limit());
         l
     }
 }
@@ -571,6 +706,41 @@ mod tests {
         assert_eq!((l.len(), l.slots()[100]), (101, 7));
         l.edit().truncate(3);
         assert_eq!(l.clone().slots()[..], [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_capacity_is_held_in_four_bytes() {
+        for words in [
+            0,
+            1,
+            MANY - 1,
+            MANY,
+            MANY + 1,
+            MANY + CHUNK,
+            MANY + CHUNK + 1,
+            5 * MANY + 3,
+        ] {
+            let n = holdable(words);
+            assert!(n >= words && n - words <= CHUNK, "{words}");
+            assert_eq!(words_of(held(n)), n, "{words}");
+            assert!(held(n) as usize <= n, "{words}");
+        }
+    }
+
+    #[test]
+    fn a_limit_lies_beside_the_layout_of_the_elements() {
+        for of in [packed(), Stored::images(2)] {
+            let mut l = List::of(of, vec![0, 1, 0, 2]);
+            assert_eq!(l.limit(), -1);
+            l.set_limit(7);
+            l.set_limit(5);
+            let copy = l.clone();
+            assert_eq!((l.limit(), copy.limit(), l.words()), (5, 5, 2));
+            l.store_as(Stored::images(2));
+            assert_eq!((l.limit(), &*l.slots()), (5, &*copy.slots()));
+            l.set_limit(-1);
+            assert_eq!((l.limit(), copy.limit()), (-1, 5));
+        }
     }
 
     #[test]
