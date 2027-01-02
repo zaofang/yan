@@ -1026,6 +1026,11 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1706 | in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632) | 9.3, 6.7 |
 | R1709 | a closure given to a `comptime` function parameter is the one its name has at the call and has its captures as any closure does, so no later write or binding changes what a `let` capture holds (#1218) | 10.4, 4.6 |
 | R1710 | in Yan Core the argument for a `comptime` parameter that is no function is a literal, a constant or a `comptime` parameter of the enclosing function; any other local is E347 (#1218) | 10.4, 25 |
+| R1707 | `std.evented.sched()` runs its tasks on one carrier, the thread that binds it, until its I/O backends land with `std.net`: they switch at blocking operations, and which runnable task goes next is unspecified (RFC 0279 D1, #3084) | 9.7 |
+| R1708 | the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150) | 10.1, 10.4 |
+| R1703 | `yan build --release --instrument` makes a program that adds the branches it takes to `yan-N.profraw` as it ends, and `yan profile --merge` makes one profile of such files and pins its digest in `yan.lock` (RFC 0277 D1, D2, D5) | 18.4, 18.1, 19.1 |
+| R1704 | `yan build --release --pgo` makes a program for a profile that `yan.lock` pins, E020 when it does not or the digest differs; a function that changed since is made as without one and named (RFC 0277 D5, D6) | 18.4, 18.1 |
+| R1705 | a copy of a `deque` has its `maxlen`, also where what holds it is copied | 17.3 |
 
 <!-- /rows -->
 

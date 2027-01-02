@@ -211,6 +211,34 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// [`crate::reflect::evaluated`], but for an `e` that reads a local: the local may have the name of a constant.
+    pub(super) fn evaluated(&self, e: &j::Expr) -> Option<j::Expr> {
+        let mut local = false;
+        walk(e, &mut |x| {
+            if let j::ExprKind::Name(n) = &x.kind {
+                local |= self.locals.contains_key(n) && !self.stage.iter().any(|(m, _)| m == n);
+            }
+        });
+        if local {
+            return Some(e.clone());
+        }
+        crate::reflect::evaluated(e, self.cx)
+    }
+
+    /// Whether `v` is a `Nat` where template `n` takes one; E342 at `at` otherwise (R1220).
+    pub(super) fn takes_nat(&mut self, n: &str, v: Sv, at: Span) -> bool {
+        let (def, param, _) = &self.g.templates[n];
+        let nat = def.tparams.iter().any(
+            |t| matches!(t, j::TParam::Value { name, ty } if name == param && crate::nat_ty(ty)),
+        );
+        if !nat || matches!(v, Sv::Int(i) if i >= 0) {
+            return true;
+        }
+        let msg = yan_diag::message("E342", &[("n", n), ("p", "a `Nat`"), ("what", param)]);
+        self.err("E342", at, msg);
+        false
+    }
+
     /// The instance of template `n` for stage-0 argument `v`, lowered on first use (10.4).
     /// Its errors are E272, noted with the instantiation site.
     pub(super) fn instance(&mut self, n: &str, v: Sv, at: Span) -> R<Option<(String, Sig)>> {

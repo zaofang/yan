@@ -1,0 +1,24 @@
+def ask(take out: Sender[int], take back: Receiver[int]) uses io:
+    for i in range(3):
+        out.send(i) else e -> None
+        io.print(f"{i} doubled is {(back.recv() else e -> None) else -1}")
+
+def double(take rx: Receiver[int], take back: Sender[int]):
+    while True:
+        match rx.recv() else e -> None:
+            case Some(n):
+                back.send(2 * n) else e -> None
+            case None:
+                break
+
+pub def main() uses io:
+    with sched = evented.sched():
+        tx, rx = Channel[int](0)
+        back_tx, back_rx = Channel[int](0)
+        par concurrent:
+            double(rx, back_tx)
+            ask(tx, back_rx)
+        par:
+            a = 20
+            b = 22
+        io.print(f"{a + b}")

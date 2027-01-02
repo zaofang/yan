@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1704"]
+note = "a profile that does not hash to the digest in `yan.lock` is E020, and no program is written"
+command = ["build", "--release", "--pgo", "hot.yprof", "-o", "out", "src/main.yn"]
+exit = 1
+milestone = "M2"

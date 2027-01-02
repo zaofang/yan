@@ -1,0 +1,29 @@
+# spec: 10.1, 10.4
+# rows: R1708
+# note: the argument for a `Nat` parameter is a constant, a call, or arithmetic over these and an enclosing `Nat` parameter, in a body, an f-string and a `pre`
+# stdout:
+# 8 9 12
+# 1 + 7
+# 26
+# exit: 101
+
+width: int = 7
+
+def twice(n: int) -> int:
+    return n * 2
+
+def add[n: Nat](x: int) -> int:
+    return x + n
+
+def most[n: Nat](x: int) -> int:
+    pre x < add[twice(width) - width](0)
+    return add[n](x) + add[n + width](x) + add[twice(width) + n](0)
+
+def shown[n: Nat](x: int) -> str:
+    return f"{x} + {n}"
+
+pub def main() uses io:
+    io.print(f"{add[width](1)} {add[twice(4)](1)} {add[twice(width) - 3](1)}")
+    io.print(shown[width](1))
+    io.print(most[1](1))
+    io.print(most[1](7))
