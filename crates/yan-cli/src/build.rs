@@ -17,6 +17,7 @@ use yan_diag::{Diagnostic, Span};
 use yan_mir::Made;
 use yan_rt::stamp::STAMP;
 
+use crate::pgo::Profiling;
 use crate::{
     checked, inline_arms, llvm, lower_native_reporting, native_refusal, print_diags, tool_failure,
 };
@@ -40,11 +41,28 @@ impl Emit {
     }
 }
 
-pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Database) -> ExitCode {
+pub fn run(
+    file: &Path,
+    output: &Path,
+    verify: bool,
+    profiling: &Profiling,
+    emit: Emit,
+    mut db: Database,
+) -> ExitCode {
     if verify && emit == Emit::Mir {
         return tool_failure("--verify applies to what C or the system loads, not to --emit mir");
     }
     let build = db.build_mode();
+    let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
+    if *profiling != Profiling::Without && !(release && emit == Emit::Exe) {
+        return tool_failure(
+            "`--instrument` and `--pgo` are for the executable of a release build: add `--release`",
+        );
+    }
+    let profile = match profiling.profile(file) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
     let files = db
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
@@ -114,7 +132,6 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     let Some(name) = output.file_name() else {
         return tool_failure("expected an executable output filename");
     };
-    let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
     let generator = release.then(llvm::generator).flatten();
     if generator.is_none() && !target.is_host() {
         return tool_failure("yan-cg-llvm not found beside the yan executable");
@@ -129,6 +146,11 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         Ok(l) => l.flatten(),
         Err(what) => return tool_failure(&what),
     };
+    if *profiling != Profiling::Without && lto.is_none() {
+        return tool_failure(
+            "not supported yet: a profile in a build that the LLVM linker does not optimize",
+        );
+    }
     if let Err(what) = same_sources(lto.as_ref().map_or(&rt, |l| &l.runtime)) {
         return tool_failure(&what);
     }
@@ -147,7 +169,13 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
                 let files: Vec<_> = std::iter::once(Some(source.clone()))
                     .chain(of_each)
                     .collect();
-                llvm::object(g, &program.to_string(), &files, lto.is_some(), root)?
+                let how = match (&lto, profiling, &profile) {
+                    (None, ..) => llvm::How::Object,
+                    (_, Profiling::Instrument, _) => llvm::How::Counting,
+                    (.., Some(p)) => llvm::How::Profiled(p),
+                    _ => llvm::How::Bitcode,
+                };
+                llvm::object(g, &program.to_string(), &files, how, root)?
             }
             None => yan_cg_cranelift::compile_object_debug_in(&program, &source, &file_of)
                 .map_err(|what| format!("not supported yet: {what}"))?,
@@ -175,7 +203,12 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
                     }
                     Emit::Exe | Emit::Mir => {
                         let of = lto.as_ref();
-                        let with = of.map(llvm::Lto::arguments).unwrap_or_default();
+                        let mut with = of.map(llvm::Lto::arguments).unwrap_or_default();
+                        match profiling {
+                            Profiling::Instrument => with.extend(llvm::counting_runtime()?),
+                            Profiling::Use(_) => with.push(llvm::NEVER_RAN_IS_COLD.into()),
+                            Profiling::Without => {}
+                        }
                         link(of.map_or(&rt, |l| &l.runtime), &with, root, &exe)?;
                     }
                 }

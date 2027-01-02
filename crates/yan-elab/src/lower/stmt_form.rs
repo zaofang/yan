@@ -719,7 +719,7 @@ impl Lower<'_, '_, '_> {
             }
             K::Asm { template, args } => self.asm(template, args, at)?,
             K::StageIf { cond, then, els } => {
-                let Some(cond) = crate::reflect::evaluated(cond, self.cx) else {
+                let Some(cond) = self.evaluated(cond) else {
                     return Ok(());
                 };
                 let Some(Sv::Bool(c)) = fold(&cond, &self.stage) else {

@@ -290,3 +290,6 @@ conformance case in the same PR set.
 | [0273](0273-bytes-that-keep-the-buffer-of-a-string.md) | Bytes that keep the buffer of a string | accepted | R1700 |
 | [0274](0274-what-a-program-frees-before-it-ends.md) | What a program frees before it ends | accepted | none |
 | [0275](0275-the-pieces-of-a-text-one-by-one.md) | The pieces of a text, one by one | accepted | none |
+| [0278](0278-the-items-of-a-par-for-on-the-pool.md) | The items of a `par for` on the pool | accepted | R1706 |
+| [0277](0277-release-builds-for-a-profile.md) | Release builds for a profile | accepted | R1703, R1704 |
+| [0276](0276-a-list-header-of-32-bytes.md) | A list header of 32 bytes | accepted | none |

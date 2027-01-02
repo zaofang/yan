@@ -71,7 +71,7 @@ pub fn suffix(limit: i64) -> String {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_dq_limit(l: *mut List, n: i64) {
     // SAFETY: the caller's contract.
-    unsafe { (*l).limit = n }
+    unsafe { (*l).set_limit(n) }
 }
 
 /// The `maxlen`, or -1.
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn yan_rt_dq_limit(l: *mut List, n: i64) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_dq_maxlen(l: *const List) -> i64 {
     // SAFETY: the caller's contract.
-    unsafe { (*l).limit }
+    unsafe { (*l).limit() }
 }
 
 /// Push `x` on the back (`front` 0) or front. When the deque is full, the element from the other
@@ -100,7 +100,7 @@ pub unsafe extern "C" fn yan_rt_dq_push(
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, limit) = (l.stride(), l.limit);
+    let (w, limit) = (l.stride(), l.limit());
     // SAFETY: as above.
     let x = unsafe { l.image(x) };
     let evicted = push(&mut l.edit(), w, limit, front != 0, x);
@@ -146,7 +146,7 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
     crate::heap::block_freed(src as usize);
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, limit) = (l.stride(), l.limit);
+    let (w, limit) = (l.stride(), l.limit());
     // SAFETY: the caller's contract; its elements may lie in its block, so it stays there until they are read.
     let evicted = extend(&mut l.edit(), w, limit, &unsafe { &*src }.slots());
     // SAFETY: `src` came from `leak_list`, and nothing uses it from here on.
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn yan_rt_dq_contains(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_dq_suffix(l: *const List) -> *mut String {
     // SAFETY: the caller's contract.
-    crate::abi::str_block(&suffix(unsafe { (*l).limit }))
+    crate::abi::str_block(&suffix(unsafe { (*l).limit() }))
 }
 
 #[cfg(test)]
@@ -217,7 +217,7 @@ mod tests {
 
     fn deque(limit: i64, xs: &[u64]) -> List {
         let mut l = List::images(1, xs.to_vec());
-        l.limit = limit;
+        l.set_limit(limit);
         l
     }
 
@@ -257,7 +257,7 @@ mod tests {
         let (d, out) = (list(&[1, 2]), list(&[3, 4]));
         // SAFETY: the blocks come from `leak_list`, and each is freed once.
         unsafe {
-            (*d).limit = 3;
+            (*d).set_limit(3);
             let evicted = yan_rt_dq_extend(d, out);
             assert_eq!((*d).slots()[..], [2, 3, 4]);
             assert_eq!((*evicted).slots()[..], [1]);

@@ -392,6 +392,7 @@ pub fn lower_in(
     }
     prog.funcs.iter_mut().for_each(Func::keep_read_lists);
     crate::co::run(&mut prog);
+    crate::known::run(&mut prog);
     let inline = crate::pool::run(&mut prog);
     heap::host_calls(&mut prog);
     Ok((prog, inline))
