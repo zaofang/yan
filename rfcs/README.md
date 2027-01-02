@@ -285,3 +285,4 @@ conformance case in the same PR set.
 | [0268](0268-what-the-check-view-and-fix-flags-print.md) | What three flags of `check`, `view` and `fix` print | accepted | R1688 to R1690 |
 | [0270](0270-what-yan-ffi-import-writes.md) | What `yan ffi import` writes | accepted | R1691 to R1696 |
 | [0271](0271-the-c-header-of-a-library.md) | The C header that `yan bind` writes | accepted | R1697, R1698 |
+| [0272](0272-fewer-steps-to-a-pool-and-a-list.md) | Fewer steps to a pool's values and to a short list | accepted | R1699 |

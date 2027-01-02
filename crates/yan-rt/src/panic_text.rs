@@ -131,6 +131,11 @@ pub const SITES: &[Site] = &[
         "unreachable",
         "a `Ref` was used after its arena was dropped",
     ),
+    site(
+        "unreachable.no_value",
+        "unreachable",
+        "the value of an `Option` that is `None`",
+    ),
 ];
 
 /// The message of a panic of `kind` whose site gives no specific one. Every kind of 8.3 and of

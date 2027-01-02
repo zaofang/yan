@@ -154,6 +154,7 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
                     {
                         t.clone()
                     }
+                    (None, _) if f == "value" => payload_ty(n)?.clone(),
                     _ => return None,
                 },
             },
@@ -161,6 +162,15 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
         };
     }
     Some(t)
+}
+
+/// The type of the value that an `Option` of type `n` holds, which `o.value` names in its place;
+/// `None` where `n` is another type.
+pub fn payload_ty(n: &Named) -> Option<&Type> {
+    match (n.path.as_slice(), n.args.as_slice()) {
+        ([c], [TArg::Type(t)]) if c == "Option" => Some(t),
+        _ => None,
+    }
 }
 
 /// The type of an element of a value of type `n` read through an index, `xs[i]`; `None` where

@@ -302,6 +302,11 @@ pub(crate) fn inherited() -> Bound {
     }
 }
 
+/// Whether the running task has bound a handler.
+pub(crate) fn handled() -> bool {
+    !CURRENT.get().is_null()
+}
+
 /// The handler bound in the running task, to bind again.
 pub(crate) fn current() -> Bound {
     let b = ManuallyDrop::new(Bound(CURRENT.get()));

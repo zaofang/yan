@@ -1903,6 +1903,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 yan_diag::message("E413.element_list_moved", &[]),
             );
         }
+        let payload = own::consumption(k, &self.views)
+            .partial
+            .iter()
+            .any(|(r, path)| {
+                let root = self.env.get(r).and_then(|b| b.ty.clone());
+                root.is_some_and(|t| {
+                    self.in_payload(&t, path) && !self.is_copy(self.field_ty(&t, path).as_ref())
+                })
+            });
+        if payload {
+            self.err("E413", at, yan_diag::message("E413.payload_moved", &[]));
+        }
+    }
+
+    /// Whether `path` below `ty` goes through the `value` of an `Option`, a place that no match
+    /// has shown to be there: what is left of the option would be neither `Some` nor `None`.
+    fn in_payload(&self, ty: &Type, path: &[Name]) -> bool {
+        (0..path.len()).any(|k| {
+            path[k] == "value"
+                && matches!(self.field_ty(ty, &path[..k]), Some(Type::Named(n))
+                    if yan_core::lent::payload_ty(&n).is_some())
+        })
     }
 
     /// `k` takes a record of copy fields apart by a pattern: it copies what it binds, and what it
@@ -1980,6 +2002,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         let mut path = path.iter().peekable();
         while let Some(f) = path.next() {
             let Type::Named(n) = &t else { return None };
+            if f == "value"
+                && let Some(v) = yan_core::lent::payload_ty(n)
+            {
+                t = v.clone();
+                continue;
+            }
             let key = n.path.join(".");
             if let Some(r) = self.g.records.get(&key) {
                 let fd = r.fields.iter().find(|fd| fd.name == *f)?;
@@ -3475,6 +3503,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
             };
             let Type::Named(n) = &t else { return None };
+            if f == "value"
+                && let Some(v) = yan_core::lent::payload_ty(n)
+            {
+                t = v.clone();
+                continue;
+            }
             let r = *self.g.records.get(&n.path.join("."))?;
             match r.fields.iter().find(|fd| fd.name == *f) {
                 Some(fd) => t = subst::apply(&fd.ty, &r.tparams, &n.args),

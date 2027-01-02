@@ -1,50 +1,75 @@
---- `Pool` (5.6, RFC 0261).
+--- `Pool` (5.6, RFC 0263, RFC 0272).
+
+--- A slot: its value or none, the next empty slot if it has none, and how often it was emptied.
+pkg type ValueSlot[T] = { pkg generation: u32, pkg next: u32, pkg value: Option[T] }
 
 --- Values under handles that carry a `Tag`, a type that tells the handles of one pool from those of
---- another. Its handles come in the order of their slots, which no removal changes.
+--- another. Each value is in its slot, so its handle finds it in one step. The handles come in the
+--- order of their slots, which no removal changes.
 @since("1.0")
-pub type Pool[T, Tag] = { pkg dense: DensePool[T] }
+pub type Pool[T, Tag] = { pkg slots: List[ValueSlot[T]], pkg unused: u32, pkg count: int }
 
 --- How many values the pool holds.
 @since("1.0")
 pub len[T, Tag](self: Pool[T, Tag]) -> int =
-  self.dense.items.len()
+  self.count
 
 --- Whether `h` names a value of the pool.
 @since("1.0")
 pub has[T, Tag](self: Pool[T, Tag], h: Handle[Tag]) -> bool =
-  self.dense.slot_holds(index: h.index, generation: h.generation)
+  let i = h.index as int
+  i < self.slots.len() and self.slots[i].generation == h.generation and self.holds(i)
+
+pkg holds[T, Tag](self: Pool[T, Tag], i: int) -> bool =
+  match self.slots[i].value
+    Some(_) -> True
+    None -> False
 
 --- Puts `v` in the pool; the result is its handle.
 @since("1.0")
 pub insert[T, Tag](var self: Pool[T, Tag], take v: T) -> Handle[Tag] =
-  let h = self.dense.insert(v)
-  Handle(index: h.index, generation: h.generation)
+  self.count += 1
+  if self.unused == collections.no_slot()
+    let fresh = self.slots.len() as u32
+    self.slots.append(ValueSlot(generation: 0, next: 0, value: Some(v)))
+    return Handle(index: fresh, generation: 0)
+  let index = self.unused
+  let i = index as int
+  self.unused = self.slots[i].next
+  self.slots[i].value = Some(v)
+  Handle(index: index, generation: self.slots[i].generation)
 
 --- Takes the value that `h` names out of the pool, or gives `None` if it names none. The slot is
 --- free for another value, unless that would give out a handle twice: then it stays empty.
 @since("1.0")
 pub remove[T, Tag](var self: Pool[T, Tag], h: Handle[Tag]) -> Option[T] =
-  self.dense.empty_slot(index: h.index, generation: h.generation)
+  if not self.has(h)
+    return None
+  let i = h.index as int
+  let v = collections.exchange(&self.slots[i].value, None)
+  self.count -= 1
+  if h.generation != collections.last_generation()
+    self.slots[i].generation = h.generation + 1
+    self.slots[i].next = self.unused
+    self.unused = h.index
+  v
 
 --- A copy of the value that `h` names, or `None` if it names none.
 @since("1.0")
 pub get[T, Tag](self: Pool[T, Tag], h: Handle[Tag]) -> Option[T] =
-  if self.has(h) then Some(self.dense.items[self.dense.slots[h.index as int].at as int].copy()) else None
+  if self.has(h) then self.slots[h.index as int].value.copy() else None
 
 --- The value that `h` names, in its place: to read it, to change it or to write another.
 @since("1.0")
 pub sub at[T, Tag](self: Pool[T, Tag], h: Handle[Tag]) -> T =
   pre self.has(h)
-  yield self.dense.items[self.dense.slots[h.index as int].at as int]
+  yield self.slots[h.index as int].value.value
 
 --- The handles of the values, in the order of their slots.
 @since("1.0")
 pub handles[T, Tag](self: Pool[T, Tag]) -> List[Handle[Tag]] =
   var out: List[Handle[Tag]] = []
-  for i in range(self.dense.slots.len())
-    let slot = self.dense.slots[i].copy()
-    let at = slot.at as int
-    if at < self.dense.items.len() and self.dense.owners[at] == i as u32
-      out.append(Handle(index: i as u32, generation: slot.generation))
+  for i in range(self.slots.len())
+    if self.holds(i)
+      out.append(Handle(index: i as u32, generation: self.slots[i].generation))
   out

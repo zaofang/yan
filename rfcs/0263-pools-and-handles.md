@@ -26,7 +26,7 @@ has looked, so under (a) `at` could not give the value as a place. That decides 
 tells them apart is what a program sees: the order, which a `DensePool` gives up for a view of its values,
 and a `Pool` keeps. Neither promises an address, so `Pool` can take (a) later without a change to a program.
 
-- Decision: (b) for both, 2027-01-01
+- Decision: (b) for both, 2027-01-01. RFC 0272 gives (a) to `Pool`, now that there is such a place.
 - Row: R1671
 
 ### D2: what the argument of a handle is

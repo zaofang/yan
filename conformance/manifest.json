@@ -31737,6 +31737,30 @@
    ]
   },
   {
+   "path": "yn/fail/types/e203_option_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.4"
+   ],
+   "rows": [
+    "R1699"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 9,
+     "col": 5
+    },
+    {
+     "code": "E203",
+     "line": 10,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e210_label_required.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -41296,6 +41320,30 @@
    ]
   },
   {
+   "path": "yir/fail/e413_option_value_moved.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.4"
+   ],
+   "rows": [
+    "R1699"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 11,
+     "col": 5
+    },
+    {
+     "code": "E413",
+     "line": 19,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e413_part_not_put_back.yir",
    "kind": "fail",
    "milestone": "M2",
@@ -44817,6 +44865,22 @@
    "expect": [],
    "stdout": "14 0\n",
    "exit": 0
+  },
+  {
+   "path": "yir/run/option_value_place.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.4"
+   ],
+   "rows": [
+    "R1699"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ab\nefg\n5\n",
+   "exit": 101,
+   "panic": "unreachable"
   },
   {
    "path": "yir/run/overflow.yir",

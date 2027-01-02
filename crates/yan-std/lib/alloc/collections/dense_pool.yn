@@ -1,4 +1,4 @@
---- `DensePool` (5.6, RFC 0261).
+--- `DensePool` (5.6, RFC 0263).
 
 --- A slot: where its value is among the values, or the next empty slot, and how often it was emptied.
 pkg type PoolSlot = { pkg at: u32, pkg generation: u32 }

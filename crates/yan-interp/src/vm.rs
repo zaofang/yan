@@ -2243,7 +2243,7 @@ impl<'o> Vm<'o> {
             v = match (proj, v) {
                 (Proj_::Field(f), Value::Data { .. }) => match field(v, f) {
                     Some(v) => v,
-                    None => return unsupported(format!("no field `{f}`")),
+                    None => return no_field(f),
                 },
                 (Proj_::Field(f), Value::Tuple(_)) => match field(v, f) {
                     Some(v) => v,
@@ -2575,6 +2575,16 @@ fn index_byte(b: &[u8], i: &Value) -> R<Value> {
     }
 }
 
+/// What a place through the field `f` of a value without it gives: an `Option`'s `value` is a
+/// field of its `Some` alone.
+#[cold]
+fn no_field<T>(f: &str) -> R<T> {
+    match f {
+        "value" => panic("unreachable.no_value"),
+        _ => unsupported(format!("no field `{f}`")),
+    }
+}
+
 fn walk_mut<'v, 's>(
     mut slot: &'v mut Value,
     projs: &[Proj_],
@@ -2585,7 +2595,7 @@ fn walk_mut<'v, 's>(
             (Proj_::Field(f), Value::Data { fields, .. }) => {
                 match fields.iter_mut().find(|(n, _)| **n == **f) {
                     Some((_, s)) => s,
-                    None => return unsupported(format!("no field `{f}`")),
+                    None => return no_field(f),
                 }
             }
             (Proj_::Field(f), Value::Tuple(xs)) => {

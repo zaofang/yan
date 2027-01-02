@@ -801,6 +801,8 @@ impl Lower<'_, '_, '_> {
             Ty::Coll("Undelivered", ts) if f == "args" => ts[0].clone(),
             // The protected value of a guard, as a place (R1035).
             Ty::Coll("MutexGuard", ts) if f == "value" => ts[0].clone(),
+            // What an `Option` holds, as a place that a subscript of std yields.
+            Ty::Option(v) if f == "value" && self.code_home(at).package == "std" => (**v).clone(),
             // `Mutex.get_mut` (R1039): the same word, reached through `inout` of the mutex.
             Ty::Coll("Mutex", ts) if f == "$value" => {
                 p.projs.push(Proj::Field("value".into(), fsp));

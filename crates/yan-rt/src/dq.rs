@@ -144,10 +144,13 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
     // SAFETY: the caller supplies a live list; this operation can store new blocks in it.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     crate::heap::block_freed(src as usize);
-    // SAFETY: the caller's contract; `src` came from `leak`.
-    let (l, src) = unsafe { (&mut *l, *Box::from_raw(src)) };
+    // SAFETY: the caller's contract.
+    let l = unsafe { &mut *l };
     let (w, limit) = (l.stride(), l.limit);
-    let evicted = extend(&mut l.edit(), w, limit, &src.slots());
+    // SAFETY: the caller's contract; its elements may lie in its block, so it stays there until they are read.
+    let evicted = extend(&mut l.edit(), w, limit, &unsafe { &*src }.slots());
+    // SAFETY: `src` came from `leak_list`, and nothing uses it from here on.
+    unsafe { List::free_block(src) };
     leak_list(List::images(l.words(), evicted))
 }
 
@@ -240,6 +243,27 @@ mod tests {
         assert_eq!(pop(&mut d, 1, true), Some(vec![2]));
         assert_eq!(push(&mut d, 1, 0, false, &[9]), Some(vec![9]));
         assert_eq!(suffix(-1), "");
+    }
+
+    #[test]
+    fn extend_reads_and_frees_a_list_whose_elements_lie_in_its_block() {
+        let list = |xs: &[u64]| {
+            let l = leak_list(List::images(1, Vec::new()));
+            // SAFETY: a new list of one-word elements.
+            xs.iter()
+                .for_each(|&x| unsafe { crate::abi::yan_rt_list_push(l).write(x) });
+            l
+        };
+        let (d, out) = (list(&[1, 2]), list(&[3, 4]));
+        // SAFETY: the blocks come from `leak_list`, and each is freed once.
+        unsafe {
+            (*d).limit = 3;
+            let evicted = yan_rt_dq_extend(d, out);
+            assert_eq!((*d).slots()[..], [2, 3, 4]);
+            assert_eq!((*evicted).slots()[..], [1]);
+            crate::abi::yan_rt_list_free(evicted);
+            crate::abi::yan_rt_list_free(d);
+        }
     }
 
     #[test]
