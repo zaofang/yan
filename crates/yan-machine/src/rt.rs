@@ -877,6 +877,14 @@ impl Machine<'_> {
                 let b = self.str_of(a[0].addr())?.into_bytes();
                 self.new_bytes(b)
             }
+            RtFn::BytesFromStr => {
+                let s = a[0].addr();
+                let b = self.str_of(s)?.into_bytes();
+                if !self.strs.contains(&Some(s)) {
+                    self.free_block(s)?;
+                }
+                self.new_bytes(b)
+            }
             RtFn::BytesFromList => {
                 let b = self.list_words(a[0])?.iter().map(|&w| w as u8).collect();
                 self.new_bytes(b)
@@ -949,6 +957,13 @@ impl Machine<'_> {
                 let at = yan_rt::bytes::index_of(i as i64, b.len())
                     .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
                 Val::I(i128::from(b[at]))
+            }
+            RtFn::BytesByte => {
+                let b = self.bytes_ref(a[0])?;
+                match usize::try_from(a[1].int()).ok().and_then(|i| b.get(i)) {
+                    Some(b) => Val::I(i128::from(*b)),
+                    None => return Err(self.bad_access("a read", a[0].addr(), 1)),
+                }
             }
             RtFn::BytesAt => Val::I(i128::from(yan_rt::bytes::at(
                 self.bytes_ref(a[0])?,
@@ -1303,6 +1318,20 @@ impl Machine<'_> {
             RtFn::StrSplitLines => {
                 let s = self.str_of(a[0].addr())?;
                 self.str_list(yan_rt::text::splitlines(&s))?
+            }
+            RtFn::StrPieceFrom | RtFn::StrPieceTo => {
+                let (s, sep) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+                let parts = yan_rt::text::Parts::of(a[2].int() as i64, &sep);
+                let next = match f {
+                    RtFn::StrPieceFrom => yan_rt::text::piece_from,
+                    _ => yan_rt::text::piece_to,
+                };
+                Val::I(next(&s, parts, a[3].int() as i64).into())
+            }
+            RtFn::StrPiece => {
+                let s = self.str_of(a[0].addr())?;
+                let p = yan_rt::text::piece(&s, a[1].int() as i64, a[2].int() as i64);
+                Val::I(i128::from(self.new_str(p)))
             }
             RtFn::StrSplit => {
                 let s = self.str_of(a[0].addr())?;
@@ -2662,6 +2691,7 @@ impl Machine<'_> {
                 self.write_held(held)?;
                 Val::U
             }
+            RtFn::FreesAtExit => Val::I(1),
             RtFn::PoolRun | RtFn::PoolWait | RtFn::PoolFlag | RtFn::PoolStop => {
                 unreachable!("`PoolBegin` is 0 in the machine")
             }

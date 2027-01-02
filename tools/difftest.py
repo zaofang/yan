@@ -158,8 +158,9 @@ def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcom
     built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, env=env)
     if built.returncode != 0:
         return Outcome(built.stdout, built.returncode, diagnostics(built.stderr)), []
-    try:
-        out = subprocess.run(
+
+    def run(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [str(exe)],
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -168,6 +169,11 @@ def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcom
             cwd=ROOT,
             env=env,
         )
+
+    try:
+        out = run(env)
+        # As a user runs it: one that nobody asks for a report frees less at its end (RFC 0274).
+        unasked = run({k: v for k, v in env.items() if k != "YAN_REPORT_LIVE"})
     except subprocess.TimeoutExpired:
         return Outcome("", -1, f"timeout after {TIMEOUT}s"), []
     finally:
@@ -175,6 +181,8 @@ def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcom
     said = LIVE.findall(built.stderr) or ["the generator reports no blocks"]
     if out.returncode in (0, 1):
         said += LIVE.findall(out.stderr) or ["the program reports no blocks"]
+    if (unasked.stdout, unasked.returncode) != (out.stdout, out.returncode):
+        said.append(f"with no report it exits {unasked.returncode}: {unasked.stdout[-200:]!r}")
     return Outcome(out.stdout, out.returncode, diagnostics(LIVE.sub("", out.stderr))), said
 
 

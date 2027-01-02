@@ -778,9 +778,14 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         if let Some(v) = self.names.get(&d.name).cloned() {
             let at = At::Reg(v.locals.clone());
+            let after = self.at_end(&v.shape);
             match variant.filter(|k| self.splits(&v.shape, k)) {
                 Some(k) => self.glue_variant(&v.shape, &at, &d.except, k),
                 None => self.glue_except(&v.shape, &at, &d.except),
+            }
+            if let Some(no) = after {
+                self.goto(no);
+                self.cur = no;
             }
         }
     }

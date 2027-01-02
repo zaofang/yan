@@ -32,7 +32,7 @@ pkg give_back(var g: code.G, b: code.Body, dsts: mir.Run, results: mir.Run, area
 makers() -> List[str] uses none = ["bytes_copy", "bytes_of_str", "bytes_slice", "concat", "list_copy", "list_filled", "list_new", "list_repeat", "map_new"]
 
 --- The functions that keep no address they are given: LLVM then knows what a list still holds after other calls.
-borrowers() -> List[str] uses none = ["bytes_copy", "bytes_free", "bytes_index", "bytes_len", "bytes_of_str", "bytes_slice", "concat", "list_at", "list_copy", "list_free", "list_push", "list_repeat", "map_at", "map_find", "map_find_part", "map_free", "map_len", "map_push", "str_eq", "str_free"]
+borrowers() -> List[str] uses none = ["bytes_byte", "bytes_copy", "bytes_free", "bytes_index", "bytes_len", "bytes_of_str", "bytes_slice", "concat", "list_at", "list_copy", "list_free", "list_push", "list_repeat", "map_at", "map_find", "map_find_part", "map_free", "map_len", "map_push", "str_eq", "str_free", "str_piece", "str_piece_from", "str_piece_to"]
 
 --- How many elements the list has that the function `name` makes of `given`, where they say.
 length_of(var g: code.G, name: str, given: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =

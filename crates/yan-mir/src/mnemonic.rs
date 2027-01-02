@@ -218,6 +218,9 @@ rt_fns! {
     FrexpE = "frexp_e" / 1 -> 1,
     RemquoQ = "remquo_q" / 2 -> 1,
     StrSplit = "str_split" / 3 -> 1,
+    StrPieceFrom = "str_piece_from" / 4 -> 1,
+    StrPieceTo = "str_piece_to" / 4 -> 1,
+    StrPiece = "str_piece" / 3 -> 1,
     StrSplitLines = "str_split_lines" / 1 -> 1,
     StrUpper = "str_upper" / 1 -> 1,
     StrLower = "str_lower" / 1 -> 1,
@@ -229,6 +232,7 @@ rt_fns! {
     StrReplace = "str_replace" / 3 -> 1,
     StrJoin = "str_join" / 2 -> 1,
     BytesOfStr = "bytes_of_str" / 1 -> 1,
+    BytesFromStr = "bytes_from_str" / 1 -> 1,
     RegexCheck = "regex_check" / 1 -> 1,
     RegexEscape = "regex_escape" / 1 -> 1,
     RegexSplit = "regex_split" / 2 -> 1,
@@ -291,6 +295,7 @@ rt_fns! {
     TimeF64 = "time_f64" / 5 -> 1,
     TimeShow = "time_show" / 3 -> 1,
     BytesIndex = "bytes_index" / 2 -> 1,
+    BytesByte = "bytes_byte" / 2 -> 1,
     BytesAt = "bytes_at" / 2 -> 1,
     BytesFind = "bytes_find" / 2 -> 1,
     BytesSlice = "bytes_slice" / 3 -> 1,
@@ -439,6 +444,7 @@ rt_fns! {
     PoolRun = "pool_run" / 2 -> 1,
     PoolWait = "pool_wait" / 1 -> 1,
     PoolFlag = "pool_flag" / 0 -> 1,
+    FreesAtExit = "frees_at_exit" / 0 -> 1,
     PoolStop = "pool_stop" / 0 -> 0,
     HoldBegin = "hold_begin" / 0 -> 0,
     HoldEnd = "hold_end" / 0 -> 0,
@@ -589,7 +595,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 380, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 386, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

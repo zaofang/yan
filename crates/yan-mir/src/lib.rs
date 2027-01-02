@@ -584,6 +584,12 @@ pub enum RtFn {
     RemquoQ,
     /// `(str, tag, str) -> List`; the separator is used when `tag` is 0, else whitespace splits.
     StrSplit,
+    /// `(Str, Str, int, int) -> int`: where the next piece starts, or -1 (`yan_rt::text::piece_from`).
+    StrPieceFrom,
+    /// `(Str, Str, int, int) -> int`: where a piece ends (`yan_rt::text::piece_to`).
+    StrPieceTo,
+    /// `(Str, int, int) -> Str`: the piece between.
+    StrPiece,
     /// `(str) -> List`
     StrSplitLines,
     /// `str` text function.
@@ -606,6 +612,8 @@ pub enum RtFn {
     StrJoin,
     /// `(str) -> bytes`
     BytesOfStr,
+    /// `(Str) -> Bytes`: `BytesOfStr` of a string it takes, whose buffer the bytes keep.
+    BytesFromStr,
     RegexCheck,
     RegexEscape,
     RegexSplit,
@@ -714,6 +722,8 @@ pub enum RtFn {
     TimeShow,
     /// `(bytes, i) -> *u64` a word holding the byte; panics out of range. Valid until the next call.
     BytesIndex,
+    /// `(bytes, i) -> int`, the byte at an `i` that lies within.
+    BytesByte,
     /// `(bytes, i) -> int`, the byte or -1 when `i` is out of range.
     BytesAt,
     /// `(bytes, bytes) -> int`, the first index or -1.
@@ -1057,6 +1067,9 @@ pub enum RtFn {
     PoolFlag,
     /// `()`: the running arm stops, since one before it left. It unwinds to its worker.
     PoolStop,
+    /// `() -> int`: 1 where the values that `main` leaves must go back to the heap although the program ends, since
+    /// someone looks at it (`yan_rt::heap::frees_at_exit`).
+    FreesAtExit,
     /// `()`: a plain `par` begins; what its arms write is held to its join (`yan_rt::held`,
     /// R1515). The pool pass puts it after each fork.
     HoldBegin,
@@ -1279,6 +1292,9 @@ impl RtFn {
                 | RemquoQ
                 | StrSplit
                 | StrSplitLines
+                | StrPieceFrom
+                | StrPieceTo
+                | StrPiece
                 | StrUpper
                 | StrLower
                 | StrStrip
@@ -1289,6 +1305,7 @@ impl RtFn {
                 | StrReplace
                 | StrJoin
                 | BytesOfStr
+                | BytesFromStr
                 | RegexCheck
                 | RegexEscape
                 | RegexSplit
@@ -1333,6 +1350,7 @@ impl RtFn {
                 | BigToI64
                 | BigTruncF64
                 | BytesIndex
+                | BytesByte
                 | BytesAt
                 | BytesFind
                 | BytesSlice
@@ -1472,6 +1490,9 @@ impl RtFn {
                 | RemquoQ
                 | StrSplit
                 | StrSplitLines
+                | StrPieceFrom
+                | StrPieceTo
+                | StrPiece
                 | StrUpper
                 | StrLower
                 | StrStrip
@@ -1482,6 +1503,7 @@ impl RtFn {
                 | StrReplace
                 | StrJoin
                 | BytesOfStr
+                | BytesFromStr
                 | CharStr
                 | StrChars
                 | CharAt
@@ -1536,6 +1558,7 @@ impl RtFn {
                 | TimeF64
                 | TimeShow
                 | BytesIndex
+                | BytesByte
                 | BytesAt
                 | BytesFind
                 | BytesSlice
@@ -1676,6 +1699,7 @@ impl RtFn {
                 | RtFn::StrStrip
                 | RtFn::StrReplace
                 | RtFn::StrJoin
+                | RtFn::StrPiece
                 | RtFn::ReadLine
                 | RtFn::ReadAll
                 | RtFn::FsRead
@@ -1704,6 +1728,7 @@ impl RtFn {
                 | RtFn::HexDecode
                 | RtFn::BytesSlice
                 | RtFn::BytesOfStr
+                | RtFn::BytesFromStr
                 | RtFn::RegexCheck
                 | RtFn::RegexEscape
                 | RtFn::RegexSplit

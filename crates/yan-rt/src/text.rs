@@ -19,8 +19,7 @@ pub fn partition<'a>(s: &'a str, sep: &'a str) -> (&'a str, &'a str, &'a str) {
 
 /// Python's `str.split()` with no separator: runs of `str.isspace` characters, no empty parts.
 pub fn split_whitespace(s: &str) -> impl Iterator<Item = &str> {
-    s.split(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
-        .filter(|p| !p.is_empty())
+    s.split(is_space).filter(|p| !p.is_empty())
 }
 
 /// The place of the first character that ends a line, or the end of `s`.
@@ -65,6 +64,79 @@ pub fn splitlines(s: &str) -> impl Iterator<Item = &str> {
         rest = &rest[end + skip..];
         Some(line)
     })
+}
+
+/// What parts the pieces that [`piece_from`] and [`piece_to`] go over.
+#[derive(Clone, Copy)]
+pub enum Parts<'a> {
+    /// Those of [`split_whitespace`].
+    Words,
+    /// Those of [`splitlines`].
+    Lines,
+    /// Those of `str::split` by a text that is not empty.
+    By(&'a str),
+}
+
+impl<'a> Parts<'a> {
+    /// `how` as `std.text.piece_from` has it: 0 for words, 1 for lines, 2 for `sep`.
+    pub fn of(how: i64, sep: &'a str) -> Self {
+        match how {
+            0 => Parts::Words,
+            1 => Parts::Lines,
+            _ => Parts::By(sep),
+        }
+    }
+}
+
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
+}
+
+/// Where the piece of `s` after the one that ends at `end` starts, and -1 after the last. An `end` of
+/// -1 asks for the first.
+pub fn piece_from(s: &str, parts: Parts<'_>, end: i64) -> i64 {
+    let first = end < 0;
+    let Some(rest) = s.get(end.max(0) as usize..) else {
+        return -1;
+    };
+    let skip = match parts {
+        Parts::Words => rest.find(|c| !is_space(c)),
+        Parts::Lines if first => (!rest.is_empty()).then_some(0),
+        Parts::Lines => match rest.chars().next() {
+            None => None,
+            Some('\r') if rest[1..].starts_with('\n') => Some(2),
+            Some(c) => Some(c.len_utf8()),
+        }
+        .filter(|n| *n < rest.len()),
+        Parts::By(_) if first => Some(0),
+        Parts::By(sep) => (!sep.is_empty() && rest.starts_with(sep)).then_some(sep.len()),
+    };
+    skip.map_or(-1, |n| end.max(0) + n as i64)
+}
+
+/// Where the piece of `s` that starts at `start` ends.
+pub fn piece_to(s: &str, parts: Parts<'_>, start: i64) -> i64 {
+    let Some(rest) = usize::try_from(start).ok().and_then(|n| s.get(n..)) else {
+        return s.len() as i64;
+    };
+    let n = match parts {
+        Parts::Words => rest.find(is_space),
+        Parts::Lines => Some(line_end(rest)),
+        Parts::By(sep) => match *sep.as_bytes() {
+            // One byte has a faster search than a text.
+            [b @ 0..0x80] => rest.find(char::from(b)),
+            _ => rest.find(sep),
+        },
+    };
+    start + n.unwrap_or(rest.len()) as i64
+}
+
+/// The bytes `start..end` of `s`, which [`piece_from`] and [`piece_to`] gave; none where they did not.
+pub fn piece(s: &str, start: i64, end: i64) -> &str {
+    let at = |n: i64| usize::try_from(n).ok();
+    (at(start).zip(at(end)))
+        .and_then(|(a, b)| s.get(a..b))
+        .unwrap_or("")
 }
 
 /// An optional sign then ASCII digits, within `int` (i64).
@@ -201,6 +273,75 @@ fn round_binary64(m: u128, sticky: bool, e: i64) -> f64 {
 #[cfg(test)]
 mod selftest {
     use super::*;
+
+    #[test]
+    fn pieces_one_by_one_are_those_of_the_list() {
+        fn all(s: &str, parts: Parts<'_>) -> Vec<String> {
+            let (mut out, mut end) = (Vec::new(), -1);
+            loop {
+                let start = piece_from(s, parts, end);
+                if start < 0 {
+                    return out;
+                }
+                end = piece_to(s, parts, start);
+                out.push(piece(s, start, end).to_owned());
+            }
+        }
+        let long = "x".repeat(70);
+        for s in [
+            "",
+            "a",
+            ",",
+            ",,",
+            "a,b",
+            ",a",
+            "a,",
+            " a  b ",
+            "  ",
+            "\n",
+            "\na",
+            "a\r\nb\r",
+            "a\n\n",
+            "é, ü\u{2028}ß\u{85}",
+            "a\x1cb\x1f",
+            "a\u{3000}b",
+            "::",
+            "a::b:",
+            "a:::b",
+            &long,
+        ] {
+            assert_eq!(
+                all(s, Parts::Words),
+                split_whitespace(s).collect::<Vec<_>>(),
+                "{s:?}"
+            );
+            assert_eq!(
+                all(s, Parts::Lines),
+                splitlines(s).collect::<Vec<_>>(),
+                "{s:?}"
+            );
+            for sep in [",", "::", "ß", "\n", " ", "a"] {
+                assert_eq!(
+                    all(s, Parts::By(sep)),
+                    s.split(sep).collect::<Vec<_>>(),
+                    "{s:?} {sep:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_outside_the_text_has_no_piece() {
+        for parts in [Parts::Words, Parts::Lines, Parts::By(","), Parts::By("")] {
+            assert_eq!(piece_from("é", parts, 9), -1);
+            assert_eq!(piece_from("é", parts, 1), -1);
+            assert_eq!(piece_to("é", parts, 9), 2);
+            assert_eq!(piece_to("é", parts, -4), 2);
+        }
+        assert_eq!(piece("é", 1, 2), "");
+        assert_eq!(piece("é", 2, 0), "");
+        assert_eq!(piece("é", -1, 2), "");
+    }
 
     #[test]
     fn kernels() {

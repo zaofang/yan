@@ -1129,6 +1129,16 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::StrSplitLines, Ty::Ptr, vec![s]);
                 set(self, r);
             }
+            (id::STD_TEXT_PIECE_FROM | id::STD_TEXT_PIECE_TO | id::STD_TEXT_PIECE, args) => {
+                let (f, ty) = match id {
+                    id::STD_TEXT_PIECE_FROM => (RtFn::StrPieceFrom, I64),
+                    id::STD_TEXT_PIECE_TO => (RtFn::StrPieceTo, I64),
+                    _ => (RtFn::StrPiece, Ty::Ptr),
+                };
+                let args = (args.iter().map(|(_, a)| self.scalar1(a))).collect::<Result<_, _>>()?;
+                let r = self.rt(f, ty, args);
+                set(self, r);
+            }
             (id::STD_TEXT_SPLIT, [(_, a), (_, sep)]) => {
                 let s = self.scalar1(a)?;
                 let (tag, sep) = match sep {
@@ -1147,6 +1157,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (
                 id::STD_TEXT_BYTES
+                | id::STD_TEXT_INTO_BYTES
                 | id::STD_ENCODING_FROM_LIST
                 | id::STD_ENCODING_TO_LIST
                 | id::STD_ENCODING_HEX
@@ -1156,6 +1167,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.scalar1(a)?;
                 let (f, ty) = match id {
                     id::STD_TEXT_BYTES => (RtFn::BytesOfStr, Ty::Ptr),
+                    id::STD_TEXT_INTO_BYTES => (RtFn::BytesFromStr, Ty::Ptr),
                     id::STD_ENCODING_FROM_LIST => (RtFn::BytesFromList, Ty::Ptr),
                     id::STD_ENCODING_TO_LIST => (RtFn::BytesToList, Ty::Ptr),
                     id::STD_ENCODING_HEX => (RtFn::BytesHex, Ty::Ptr),

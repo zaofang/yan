@@ -34,6 +34,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if decls.is_empty() {
             return b.stmts.iter().enumerate().try_for_each(|(i, s)| {
                 self.check_return_at(b, i)?;
+                self.ends = self.ends_with(&b.stmts[i..]);
                 self.stmt(s)
             });
         }
@@ -74,6 +75,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 *at = Some(resume.len() as i128);
             }
             self.check_return_at(b, i)?;
+            self.ends = self.ends_with(&b.stmts[i..]);
             self.stmt(s)?;
             // A jump may come in here from elsewhere.
             self.finds = Default::default();

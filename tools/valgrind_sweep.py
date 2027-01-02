@@ -9,6 +9,7 @@ Nightly only: each program is built and run under valgrind.
 """
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,8 @@ def clean(yan: Path, program: str, flags: list[str], tmp: Path) -> str | None:
             text=True,
             timeout=difftest.TIMEOUT,
             cwd=ROOT,
+            # A program that nobody asks for a report leaves its memory to the system (RFC 0274).
+            env={**os.environ, "YAN_REPORT_LIVE": "1"},
         )
     except subprocess.TimeoutExpired:
         return "timeout"

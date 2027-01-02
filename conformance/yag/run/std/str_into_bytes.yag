@@ -1,0 +1,19 @@
+# spec: 17.3
+# rows: R1700
+# note: `into_bytes` takes a string, made or literal, and gives the bytes that `bytes` copies; a string that is read after `bytes` still has its text
+# stdout:
+# b'AB\xc3\xa9' 4
+# b'lit' 3
+# b'12' 12
+# b'0', b'1', b'2'
+
+def main() uses io:
+    made = "ab".upper() + "é"
+    b = made.into_bytes()
+    print(f"{b} {len(b)}")
+    c = "lit".into_bytes()
+    print(f"{c} {len(c)}")
+    n = str(12)
+    d = n.bytes()
+    print(f"{d} {n}")
+    print(", ".join([str(str(i).bytes()) for i in range(3)]))

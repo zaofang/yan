@@ -81,7 +81,7 @@ bytes where it took 48.
 
 ## Measured
 
-Time of the graph program on the large input of the gate, 200,000 nodes, in milliseconds, of 41 runs
+Time of the graph program on the tuning input of the gate, 60,000 nodes and 300,000 edges, in milliseconds, of 41 runs
 in a random order on one host (Linux x86-64, 4 cores, shared, 2027-01-02):
 
 | | fastest | median |

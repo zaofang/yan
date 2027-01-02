@@ -29,6 +29,7 @@ mod crypto_rand;
 mod deadline;
 mod eager_order;
 mod encoding;
+mod ending;
 mod entry;
 mod env;
 mod error;
@@ -888,6 +889,10 @@ struct Fn<'a, 'm> {
     served: HashMap<String, Served>,
     /// The host handlers bound at entry to `main`, by name and capability trait.
     host_handlers: Vec<(String, &'static str)>,
+    /// Whether the function is the program's `main`, and whether the statement being lowered is
+    /// a drop with which it ends.
+    is_main: bool,
+    ends: bool,
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
@@ -953,6 +958,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             shields: 0,
             served: HashMap::new(),
             host_handlers: Vec::new(),
+            is_main: false,
+            ends: false,
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
@@ -1000,7 +1007,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             .filter_map(|p| rand_cap(self.types, p))
             .map(str::to_owned)
             .collect();
-        if f.path == ["main"] {
+        self.is_main = f.path == ["main"];
+        if self.is_main {
             self.host_handlers = f
                 .params
                 .iter()

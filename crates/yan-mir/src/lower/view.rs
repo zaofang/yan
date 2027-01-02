@@ -101,7 +101,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         src
     }
 
-    /// Element `k` of the block `src[0]` that a view borrows, counted from the block's start.
+    /// Element `k` of the block `src[0]` that a view borrows, counted from the block's start, which lies within it.
     /// `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block and 0 for a list block; a
     /// `View[u8]`'s element is the byte's value, the others are read in place.
     pub(super) fn run_at(&mut self, src: &[Operand], k: Operand, e: &Shape) -> At {
@@ -113,13 +113,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (yes, no) = self.branch(bytes);
         let join = self.block_new();
         self.cur = yes;
-        let At::Reg(b) = self.byte_at(src[0].clone(), k.clone()) else {
-            unreachable!("a byte is a value")
-        };
-        self.emit(Inst::Copy {
-            dst: c,
-            src: Operand::Local(b[0]),
-        });
+        let src0 = src[0].clone();
+        let byte = self.rt(RtFn::BytesByte, U8, vec![src0, k.clone()]);
+        self.emit(Inst::Copy { dst: c, src: byte });
         self.goto(join);
         self.cur = no;
         let At::Mem(p, _) = self.elem_at(src[0].clone(), k, e) else {
@@ -378,8 +374,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
 #[cfg(test)]
 mod tests {
-    /// `bytes` and `View[u8]` element reads take the byte's value from `rt.bytes_index`, with no
-    /// load through a returned word (#3178 item 5).
+    /// `bytes` and `View[u8]` element reads take the byte's value from `rt.bytes_index` and
+    /// `rt.bytes_byte`, with no load through a returned word (#3178 item 5).
     #[test]
     fn a_byte_index_is_a_value() {
         let src = "module t\npub record EncodingError { pub at: i64, pub reason: EncodingReason }\npub record OsStr { pub bytes: Bytes }\npub sum EncodingReason { Utf8, Hex, Base64, Scalar }\npub fn main(cap io: Io) -> Unit {\n    var _t1: Str = \"abc\"\n    let b: Bytes = std.text.bytes(let _t1)\n    let v: View[u8] = std.encoding.view(let b)\n    let _t2: u8 = b[1]\n    let _t3: u8 = v[0]\n    let _t4: Str = std.fmt.show[u8](let _t2)\n    let _t5: Str = std.fmt.show[u8](let _t3)\n    std.io.print(cap io, let _t4)\n    std.io.print(cap io, let _t5)\n    ret ()\n}\n";
@@ -388,7 +384,7 @@ mod tests {
         let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
         let words: Vec<&str> = text
             .lines()
-            .filter(|l| l.contains("rt.bytes_index("))
+            .filter(|l| l.contains("rt.bytes_index(") || l.contains("rt.bytes_byte("))
             .filter_map(|l| l.split_whitespace().next())
             .collect();
         assert_eq!(words.len(), 2, "{text}");
