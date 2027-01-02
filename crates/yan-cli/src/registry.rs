@@ -11,6 +11,7 @@ use ureq::http::Uri;
 use std::path::{Path, PathBuf};
 
 use yan_diag::Diagnostic;
+use yan_elab::manifest_fields::{dotted_version, published_version};
 
 use crate::lock::{fail, parts};
 
@@ -471,16 +472,6 @@ impl Index {
     }
 }
 
-fn dotted_version(core: &str, min_components: usize) -> bool {
-    (min_components..=3).contains(&core.split('.').count())
-        && core.split('.').all(|p| {
-            !p.is_empty()
-                && p.bytes().all(|b| b.is_ascii_digit())
-                && (p.len() == 1 || !p.starts_with('0'))
-                && p.parse::<u64>().is_ok()
-        })
-}
-
 pub(crate) fn version_core(version: &str) -> &str {
     version.split(['-', '+']).next().unwrap_or("")
 }
@@ -490,29 +481,6 @@ pub(crate) fn is_prerelease(version: &str) -> bool {
         .split('+')
         .next()
         .is_some_and(|core| core.contains('-'))
-}
-
-/// A complete published semver version (19.1, R643).
-fn published_version(version: &str) -> bool {
-    let (release, build) = version
-        .split_once('+')
-        .map_or((version, None), |(r, b)| (r, Some(b)));
-    let (core, pre) = release
-        .split_once('-')
-        .map_or((release, None), |(c, p)| (c, Some(p)));
-    let identifiers = |suffix: &str, prerelease: bool| {
-        suffix.split('.').all(|part| {
-            !part.is_empty()
-                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                && !(prerelease
-                    && part.len() > 1
-                    && part.starts_with('0')
-                    && part.bytes().all(|b| b.is_ascii_digit()))
-        })
-    };
-    dotted_version(core, 3)
-        && pre.is_none_or(|p| identifiers(p, true))
-        && build.is_none_or(|b| identifiers(b, false))
 }
 
 fn validate_version(version: &str) -> Result<(), Box<Diagnostic>> {

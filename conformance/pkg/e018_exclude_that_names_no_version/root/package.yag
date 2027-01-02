@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/e018_exclude_that_names_no_version",
+    version="0.1.0",
+    edition="next",
+    yan="0.1.x",
+    exclude=["@r/a 1.0.0", "@r/a 01.0.0"],
+)

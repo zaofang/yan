@@ -315,11 +315,7 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
         .is_some_and(|n| n == "package.yag");
     let members_only = args.iter().any(|a| a.name.as_deref() == Some("members"));
     if manifest_file && !members_only {
-        let span = m
-            .items
-            .iter()
-            .find(|it| matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package"))
-            .map(|it| it.span);
+        let span = m.items.iter().find(|it| is_manifest(it)).map(|it| it.span);
         for req in ["name", "version", "edition", "yan"] {
             if let Some(span) =
                 span.filter(|_| !args.iter().any(|a| a.name.as_deref() == Some(req)))
@@ -552,8 +548,12 @@ pub fn package_call(m: &j::Module) -> Option<(&j::Expr, &[j::Arg])> {
 
 /// The module without its manifest constant, which is package data rather than an item.
 pub(crate) fn without_manifest(m: &mut j::Module) {
-    m.items
-        .retain(|it| !matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package"));
+    m.items.retain(|it| !is_manifest(it));
+}
+
+/// Whether `it` is the constant that holds a manifest.
+pub(crate) fn is_manifest(it: &j::Item) -> bool {
+    matches!(&it.kind, j::ItemKind::Const { name, .. } if name == "package")
 }
 
 /// E314: a function uses a capability the package's ceiling leaves out (19.1).

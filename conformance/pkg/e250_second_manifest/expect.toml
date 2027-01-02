@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "a second manifest in one file is an error: the first is used, so the ceiling that the second names would be lost"
+command = ["check", "src/main.yag"]
+code = "E250"
+at = "package.yag:7:1"

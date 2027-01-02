@@ -5091,5 +5091,5 @@ sections = "7.1, 19.4"
 
 [[entry]]
 rows = "R1717"
-topic = "a value of another kind than its `package.yag` field takes is E018, and a field whose feature is not built is E017; a manifest with an error stops the modules of its package, never checked without its ceiling; the root's `exclude` keeps versions out of selection, and its `min_release_age` raises the cool-off (#4856)"
+topic = "a value of another kind than its `package.yag` field takes is E018, a field whose feature is not built is E017, and a second `package` is E250; a manifest with an error stops the modules of its package, never checked without its ceiling, and `yan publish` refuses it; the root's `exclude` keeps versions out of selection, and its `min_release_age` raises the cool-off (#4856)"
 sections = "19.1, 19.4"

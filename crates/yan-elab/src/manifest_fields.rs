@@ -6,7 +6,7 @@
 use yan_diag::Span;
 use yan_hir as j;
 
-use crate::desugar::{manifest, package_call};
+use crate::desugar::{is_manifest, manifest, package_call};
 
 /// Why a manifest cannot be used as written.
 pub struct Issue {
@@ -68,13 +68,33 @@ const FIELDS: [(&str, Kind); 27] = [
 
 /// What the manifest of `m` holds that cannot be used as written; nothing for a module with none.
 pub fn issues(m: &j::Module) -> Vec<Issue> {
-    let Some((_, args)) = package_call(m) else {
+    let mut named = m.items.iter().filter(|it| is_manifest(it));
+    let Some(first) = named.next() else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    // The first is the manifest, so a limit that another one names would be lost.
+    let mut out: Vec<Issue> = named
+        .map(|it| {
+            let message = yan_diag::message("E250", &[("name", "package")]);
+            issue("E250", it.span, message)
+        })
+        .collect();
+    let Some((_, args)) = package_call(m) else {
+        out.push(issue(
+            "E018",
+            first.span,
+            yan_diag::message("E018.package_value", &[]),
+        ));
+        return out;
+    };
     let mut names = std::collections::HashSet::new();
     for a in args {
         let (Some(n), j::ArgKind::Expr(e)) = (&a.name, &a.kind) else {
+            out.push(issue(
+                "E018",
+                a.span,
+                yan_diag::message("E018.unnamed_field", &[]),
+            ));
             continue;
         };
         if !names.insert(n) {
@@ -174,14 +194,55 @@ fn bad(n: &str, kind: &Kind, e: &j::Expr) -> Option<(&'static str, Span, String)
     })
 }
 
-/// `@org/name x.y.z`, with any pre-release or build part behind the numbers.
+/// `@org/name x.y.z`.
 fn version(text: &str) -> bool {
-    let Some((name, version)) = text.split_once(' ') else {
-        return false;
+    text.split_once(' ')
+        .is_some_and(|(name, version)| package_name(name) && published_version(version))
+}
+
+/// Whether `name` is `@org/name`: both are lowercase ASCII (19.3).
+fn package_name(name: &str) -> bool {
+    let part = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
     };
-    let core = version.split(['-', '+']).next().unwrap_or_default();
-    let numbers = core.split('.').filter(|n| n.parse::<u64>().is_ok()).count();
-    name.starts_with('@') && name.contains('/') && numbers == 3 && core.split('.').count() == 3
+    name.strip_prefix('@')
+        .and_then(|n| n.split_once('/'))
+        .is_some_and(|(org, name)| part(org) && part(name))
+}
+
+/// A complete published semver version (19.1, R643).
+pub fn published_version(version: &str) -> bool {
+    let (release, build) = version
+        .split_once('+')
+        .map_or((version, None), |(r, b)| (r, Some(b)));
+    let (core, pre) = release
+        .split_once('-')
+        .map_or((release, None), |(c, p)| (c, Some(p)));
+    let identifiers = |suffix: &str, prerelease: bool| {
+        suffix.split('.').all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && !(prerelease
+                    && part.len() > 1
+                    && part.starts_with('0')
+                    && part.bytes().all(|b| b.is_ascii_digit()))
+        })
+    };
+    dotted_version(core, 3)
+        && pre.is_none_or(|p| identifiers(p, true))
+        && build.is_none_or(|b| identifiers(b, false))
+}
+
+pub fn dotted_version(core: &str, min_components: usize) -> bool {
+    (min_components..=3).contains(&core.split('.').count())
+        && core.split('.').all(|p| {
+            !p.is_empty()
+                && p.bytes().all(|b| b.is_ascii_digit())
+                && (p.len() == 1 || !p.starts_with('0'))
+                && p.parse::<u64>().is_ok()
+        })
 }
 
 #[cfg(test)]
@@ -213,6 +274,13 @@ mod tests {
             ("bins=[\"a\"]", "["),
             ("exclude=[\"@a/b 1.2\"]", "\"@a/b 1.2\""),
             ("exclude=[\"b 1.2.0\"]", "\"b 1.2.0\""),
+            ("exclude=[\"@a/b 01.2.0\"]", "\"@a/b 01.2.0\""),
+            ("exclude=[\"@/ 1.2.0\"]", "\"@/ 1.2.0\""),
+            (
+                "exclude=[\"@1a/b-c 1.2.0\", \"@a/B 1.2.0\"]",
+                "\"@a/B 1.2.0\"",
+            ),
+            ("[\"io\"], license=\"MIT\"", "[\"io\"]"),
             ("platform=\"nonsense\"", "\"nonsense\""),
             ("profile=\"fast\"", "\"fast\""),
             ("min_release_age=-1", "-"),
@@ -223,6 +291,21 @@ mod tests {
             assert_eq!(of(fields), [("E018", at.to_owned())], "{fields}");
         }
         assert_eq!(of("trust=[]"), [("E017", "[".to_owned())]);
+    }
+
+    #[test]
+    fn a_module_has_one_manifest() {
+        let codes = |src: &str| {
+            let (m, d) = yan_yag::parse("s.yag", src, false);
+            assert!(d.is_empty(), "{d:?}");
+            let found = issues(&m.expect("parses")).into_iter();
+            found.map(|i| (i.code, i.span.line)).collect::<Vec<_>>()
+        };
+        let empty = "package: Package = Package()\n";
+        let second = format!("{empty}package: Package = Package(capabilities=[\"io\"])\n");
+        assert_eq!(codes(empty), []);
+        assert_eq!(codes(&second), [("E250", 2)]);
+        assert_eq!(codes("package: int = 1\n"), [("E018", 1)]);
     }
 
     #[test]

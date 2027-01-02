@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1717"]
+note = "publish refuses a manifest that would stop every package depending on it"
+command = ["publish", "--dry-run"]
+code = "E018"
+at = "package.yag:6:18"
