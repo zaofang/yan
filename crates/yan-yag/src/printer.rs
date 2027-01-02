@@ -35,8 +35,16 @@ pub(crate) fn print_with(m: &Module, trivia: Comments) -> String {
         p.out.push('\n');
     }
     let mut end = None;
+    let mut aliases = &m.reexports[..];
+    let mut started = !m.attrs.is_empty() || m.doc.is_some();
     for (i, it) in m.items.iter().enumerate() {
-        if i > 0 || !m.attrs.is_empty() || m.doc.is_some() {
+        let before = aliases.partition_point(|r| r.span.line < it.span.line);
+        let (group, later) = aliases.split_at(before);
+        for r in group {
+            p.reexport(r, std::mem::replace(&mut started, true));
+        }
+        aliases = later;
+        if std::mem::replace(&mut started, true) {
             p.out.push('\n');
         }
         let (lead, blank) = p.trivia.leading(None, it.span.line);
@@ -45,6 +53,10 @@ pub(crate) fn print_with(m: &Module, trivia: Comments) -> String {
         p.next_item = m.items.get(i + 1).map_or(u32::MAX, |n| n.span.line);
         p.item(it);
         end = Some(it.span.end_line);
+    }
+    for r in aliases {
+        p.reexport(r, std::mem::replace(&mut started, true));
+        end = Some(r.span.line);
     }
     let rest = p.trivia.rest(end);
     if rest.first().is_some_and(|(gap, _)| !gap) {
@@ -655,6 +667,21 @@ impl Printer {
         if blank {
             self.out.push('\n');
         }
+    }
+
+    /// `pub use path.item as name` (19.1), laid out as an item is.
+    fn reexport(&mut self, r: &Reexport, gap: bool) {
+        if gap {
+            self.out.push('\n');
+        }
+        let (lead, blank) = self.trivia.leading(None, r.span.line);
+        self.comments(0, &lead, blank);
+        self.pending = self.trivia.trailing(r.span.line);
+        let alias = match r.path.last() {
+            Some(last) if *last == r.name => String::new(),
+            _ => format!(" as {}", r.name),
+        };
+        self.line(0, &format!("pub use {}{alias}", r.path.join(".")));
     }
 
     fn item(&mut self, it: &Item) {
