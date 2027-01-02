@@ -11,7 +11,7 @@ use yan_core::ast::*;
 use yan_core::{facts, subst};
 
 use crate::Error;
-use crate::mono::Found;
+use crate::mono::{Found, Scoped};
 
 pub(crate) struct Table<'a> {
     m: &'a Module,
@@ -97,7 +97,7 @@ impl<'a> Table<'a> {
                 args: i.tparams.iter().map(|p| env[&p.name].clone()).collect(),
                 method: None,
                 at: c.span,
-                specs: Vec::new(),
+                lits: Vec::new(),
             })
         }))
     }
@@ -138,7 +138,7 @@ impl<'a> Table<'a> {
                     args: i.tparams.iter().map(|p| env[&p.name].clone()).collect(),
                     method: None,
                     at: self.m.items[*def].span,
-                    specs: Vec::new(),
+                    lits: Vec::new(),
                 });
             }
         }
@@ -229,7 +229,7 @@ impl<'a> Table<'a> {
                     .collect(),
                 method: Some(k),
                 at: c.span,
-                specs: Vec::new(),
+                lits: Vec::new(),
             })
         });
         if let Some(selected) = &found {
@@ -260,7 +260,7 @@ impl<'a> Table<'a> {
         p: &Pat,
         t: &Type,
         site: yan_core::bindings::Site,
-        locals: &mut HashMap<Name, Type>,
+        locals: &mut Scoped<Type>,
     ) {
         yan_core::bindings::bind(self.m, p, t, site, &mut |n, t| {
             locals.insert(n.clone(), t.clone());

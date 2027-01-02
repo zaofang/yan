@@ -43729,6 +43729,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/comptime_fn_keeps_its_captures.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1709"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11\n21\n1\n200\n7\n100\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/comptime_fn_specialization.yir",
    "kind": "run",
    "milestone": "M0",

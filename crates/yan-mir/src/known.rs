@@ -133,17 +133,18 @@ fn calls(f: &Func) -> impl Iterator<Item = (usize, Option<usize>, FuncId, &Vec<O
     })
 }
 
-pub(crate) fn run(p: &mut Program) {
+/// Copies the functions that fork, and those in `specialized`, for what they are given.
+pub(crate) fn run(p: &mut Program, specialized: &HashSet<FuncId>) {
     let forks = |f: &Func| {
         let mut insts = f.blocks.iter().flat_map(|b| &b.insts);
         insts.any(|i| matches!(i, Inst::Arm(ArmEvent::Fork)))
     };
-    if !p.funcs.iter().any(forks) {
+    if specialized.is_empty() && !p.funcs.iter().any(forks) {
         return;
     }
     let called = called_params(p);
-    let roots: Vec<bool> = (p.funcs.iter().zip(&called))
-        .map(|(f, c)| !c.is_empty() && forks(f))
+    let roots: Vec<bool> = (p.funcs.iter().zip(&called).enumerate())
+        .map(|(g, (f, c))| !c.is_empty() && (forks(f) || specialized.contains(&(g as FuncId))))
         .collect();
     let originals = p.funcs.len();
     // Of each function, what it was copied for, and nothing of an original.
