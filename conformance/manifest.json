@@ -58673,6 +58673,66 @@
    }
   },
   {
+   "path": "cli/remove-refuses-a-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "only the removed package asked for `@r/net` 1.1.0; the 1.0.0 that is left gains `net`, so nothing is written",
+    "command": [
+     "remove",
+     "@r/top"
+    ],
+    "code": "E005",
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/remove-refuses-another-publisher",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "only the removed package asked for `@r/net` 1.1.0; the 1.0.0 that is left has another publisher, so nothing is written",
+    "command": [
+     "remove",
+     "@r/top"
+    ],
+    "code": "E005",
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/replay-against-a-revision",
    "kind": "cli",
    "milestone": "M2a",

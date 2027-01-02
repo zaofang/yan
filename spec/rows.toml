@@ -5086,5 +5086,5 @@ sections = "5.2, 10.4"
 
 [[entry]]
 rows = "R1716"
-topic = "a locked registry package, direct or transitive, moves to a version whose `capabilities` list more, or that has no such field, only with an approval of that version: E005 names the gain, `yan update` holds the version back, and `yan add` and `yan lock` fail (#4858)"
+topic = "a locked registry package, direct or transitive, moves to a version whose `capabilities` list more, or that has no such field, only with an approval of that version: E005 names the gain, `yan update` holds the version back, and `yan add`, `yan remove` and `yan lock` fail (#4858)"
 sections = "7.1, 19.4"

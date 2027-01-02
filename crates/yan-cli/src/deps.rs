@@ -430,7 +430,7 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             lock::Gate::None
         };
         let plan = lock::prepare(root, &top, &registries)
-            .and_then(|plan| plan.gains(root, &registries).map(|()| plan));
+            .and_then(|plan| plan.approved(root, &registries).map(|()| plan));
         let e = match plan.and_then(|plan| plan.finish(gate)) {
             Ok(locked) => {
                 commit(root, &src, &trial, &locked)?;
@@ -471,8 +471,11 @@ pub fn remove(root: &Path, name: &str) -> Result<String, Failure> {
     let (src, _) = manifest(root)?;
     let out = edit(&src, Edit::Remove { name })?;
     let top = manifest_data(&parse_manifest(&out)?)?;
-    let locked = lock::prepare(root, &top, &Registries::load(root)?)?.finish(lock::Gate::None)?;
-    commit(root, &src, &out, &locked)?;
+    let registries = Registries::load(root)?;
+    // A version that only the removed package asked for gives way to an older one.
+    let locked = lock::prepare(root, &top, &registries)?;
+    locked.approved(root, &registries)?;
+    commit(root, &src, &out, &locked.finish(lock::Gate::None)?)?;
     Ok(format!("removed {name}"))
 }
 
@@ -573,13 +576,10 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
     }
     let locked = match prepared {
         Some(locked) => locked,
-        None => {
-            let locked = lock::prepare(root, &m, &registries)?;
-            locked.gains(root, &registries)?;
-            locked
-        }
+        None => lock::prepare(root, &m, &registries)?,
     };
-    commit(root, &original, &src, &locked.finish(lock::Gate::Update)?)?;
+    locked.approved(root, &registries)?;
+    commit(root, &original, &src, &locked.finish(lock::Gate::None)?)?;
     Ok(moved)
 }
 
