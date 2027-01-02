@@ -1,0 +1,33 @@
+def spin(n: int) -> int:
+    i = n
+    while i > 0:
+        i = i % 1000 + 1
+    return i
+
+def checked(n: int) -> int fail str uses io:
+    print(f"at {n}")
+    if n == 30:
+        fail "thirty"
+    if n > 30:
+        return spin(n)
+    return n * n
+
+def until_thirty() -> int fail str uses io:
+    return len(par [checked(x)? for x in range(20, 60)])
+
+def both(f: par Callable[[int], str]) -> str:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+pub def main() uses io:
+    print(both(lambda n: f"b{n}"))
+    names = par [f"n{x}" for x in range(100)]
+    print(f"{len(names)} {names[0]} {names[6]} {names[99]}")
+    short = par [f"s{x}" for x in range(1)]
+    none = par [f"s{x}" for x in range(0)]
+    print(f"{short} {none}")
+    grid = par [par [f"{x}{y}" for y in range(3)] for x in range(17)]
+    print(f"{len(grid)} {grid[16]}")
+    print(f"{until_thirty() else e -> -len(e)}")

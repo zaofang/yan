@@ -1023,6 +1023,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
+| R1706 | in native code the items of a collecting plain `par for` are 16 arms of one plain `par`, so the result, the output and the exit never depend on the worker count; where the body is not pool-safe they run in order and W864 is at the `par for` (RFC 0278 D1, D3, D4, #1632) | 9.3, 6.7 |
 
 <!-- /rows -->
 

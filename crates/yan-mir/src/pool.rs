@@ -33,6 +33,9 @@ pub struct Inline {
     pub why: String,
 }
 
+/// The function that the collecting `par for` is a call of (R1574).
+const PAR_FOR: &str = yan_core::std_call::PAR_FOR[0];
+
 pub fn run(p: &mut Program) -> Vec<Inline> {
     let n = p.funcs.len();
     let safe = safe_funcs(p);
@@ -59,19 +62,57 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
             });
             if let Err(why) = kept {
                 let b = &p.funcs[g].blocks[site as usize];
-                inline.push(Inline {
-                    func: p.funcs[g].name.clone(),
-                    line: b.lines.last().copied().unwrap_or(0),
-                    why,
-                });
+                inline.push((g, b.lines.last().copied().unwrap_or(0), why));
             }
         }
         hold(&mut p.funcs[g], &unheld);
     }
+    let inline = inline
+        .into_iter()
+        .filter(|(g, ..)| !crate::known::replaced(p, *g))
+        .flat_map(|i| reported(p, i, &safe))
+        .collect();
     p.funcs.extend(outlined);
     crate::poll::run(p, &stoppable);
     p.funcs.iter_mut().for_each(unmark);
     inline
+}
+
+/// What to say of the `par` at `line` of function `g`. The one of `std` is a `par for` of each of its callers, and its
+/// arms call the body, whose own reason says more.
+fn reported(p: &Program, (g, line, why): (usize, u32, String), safe: &[bool]) -> Vec<Inline> {
+    let f = &p.funcs[g];
+    let of = |f: &Func, line, why| Inline {
+        func: f.name.clone(),
+        line,
+        why,
+    };
+    if !f.name.starts_with(PAR_FOR) {
+        return vec![of(f, line, why)];
+    }
+    let insts = |f: &Func| {
+        f.blocks
+            .iter()
+            .flat_map(|b| b.insts.clone())
+            .collect::<Vec<_>>()
+    };
+    let body = insts(f).into_iter().find_map(|i| match i {
+        Inst::Call { func, .. } if !safe[func as usize] => Some(func as usize),
+        _ => None,
+    });
+    let why = body
+        .and_then(|b| insts(&p.funcs[b]).iter().find_map(|i| unfit(p, i, safe)))
+        .unwrap_or_else(|| "a call of a function that is not known here".into());
+    let sites = p.funcs.iter().flat_map(|f| {
+        let lines = f.blocks.iter().flat_map(|b| b.insts.iter().zip(&b.lines));
+        let calls = lines
+            .filter(|(i, _)| matches!(i, Inst::Call { func, .. } if *func as usize == g))
+            .map(|(_, l)| *l);
+        calls
+            .map(|l| of(f, l, format!("its body has {why}")))
+            .collect::<Vec<_>>()
+    });
+    sites.collect()
 }
 
 /// Takes the `Alters` marks out: what comes after reads none.
@@ -314,6 +355,22 @@ struct Region {
 
 const SHAPE: &str = "its arms' control flow";
 
+/// Why no worker may run `i`, if it may not.
+fn unfit(p: &Program, i: &Inst, safe: &[bool]) -> Option<String> {
+    match i {
+        Inst::Arm(ArmEvent::Fork) => Some("a nested `par`".to_string()),
+        Inst::Rt { f, .. } if !f.pool_safe() => {
+            Some(format!("runtime operation `{}`", f.mnemonic()))
+        }
+        Inst::Call { func, .. } if !safe[*func as usize] => {
+            Some(format!("a call of `{}`", p.funcs[*func as usize].name))
+        }
+        Inst::CallIndirect { .. } => Some("an indirect call".into()),
+        Inst::Atomic { .. } | Inst::Fence { .. } => Some("an atomic operation".into()),
+        _ => None,
+    }
+}
+
 /// The arms of the `par` forked at `site`, when each is safe for a worker; else why not.
 fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region, String> {
     let Term::Jump(mut entry) = f.blocks[site as usize].term else {
@@ -332,18 +389,7 @@ fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region,
         let mut work = vec![entry];
         while let Some(b) = work.pop() {
             let blk = &f.blocks[b as usize];
-            if let Some(why) = blk.insts.iter().find_map(|i| match i {
-                Inst::Arm(ArmEvent::Fork) => Some("a nested `par`".to_string()),
-                Inst::Rt { f, .. } if !f.pool_safe() => {
-                    Some(format!("runtime operation `{}`", f.mnemonic()))
-                }
-                Inst::Call { func, .. } if !safe[*func as usize] => {
-                    Some(format!("a call of `{}`", p.funcs[*func as usize].name))
-                }
-                Inst::CallIndirect { .. } => Some("an indirect call".into()),
-                Inst::Atomic { .. } | Inst::Fence { .. } => Some("an atomic operation".into()),
-                _ => None,
-            }) {
+            if let Some(why) = blk.insts.iter().find_map(|i| unfit(p, i, safe)) {
                 return Err(format!("arm {k} has {why}"));
             }
             if blk

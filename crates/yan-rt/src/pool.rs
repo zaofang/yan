@@ -12,11 +12,12 @@
 //!
 //! The worker count is `YAN_THREADS`, one per core when unset; 1 runs every `par` inline.
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use crate::{abi::List, map::Map};
 
@@ -179,8 +180,12 @@ struct Region {
 struct Ended {
     /// Per arm, whether it has ended, left or stopped.
     arms: Vec<bool>,
-    /// The workers that still run arms.
+    /// The workers that run arms now.
     workers: usize,
+    /// A worker found no arm left to start.
+    over: bool,
+    /// What unwound a worker other than an arm's own panic or stop: a fault of the runtime.
+    stray: Option<Box<dyn Any + Send>>,
 }
 
 /// What an arm that an earlier one's leaving stopped unwinds with.
@@ -232,6 +237,8 @@ impl Region {
             ended: Mutex::new(Ended {
                 arms: vec![false; n],
                 workers: 0,
+                over: false,
+                stray: None,
             }),
             end: Condvar::new(),
             stop: (0..n).map(|_| AtomicU64::new(0)).collect(),
@@ -251,12 +258,12 @@ impl Region {
         self.end.notify_all();
     }
 
-    /// Waits until no worker runs an arm, or until the block ends in a panic that no arm still
+    /// Waits until no arm is left to start and no worker runs one, or until the block ends in a panic that no arm still
     /// running can change: the program ends then, however long those would go on.
     fn wait(&self) -> Option<(usize, ArmPanic)> {
         let mut ended = self.ended.lock().expect("not poisoned");
         loop {
-            if ended.workers == 0 {
+            if ended.over && ended.workers == 0 {
                 return None;
             }
             let mut failed = self.failed.lock().expect("not poisoned");
@@ -489,49 +496,148 @@ pub unsafe extern "C" fn yan_rt_pool_run(frame: *mut u64, n: u64) -> i64 {
     run(frame, n as usize, threads())
 }
 
+/// What a worker needs to run arms of a block: the block, and what its arms have of the thread that forked.
+#[derive(Clone)]
+struct Job {
+    region: Arc<Region>,
+    /// An arm runs in its program's local debug mode (8.3, R1492).
+    debug_mode: crate::panic_text::Mode,
+    in_lazy: bool,
+    handling: bool,
+}
+
+impl Job {
+    /// Runs arms until none is left to start. False when a fault of the runtime unwound the worker.
+    fn run(&self) -> bool {
+        let r = &self.region;
+        crate::abort::handle(self.handling);
+        if self.in_lazy {
+            crate::lazy::work(true);
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| self.debug_mode.enter(|| work(r))));
+        if self.in_lazy {
+            crate::lazy::work(false);
+        }
+        crate::abort::handle(false);
+        let fine = result.is_ok();
+        if fine {
+            CREW.free();
+        }
+        let mut ended = r.ended.lock().expect("not poisoned");
+        ended.workers -= 1;
+        ended.over = true;
+        ended.stray = ended.stray.take().or(result.err());
+        drop(ended);
+        r.end.notify_all();
+        fine
+    }
+}
+
+/// The workers, which stay for the blocks that come (RFC 0278 D5): a thread costs more to start than most arms to run.
+struct Crew {
+    now: Mutex<Now>,
+    wake: Condvar,
+}
+
+struct Now {
+    /// A job for each worker that a block still wants.
+    jobs: VecDeque<Job>,
+    /// The workers without a job, among them those that are starting. No fewer than `jobs`, once [`Crew::offer`] is done.
+    free: usize,
+    /// The process they are threads of: a fork has the forking thread alone.
+    process: u32,
+}
+
+static CREW: Crew = Crew {
+    now: Mutex::new(Now {
+        jobs: VecDeque::new(),
+        free: 0,
+        process: 0,
+    }),
+    wake: Condvar::new(),
+};
+
+impl Crew {
+    fn now(&self) -> MutexGuard<'_, Now> {
+        self.now.lock().expect("not poisoned")
+    }
+
+    /// Has `n` workers take `job`, each as soon as it can.
+    fn offer(&self, job: &Job, n: usize) {
+        let mut now = self.now();
+        let process = std::process::id();
+        if now.process != process {
+            *now = Now {
+                jobs: VecDeque::new(),
+                free: 0,
+                process,
+            };
+        }
+        now.jobs.extend(std::iter::repeat_n(job.clone(), n));
+        for _ in now.free..now.jobs.len() {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn(|| CREW.serve())
+                .expect("a worker starts");
+            now.free += 1;
+        }
+        drop(now);
+        for _ in 0..n {
+            self.wake.notify_one();
+        }
+    }
+
+    /// Takes back what no worker has taken of the jobs of `r`, whose arms have all started.
+    fn withdraw(&self, r: &Arc<Region>) {
+        self.now().jobs.retain(|j| !Arc::ptr_eq(&j.region, r));
+    }
+
+    fn free(&self) {
+        self.now().free += 1;
+    }
+
+    /// The life of a worker.
+    fn serve(&self) {
+        let _guard = crate::stack_guard::enter_thread();
+        loop {
+            let mut now = self.now();
+            let job = loop {
+                if let Some(job) = now.jobs.pop_front() {
+                    break job;
+                }
+                now = self.wake.wait(now).expect("not poisoned");
+            };
+            now.free -= 1;
+            // Under the lock, so that who withdraws the others sees this one.
+            job.region.ended.lock().expect("not poisoned").workers += 1;
+            drop(now);
+            if !job.run() {
+                return;
+            }
+        }
+    }
+}
+
 fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
-    let r = Region::new(frame, n);
-    // An arm runs in its program's local debug mode (8.3, R1492).
-    let debug_mode = crate::panic_text::Mode::here();
-    let in_lazy = crate::lazy::running();
-    let handling = crate::abort::handling();
-    let width = width.min(n);
-    r.ended.lock().expect("not poisoned").workers = width;
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..width)
-            .map(|_| {
-                std::thread::Builder::new()
-                    .stack_size(STACK)
-                    .spawn_scoped(scope, || {
-                        let _guard = crate::stack_guard::enter_thread();
-                        if handling {
-                            crate::abort::handle();
-                        }
-                        if in_lazy {
-                            crate::lazy::work();
-                        }
-                        let result = catch_unwind(AssertUnwindSafe(|| {
-                            debug_mode.enter(|| work(&r));
-                        }));
-                        r.ended.lock().expect("not poisoned").workers -= 1;
-                        r.end.notify_all();
-                        if let Err(payload) = result {
-                            resume_unwind(payload);
-                        }
-                    })
-                    .expect("a worker starts")
-            })
-            .collect();
-        if let Some((k, p)) = r.wait() {
-            r.write(k + 1);
-            crate::abort::end(&p.kind, &p.message, p.code);
-        }
-        for worker in workers {
-            worker
-                .join()
-                .unwrap_or_else(|payload| resume_unwind(payload));
-        }
-    });
+    let r = Arc::new(Region::new(frame, n));
+    let job = Job {
+        region: r.clone(),
+        debug_mode: crate::panic_text::Mode::here(),
+        in_lazy: crate::lazy::running(),
+        handling: crate::abort::handling(),
+    };
+    CREW.offer(&job, width.min(n));
+    let mut panicked = r.wait();
+    CREW.withdraw(&r);
+    // One may have taken a job between the two.
+    panicked = panicked.or_else(|| r.wait());
+    if let Some((k, p)) = panicked {
+        r.write(k + 1);
+        crate::abort::end(&p.kind, &p.message, p.code);
+    }
+    if let Some(payload) = r.ended.lock().expect("not poisoned").stray.take() {
+        resume_unwind(payload);
+    }
     let failed = r.failed.lock().expect("not poisoned").take();
     // In source order no arm after the one that left runs, so what those took is nobody's; so is
     // what a panicking arm took.
@@ -554,8 +660,8 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
 mod tests {
     use super::*;
     use crate::abi::{leak, leak_list, yan_rt_list_free, yan_rt_list_push};
-    use std::sync::Barrier;
-    use std::sync::mpsc::{Sender, channel};
+    use std::collections::HashSet;
+    use std::thread::ThreadId;
     use std::time::Duration;
 
     /// The process exits between unwinds: after the last that runs, and before any other starts.
@@ -774,55 +880,31 @@ mod tests {
         assert_eq!(FREED.load(SeqCst), 1, "what it took");
     }
 
+    /// More blocks than workers would fit if each block started its own, one of them with a panic that is discarded.
     #[test]
-    fn worker_exits_when_its_panic_is_discarded() {
-        struct Exited(Sender<()>);
-        impl Drop for Exited {
-            fn drop(&mut self) {
-                let _ = self.0.send(());
-            }
+    fn the_workers_stay_for_the_next_block() {
+        extern "C-unwind" fn seen(frame: *mut u64) -> i64 {
+            // SAFETY: the test puts a live set after the two code addresses.
+            let seen = unsafe { &*(*frame.add(2) as *const Mutex<HashSet<ThreadId>>) };
+            seen.lock().unwrap().insert(std::thread::current().id());
+            0
         }
-        thread_local! {
-            static EXITED: RefCell<Option<Exited>> = const { RefCell::new(None) };
-        }
-
-        struct Inputs {
-            started: Barrier,
-            exited: Sender<()>,
-        }
-        extern "C-unwind" fn lower(frame: *mut u64) -> i64 {
-            // SAFETY: the test puts a live Inputs reference after the two code addresses.
-            let inputs = unsafe { &*(*frame.add(2) as *const Inputs) };
-            inputs.started.wait();
+        extern "C-unwind" fn leaves(_: *mut u64) -> i64 {
             7
         }
-        extern "C-unwind" fn higher(frame: *mut u64) -> i64 {
-            // SAFETY: as in lower.
-            let inputs = unsafe { &*(*frame.add(2) as *const Inputs) };
-            EXITED.with(|e| *e.borrow_mut() = Some(Exited(inputs.exited.clone())));
-            inputs.started.wait();
+        extern "C-unwind" fn panics(_: *mut u64) -> i64 {
             crate::abi::panic("value")
         }
-
-        let (exited, worker_exit) = channel();
-        let (settled, outcome) = channel();
-        let runner = std::thread::spawn(move || {
-            let inputs = Inputs {
-                started: Barrier::new(2),
-                exited,
-            };
-            let mut frame = [
-                lower as *const () as u64,
-                higher as *const () as u64,
-                &inputs as *const Inputs as u64,
-            ];
-            settled.send(run(frame.as_mut_ptr(), 2, 2)).unwrap();
-        });
-        let timeout = Duration::from_secs(5);
-        assert_eq!(outcome.recv_timeout(timeout).unwrap(), 7);
-        worker_exit
-            .recv_timeout(timeout)
-            .expect("panic worker exited");
-        runner.join().unwrap();
+        let workers = Mutex::new(HashSet::new());
+        for _ in 0..200 {
+            let at = &workers as *const Mutex<HashSet<ThreadId>> as u64;
+            let mut frame = [seen as *const () as u64, seen as *const () as u64, at];
+            assert_eq!(run(frame.as_mut_ptr(), 2, 2), 0);
+            let mut frame = [leaves as *const () as u64, panics as *const () as u64];
+            assert_eq!(run(frame.as_mut_ptr(), 2, 2), 7);
+        }
+        // The other tests of this process have blocks of their own at the same time.
+        let n = workers.into_inner().unwrap().len();
+        assert!(n < 50, "{n} workers");
     }
 }
