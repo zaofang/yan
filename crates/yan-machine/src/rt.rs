@@ -1876,9 +1876,11 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ListCopy => {
-                let len = self.list(a[0])?.len;
+                let List { len, limit, .. } = *self.list(a[0])?;
                 let (of, bytes) = self.elem_range(a[0], 0, len)?;
-                self.list_of(of, len, &bytes)
+                let copy = self.list_of(of, len, &bytes);
+                self.list(copy)?.limit = limit;
+                copy
             }
             RtFn::ListRepeat => {
                 let len = self.list(a[0])?.len;
