@@ -16,7 +16,7 @@ fn check(files: &[(&str, &str)]) -> (bool, String) {
 }
 
 /// The diagnostics of `yan check file` in a package of `files`, and whether it passed.
-fn check_file(files: &[(&str, &str)], file: &str) -> (bool, String) {
+fn check_file<T: AsRef<[u8]> + ?Sized>(files: &[(&str, &T)], file: &str) -> (bool, String) {
     let dir = tempfile::tempdir().unwrap();
     for (rel, text) in files {
         let file = dir.path().join(rel);
@@ -295,5 +295,71 @@ fn a_library_and_a_user_capability_of_one_name_keep_their_classes() {
     let (ok, text) = check_file(&files, "src/main.yag");
     assert!(ok, "{text}");
     let (_, text) = check_file(&files, "src/user.yag");
+    assert_eq!(codes(&text), ["E402"], "{text}");
+}
+
+/// A file that cannot be read may declare the capability that is used, so the check stops with its
+/// error (#4679), also where a foreign library has the name: the capability would pass as the
+/// library's, which is shared.
+#[test]
+fn a_module_that_cannot_be_read_hides_no_capability() {
+    let root = manifest("@t/p", ", capabilities=[\"c\"], allow_ffi=[\"@t/p\"]");
+    let counting = "pub def one() -> bool uses c:\n    \"\"\"One.\"\"\"\n    return True\n";
+    let main = branches_of("counting", "one");
+    let library = "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int\n";
+    let files: [(&str, &[u8]); 5] = [
+        ("package.yag", root.as_bytes()),
+        ("src/counting.yag", counting.as_bytes()),
+        ("src/main.yag", main.as_bytes()),
+        ("src/caps.yag", b"@capability\npub trait \xff"),
+        ("ffi/ext.yn", library.as_bytes()),
+    ];
+    for files in [&files[..], &files[..4]] {
+        let (ok, text) = check_file(files, "src/main.yag");
+        assert!(!ok, "{text}");
+        assert!(text.contains("src/caps.yag: stream did not"), "{text}");
+        assert!(codes(&text).is_empty(), "{text}");
+    }
+}
+
+/// A link in `src/` is the module that it leads to, and one that leads nowhere is a module that
+/// cannot be read (#4679).
+#[cfg(unix)]
+#[test]
+fn a_linked_module_hides_no_capability() {
+    let root = manifest("@t/p", ", capabilities=[\"c\"], allow_ffi=[\"@t/p\"]");
+    let main = branches_of("counting", "one");
+    let dir = tempfile::tempdir().unwrap();
+    for (rel, text) in [
+        ("package.yag", &root[..]),
+        (
+            "src/counting.yag",
+            "pub def one() -> bool uses c:\n    \"\"\"One.\"\"\"\n    return True\n",
+        ),
+        ("src/main.yag", &main),
+        (
+            "ffi/ext.yn",
+            "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int\n",
+        ),
+    ] {
+        let file = dir.path().join(rel);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("caps.yag");
+    std::os::unix::fs::symlink(&target, dir.path().join("src/caps.yag")).unwrap();
+    let check = || {
+        let out = Command::new(common::yan())
+            .args(["check", "src/main.yag"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+    };
+    let text = check();
+    assert!(text.contains("src/caps.yag: No such file"), "{text}");
+    std::fs::write(&target, USER_C).unwrap();
+    let text = check();
     assert_eq!(codes(&text), ["E402"], "{text}");
 }

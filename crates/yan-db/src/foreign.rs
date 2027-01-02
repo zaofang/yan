@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use yan_core::discovery::kind;
+use yan_core::discovery::{is_file, kind};
 
 /// An extern library and the object it links (`lib zlib` with `link "z"`; `link` defaults to `name`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,13 +93,13 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
     if !kind(dir).is_ok_and(|ty| ty.is_dir()) {
         return;
     }
-    // Discovery skips links (#3211); under a served root a linked module stays listed so that
-    // reading it is refused and the refusal reported.
+    // Discovery skips links to directories (#3211); under a served root every link stays listed so
+    // that reading it is refused and the refusal reported.
     for p in crate::graph::children(dir, served) {
         let Ok(ty) = kind(&p) else { continue };
         if ty.is_dir() {
             collect(&p, served, out);
-        } else if (ty.is_file() || served.is_some())
+        } else if (is_file(&p, ty) || served.is_some())
             && p.extension().is_some_and(|x| x == "yn" || x == "yag")
             && !crate::layout::is_overlay(&p)
         {

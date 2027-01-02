@@ -2,7 +2,7 @@
 //! path of each file, and the layout errors. One function maps a path to its place, so no tool derives
 //! a module name from a file stem again.
 
-use yan_core::discovery::kind;
+use yan_core::discovery::{is_file, kind};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -276,8 +276,8 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
     if !kind(dir).is_ok_and(|ty| ty.is_dir()) {
         return;
     }
-    // Discovery skips links (#3211); under a served root a linked module stays listed so that
-    // reading it is refused and the refusal reported.
+    // Discovery skips links to directories (#3211); under a served root every link stays listed so
+    // that reading it is refused and the refusal reported.
     for p in crate::graph::children(dir, served) {
         if p.file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with('.'))
@@ -287,7 +287,7 @@ fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
         let Ok(ty) = kind(&p) else { continue };
         if ty.is_dir() {
             collect(&p, served, out);
-        } else if (ty.is_file() || served.is_some())
+        } else if (is_file(&p, ty) || served.is_some())
             && matches!(p.extension().and_then(|x| x.to_str()), Some("yn" | "yag"))
             && !is_overlay(&p)
         {

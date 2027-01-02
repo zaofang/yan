@@ -64,6 +64,8 @@ struct Found {
     /// The modules that declare a user capability's trait of the name.
     users: Vec<String>,
     library: bool,
+    /// The modules that do not load, so may declare one unseen.
+    unread: BTreeSet<String>,
 }
 
 impl Linker<'_> {
@@ -133,6 +135,10 @@ impl Linker<'_> {
                 }
             }
             found = self.declared_in(own, t, scope);
+            // A module that does not load may be the one that declares it (#4679).
+            if found.users.is_empty() {
+                self.unread.append(&mut found.unread);
+            }
             let linked = |m: &String| self.done.contains(&(m.clone(), t.to_owned()));
             match found.users.iter().any(linked) {
                 true => found.users.retain(linked),
@@ -170,7 +176,10 @@ impl Linker<'_> {
             } else {
                 match self.look(&m) {
                     Some(hir) => (declares_trait(&hir.items, t), holds_library(&hir.items, t)),
-                    None => (false, false),
+                    None => {
+                        found.unread.insert(m);
+                        continue;
+                    }
                 }
             };
             if user {
@@ -196,8 +205,8 @@ impl Linker<'_> {
     }
 
     /// The HIR of `module`, loaded as [`Linker::module`] loads it, except that one that does not
-    /// load is not recorded as unread: a module looked in for a trait it may not hold stops
-    /// nothing.
+    /// load is not recorded as unread: that it may hold the trait matters only where no other
+    /// module does.
     fn look(&mut self, module: &str) -> Option<&j::Module> {
         if !self.mods.contains_key(module) {
             let m = (self.env.load)(module);
