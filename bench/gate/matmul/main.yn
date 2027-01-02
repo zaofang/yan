@@ -1,0 +1,31 @@
+--- The product of two square matrices held row by row, filled from the input's seed.
+
+fill(n: int, seed: int) -> List[float] =
+  var x = seed
+  var out: List[float] = []
+  for _ in range(0, n * n)
+    x = (x * 1103515245 + 12345) % 2147483648
+    out.append(float(x % 1000) / 1000.0)
+  out
+
+multiply(a: List[float], b: List[float], n: int) -> List[float] =
+  var c = [0.0] * (n * n)
+  for i in range(0, n)
+    for k in range(0, n)
+      let x = a[i * n + k]
+      for j in range(0, n)
+        c[i * n + j] += x * b[k * n + j]
+  c
+
+main() uses io =
+  let words = io.read_all().split()
+  let n = words[0].parse_int() else 0
+  let seed = words[1].parse_int() else 0
+  let c = multiply(a: fill(n: n, seed: seed), b: fill(n: n, seed: seed + 1), n: n)
+  var trace = 0.0
+  var total = 0.0
+  for i in range(0, n)
+    trace += c[i * n + i]
+  for x in c
+    total += x
+  io.print("\(trace:.6f) \(total:.6f)")

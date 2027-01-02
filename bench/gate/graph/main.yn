@@ -1,0 +1,59 @@
+--- A graph of nodes that name each other by handle: a breadth-first walk from several starts, then the same after a
+--- third of the nodes are removed.
+
+type Node = { id: int, next: List[Handle[Node]], seen: int, depth: int }
+
+next(var x: int) -> int =
+  x = (x * 1103515245 + 12345) % 2147483648
+  x // 65536
+
+build(n: int, edges: int, seed: int) -> Pool[Node, Node] =
+  var x = seed
+  var g: Pool[Node, Node] = collections.pool()
+  var at: List[Handle[Node]] = []
+  for i in range(0, n)
+    at.append(g.insert(Node(id: i, next: [], seen: -1, depth: 0)))
+  for _ in range(0, edges)
+    let a = (next(&x) * 32768 + next(&x)) % n
+    let b = (next(&x) * 32768 + next(&x)) % n
+    g.at(at[a]).next.append(at[b].copy())
+  g
+
+--- The number of nodes reached from `start` and the sum of their depths.
+walk(var g: Pool[Node, Node], start: Handle[Node], round: int) -> (int, int) =
+  var queue = [start.copy()]
+  g.at(start).seen = round
+  g.at(start).depth = 0
+  var head = 0
+  var sum = 0
+  while head < queue.len()
+    let h = queue[head].copy()
+    head += 1
+    let depth = g.at(h).depth
+    sum += depth
+    for k in range(0, g.at(h).next.len())
+      let to = g.at(h).next[k].copy()
+      if g.has(to) and g.at(to).seen != round
+        g.at(to).seen = round
+        g.at(to).depth = depth + 1
+        queue.append(to)
+  (queue.len(), sum)
+
+walks(var g: Pool[Node, Node], round: int) uses io =
+  let starts = g.handles()
+  for i in range(0, 4)
+    let (reached, depths) = walk(&g, starts[i * 1000], round + i)
+    io.print("\(g.at(starts[i * 1000]).id) \(reached) \(depths)")
+
+main() uses io =
+  let words = io.read_all().split()
+  let n = words[0].parse_int() else 0
+  let edges = words[1].parse_int() else 0
+  let seed = words[2].parse_int() else 0
+  var g = build(n: n, edges: edges, seed: seed)
+  walks(&g, 0)
+  for h in g.handles()
+    if g.at(h).id % 3 == 1
+      let _ = g.remove(h)
+  io.print("left \(g.len())")
+  walks(&g, 4)

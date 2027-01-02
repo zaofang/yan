@@ -1,9 +1,9 @@
 # Benchmarks
 
-The benchmark set of spec 23 (R389) lives here. Each directory under `programs/` holds one program in
+The benchmark set of spec 23 (R389), which decides the M2a gate, is `gate/` (below). Each directory under `programs/` holds one program in
 Yan Core text (`main.yir`), typed Python (`main.py`) and Rust (`main.rs`). All three use the same
 algorithm and input size and assert the same result, so a wrong answer fails the run instead of
-producing a fast time. Zig and C versions join when the M2a gate needs them.
+producing a fast time.
 
 ```sh
 cargo build --release -p yan-cli
@@ -18,6 +18,35 @@ Times are median wall times minus the median time of the same language's `startu
 Rust is built with `-C opt-level=3 -C overflow-checks=on`, matching the gate's "overflow checks on".
 Below about a millisecond the Rust time is timer noise, and the report marks those ratios as lower
 bounds.
+
+## The M2a gate
+
+`gate/` has eight programs in Yan, Rust, C and Zig, each with an input to tune on, one to check with, and one that
+decides, which is drawn from the hash of the measured commit ([RFC 0269](../rfcs/0269-the-m2a-benchmark-gate.md)).
+`gate/run.py` builds a program in each language for release, compares what they print, and then takes the wall time
+of the whole process in rounds of them all. A mean passes where the upper end of its interval does (RFC 0269 D3).
+
+```sh
+python bench/gate/run.py --zig path/to/zig                      # the tuning inputs, 11 runs
+python bench/gate/run.py --zig path/to/zig --set check --runs 21   # other sizes and seeds
+python bench/gate/run.py --zig path/to/zig --set verdict --runs 21 # the inputs that decide: once a verdict
+python bench/gate/run.py --langs yan --callgrind lexer          # instructions, for work on the compiler
+```
+
+It needs the repository's rustc 1.97 (LLVM 22.1.6), Zig 0.17.1, whose `zig cc` is clang 22.1.8 and compiles the C
+programs, and a `yan` with its release generator beside it. Run it on a host that does nothing else. A second
+figure against Rust, with a fast hash in the programs that hash, decides nothing (RFC 0269 D4).
+
+| Program | Exercises |
+|---|---|
+| `nbody` | floats in records, square roots |
+| `matmul` | floats in flat lists, nested loops |
+| `sieve` | a list of flags, strides |
+| `query` | tables as a list a column: a filter, a hash join, two groupings, a sort |
+| `json` | a service: reads a request a line, keeps state, writes an answer |
+| `lexer` | a parser without copies over bytes |
+| `graph` | `Pool` and `Handle`, a search from many starts |
+| `ring` | a ring buffer |
 
 <!-- coderabbit-ai-generated:v1 -->
 
