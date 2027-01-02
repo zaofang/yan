@@ -1,7 +1,7 @@
 # Yan development laws
 
 Source: study "Yan development laws and phased plans", 2026-11-08.
-Rules summarised in [CLAUDE.md](../CLAUDE.md); the open gate issues are #776 (DL11), #3744 (DL10) and #5000 (DL1, DL9, DL16); their parent #770 is closed.
+Rules summarised in [CLAUDE.md](../CLAUDE.md); the open gate issues are #3744 (DL10) and #5000 (DL1, DL9, DL16); their parent #770 is closed.
 
 The order is fixed: 1. get it working, 2. get it right, 3. make it fast. The laws make that order checkable.
 They are named DL to keep them apart from the spec's design laws. Status: Gated = a check exists; Partial =
@@ -21,7 +21,7 @@ a check exists with a hole; None = prose only, a gate issue exists.
 | DL8 New code lands whole | Every new diagnostic lands with its crate symbol, catalogue entry and one case in the same PR set. | Drift gate #755: `rows.py check` blocks code-map and catalogue drift; crate-symbol and case checks still open | Partial |
 | DL9 Definition of done | Works = runs on interpreter and native, both outputs attached. Right = conformance case exists, differential clean, spec row and code agree. Fast = callgrind figure against a recorded baseline. A PR states its stage. | PR template checklist; stage checked by the lead at merge. The template has the checklist, no check reads it (#5000) | Partial |
 | DL10 Perf claims | Only callgrind instruction counts, recorded in the PR, against a committed baseline. Wall time is advisory. A Rust-class claim needs a measured native figure against Rust on named programs. | `bench-summary` job; baseline refresh #759 with a regression budget | Partial |
-| DL11 Capabilities and determinism are not traded | No optimization or backend may change observable results under deterministic handlers. `unsafe` stays in std and `ffi` modules. | `ub` and semver families; `formal/drt.py`; repeat-run and thread-count matrix in CI | Partial |
+| DL11 Capabilities and determinism are not traded | No optimization or backend may change observable results under deterministic handlers. `unsafe` stays in std and `ffi` modules. | `ub` and semver families; `formal/drt.py`; `tools/threadmatrix.py` in the merge queue: each program twice at each thread count, and each `ub` program twice at three seeds | Gated |
 | DL12 Frozen names | A frozen name changes only by RFC and a lead card. A retired name may not appear outside an allowlisted archive. | `tools/names_lint.py` with the retired-name list and archive allowlist in `tools/names_allow.toml` (#1028) | Gated |
 | DL13 Seams | No new code in the three giant lowering files without a split plan; new lowering goes in a new module. | `tools/line_ratchet.py`, cap 3,000 lines per file (#1028); split #757 | Gated |
 | DL14 Dated facts | Every number in a report or README carries a commit and date. Progress and coverage figures are CI-generated. Older than 7 days is stale. | `tools/lint_reports.py` in CI: commit and date on report heads and README figures, stale reports listed; coverage is generated in CI (`tools/conform.py --coverage`), never committed | Gated |
