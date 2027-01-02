@@ -122,7 +122,7 @@ fn reaches(calls: &[HashSet<FuncId>], g: FuncId, to: FuncId) -> bool {
 
 /// The blocks of `f` that go back to a block they came from, with that block: at least one on
 /// each cycle.
-fn back_edges(f: &Func) -> Vec<(BlockId, BlockId)> {
+pub(crate) fn back_edges(f: &Func) -> Vec<(BlockId, BlockId)> {
     #[derive(Clone, Copy, PartialEq)]
     enum At {
         New,

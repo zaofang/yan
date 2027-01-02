@@ -1849,6 +1849,26 @@ pub struct Func {
     pub blocks: Vec<Block>,
 }
 
+impl Func {
+    /// Whether it goes over a value that holds others of its type, to drop, copy, show or compare
+    /// them, and so was made for no function of the program.
+    pub fn is_walk(&self) -> bool {
+        self.name.starts_with("knot.")
+    }
+
+    /// The jumps that end a turn of a loop, each from a block to one it came from: at least one on
+    /// each cycle.
+    pub fn back_edges(&self) -> Vec<(BlockId, BlockId)> {
+        poll::back_edges(self)
+    }
+
+    /// Whether it is the entry of a program whose `main` can fail, which calls `main` and shows
+    /// what it failed with.
+    pub fn is_wrapper(&self) -> bool {
+        self.name == "yan.main"
+    }
+}
+
 impl RtFn {
     /// Whether it calls a C function of the program's choice.
     pub fn calls_c(self) -> bool {

@@ -1991,6 +1991,48 @@ mod tests {
     }
 
     #[test]
+    fn a_test_that_can_fail_has_the_depth_of_one_that_cannot() {
+        // The lowering wraps a `main` that can fail, and the wrapper's call of it is no call of
+        // the program (#4122).
+        let src = "class Bad:\n    n: int\n\n\
+                   def down(n: int) -> int:\n    if n == 0:\n        return 0\n    \
+                   return down(n - 1)\n\n\
+                   def need(n: int) -> int fail Bad:\n    if n < 0:\n        fail Bad(n)\n    return n\n\n\
+                   def test_at() -> None fail Bad:\n    assert down(need(999)?) == 0\n\n\
+                   def test_past() -> None fail Bad:\n    assert down(need(1000)?) == 0\n";
+        let m = engines_module(src);
+        for (fname, want) in [("test_at", "pass"), ("test_past", "depth")] {
+            let (interp, machine, _) = verdicts(&m, fname, None, yan_interp::Limits::default());
+            assert_eq!(interp, want, "{fname} on the interpreter");
+            assert_eq!(machine, want, "{fname} on the machine");
+        }
+    }
+
+    #[test]
+    fn a_walk_over_a_long_chain_charges_neither_depth_nor_steps() {
+        // Showing, comparing, copying and dropping a chain calls a function for each link in MIR,
+        // and the interpreter does all of it in the call that asks (#4122).
+        let src = "type Node = End(z: int) | Cons(value: int, next: Node)\n\n\
+                   def chain(n: int) -> Node:\n    head: Node = End(0)\n    \
+                   for i in range(n):\n        head = Cons(i, head)\n    return head\n\n\
+                   def test_chain():\n    c = chain(2000)\n    d = c.copy()\n    \
+                   assert c == d\n    assert len(f\"{c}\") > 2000\n";
+        let m = engines_module(src);
+        let (interp, machine, spent) =
+            verdicts(&m, "test_chain", None, yan_interp::Limits::default());
+        assert_eq!((&*interp, &*machine), ("pass", "pass"));
+        for (steps, want) in [(spent, "pass"), (spent - 1, "steps")] {
+            let limits = yan_interp::Limits {
+                steps,
+                ..yan_interp::Limits::default()
+            };
+            let (interp, machine, _) = verdicts(&m, "test_chain", None, limits);
+            assert_eq!(interp, want, "{steps} steps on the interpreter");
+            assert_eq!(machine, want, "{steps} steps on the machine");
+        }
+    }
+
+    #[test]
     fn generating_a_case_charges_the_steps_the_interpreter_charges() {
         // The interpreter draws with no step budget of its own: a case charges one step and one
         // for each value and element drawn (`yan_core::arbitrary::kind::STEP`), so the machine
