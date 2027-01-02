@@ -1,0 +1,4 @@
+pub def main() -> None uses env, io:
+    io.print("a")
+    home = env.var("HOME")
+    io.print("b")

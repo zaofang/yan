@@ -485,6 +485,7 @@ pub fn replay_run(bytes: &[u8]) -> Result<(), String> {
         polls: HashMap::new(),
     });
     crate::waits::replay();
+    at_exit(write_left);
     Ok(())
 }
 
@@ -684,17 +685,44 @@ extern "C" fn write_record() {
 /// the process ends, however it ends (normal exit, `exit`, a panic's exit).
 #[cfg(feature = "hosted")]
 pub fn record_run(path: std::path::PathBuf) {
+    state().recs.run = Some(Rec::default());
+    crate::waits::record();
+    RECORD_TO.get_or_init(|| path);
+    at_exit(write_record);
+}
+
+/// Calls `f` when the process ends, however it ends.
+#[cfg(feature = "hosted")]
+fn at_exit(f: extern "C" fn()) {
     #[cfg(unix)]
     use libc::atexit;
     #[cfg(not(unix))]
     unsafe extern "C" {
         fn atexit(f: extern "C" fn()) -> core::ffi::c_int;
     }
-    state().recs.run = Some(Rec::default());
-    crate::waits::record();
-    RECORD_TO.get_or_init(|| path);
-    // SAFETY: `write_record` is a plain `extern "C"` function with no arguments.
-    unsafe { atexit(write_record) };
+    // SAFETY: `f` is a plain `extern "C"` function with no arguments.
+    unsafe { atexit(f) };
+}
+
+/// Writes to stdout, which the program of a replay leaves alone, how the trace file goes on where
+/// the run ended, if it does (R1484): the first entry left, by task.
+#[cfg(feature = "hosted")]
+extern "C" fn write_left() {
+    let st = state();
+    let Some(f) = &st.from else { return };
+    let left = f
+        .table
+        .streams
+        .iter()
+        .filter(|(t, s)| f.table.at(t) < s.len());
+    let path = |t: &str| -> Vec<usize> { t.split('.').filter_map(|i| i.parse().ok()).collect() };
+    if let Some((task, _)) = left.min_by_key(|(t, _)| path(t)) {
+        let d = f
+            .table
+            .differs(task, crate::panic_text::END_OF_RUN.to_owned());
+        let text = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
+        println!("panic(diverged): {text}");
+    }
 }
 
 /// The trace file of the recording (7.6): header, then every entry of the root task.

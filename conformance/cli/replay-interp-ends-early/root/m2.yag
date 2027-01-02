@@ -1,0 +1,2 @@
+pub def main() -> None uses env, io:
+    io.print("a")

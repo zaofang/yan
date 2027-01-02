@@ -58946,6 +58946,43 @@
    }
   },
   {
+   "path": "cli/replay-interp-ends-early",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1714",
+    "R1484"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1714",
+     "R1484"
+    ],
+    "note": "a program that ends before the trace does is a divergence, which names the first operation left, on the interpreter (#5227)",
+    "commands": [
+     [
+      "run",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m2.yag"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/replay-interp-of-a-recorded-panic",
    "kind": "cli",
    "milestone": "M2a",
@@ -59058,6 +59095,45 @@
       "m.yag"
      ]
     ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-ends-early",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1714",
+    "R1484"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1714",
+     "R1484"
+    ],
+    "note": "a program that ends before the trace does is a divergence, which names the first operation left, in native code (#5227)",
+    "commands": [
+     [
+      "run",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m2.yag"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M2a"
    }
   },

@@ -154,9 +154,13 @@ fn natively(trace: &Path, file: &Path, args: &[String]) -> Result<String, String
     let text = String::from_utf8_lossy(&out.stderr);
     let text = text.trim_end();
     let first = text.lines().next().unwrap_or_default();
-    let ran = out.stdout.starts_with(STARTED.as_bytes());
+    let said = String::from_utf8_lossy(&out.stdout);
+    let ran = said.starts_with(STARTED);
+    // A run that ended before its trace did says so last.
+    let left = said.lines().last().filter(|l| l.starts_with(DIVERGED));
     match out.status.code() {
         _ if !ran || first.starts_with("yan: ") => Err(text.trim_start_matches("yan: ").to_owned()),
+        _ if let (Some(l), false) = (left, first.starts_with(DIVERGED)) => Ok(l.to_owned()),
         Some(0) => Ok("returned".into()),
         Some(_) if first.starts_with("panic(") => Ok(first.to_owned()),
         Some(_) => Ok(format!("failed: {text}")),

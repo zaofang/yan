@@ -179,6 +179,24 @@ impl Replay {
         (at, entry.map_or_else(|| "end of trace".into(), named))
     }
 
+    /// The panic of a run that ended before the trace of a file did: the first entry left, by task.
+    pub(crate) fn ended(&self) -> R<()> {
+        let at = |t: &[usize]| self.cursor.get(t).copied().unwrap_or(0);
+        let left = self.streams.iter().filter(|(t, s)| at(t) < s.len());
+        let Some(task) = left.map(|(t, _)| t).min() else {
+            return Ok(());
+        };
+        let (index, expected) = self.expected(task);
+        let (task, got) = (
+            crate::record::task_path(task),
+            yan_rt::panic_text::END_OF_RUN,
+        );
+        crate::panic_with(
+            "diverged",
+            yan_rt::panic_text::diverged(index, &task, &expected, got),
+        )
+    }
+
     /// The recorded result of the next operation of `task`, which must be `id` with arguments of
     /// digest `args`, or how the two differ.
     pub(crate) fn take(&mut self, id: Id, task: &[usize], args: i128) -> Result<&[u8], Value> {

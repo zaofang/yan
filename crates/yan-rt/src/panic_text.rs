@@ -606,6 +606,9 @@ pub fn no_group(name: &str) -> String {
     format!("the pattern has no group named `{name}`")
 }
 
+/// What a run did where its trace holds another operation: it ended (R1484).
+pub const END_OF_RUN: &str = "the end of the run";
+
 /// A `diverged` panic (R1202): operation `index` of task `task` replayed as `got` where the
 /// trace holds `expected`.
 pub fn diverged(index: impl core::fmt::Display, task: &str, expected: &str, got: &str) -> String {

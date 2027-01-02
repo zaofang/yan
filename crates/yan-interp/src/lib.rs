@@ -1600,6 +1600,13 @@ fn entry_in(
     {
         *buf = file;
     }
+    let ran = matches!(&r, Ok(_) | Err(Stop::Panic(_)));
+    if let (true, Some(replay)) = (ran, vm.it.replays.first())
+        && !replay.made
+        && !matches!(&r, Err(Stop::Panic(p)) if p.kind == "diverged")
+    {
+        replay.ended()?;
+    }
     let r = r?.0;
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).
     if let (Err(Value::Data { name, .. }), true) = (&r, f == "main")
