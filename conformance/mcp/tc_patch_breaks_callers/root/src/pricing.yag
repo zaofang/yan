@@ -1,0 +1,5 @@
+"""Prices."""
+
+pub def tot(a: int, b: int) -> int:
+    """`a` and `b` together."""
+    return a + b

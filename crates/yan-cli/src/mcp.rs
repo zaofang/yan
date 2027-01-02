@@ -14,6 +14,7 @@ use yan_db::Loaded;
 use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, finish};
 use yan_interp::{Limits, Stop};
 
+use crate::breaks;
 use crate::examples::{self, Kind};
 use crate::patch::{self, Ops};
 use crate::w806::{self, Status};
@@ -268,7 +269,9 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                         was.push(w);
                     }
                 }
-                Ok(patch::introduced(&was, now))
+                let mut new = patch::introduced(&was, now);
+                breaks::elsewhere(&mut db.borrow_mut(), p, before, after, &mut new)?;
+                Ok(new)
             };
             // `check_patch` and `apply_patch` apply `auto` fixes before they answer, so the model
             // sees only diagnostics that need judgment (R295).
@@ -1352,7 +1355,7 @@ mod tests {
         std::fs::write(dir.join("src/m.yag"), "pub def f() -> int:\n    return 1\n").unwrap();
         std::fs::write(
             dir.join("src/n.yag"),
-            "pub def g() -> int:\n    return m.f()\n",
+            "pub def g() -> int:\n    return m.h()\n",
         )
         .unwrap();
         let s = Server::new(&dir, false);
@@ -1365,16 +1368,16 @@ mod tests {
                 .count()
         };
         let r = tool(&s, "check", json!({"name": "src.n"}));
-        assert_eq!(errors(&r), 0, "{r}");
-        let body = "pub def f() -> str:\n    return \"one\"\n";
+        assert_eq!(errors(&r), 1, "{r}");
+        let body = "pub def h() -> int:\n    return 2\n";
         let r = tool(&s, "apply_patch", json!({"module": "src.m", "patch": body}));
         assert_eq!(r["structuredContent"]["written"], true, "{r}");
         let r = tool(&s, "check", json!({"name": "src.n"}));
-        assert_eq!(errors(&r), 1, "{r}");
+        assert_eq!(errors(&r), 0, "{r}");
         let r = tool(&s, "undo", json!({}));
         assert_eq!(r["structuredContent"]["ok"], true, "{r}");
         let r = tool(&s, "check", json!({"name": "src.n"}));
-        assert_eq!(errors(&r), 0, "{r}");
+        assert_eq!(errors(&r), 1, "{r}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -5,6 +5,7 @@
 
 pub mod closure;
 mod dep_libraries;
+mod dependents;
 pub mod docs;
 mod foreign;
 mod graph;
@@ -13,6 +14,7 @@ mod layout;
 mod link;
 mod unit;
 mod variants;
+pub use dependents::dependents;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};

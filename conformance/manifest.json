@@ -53844,6 +53844,28 @@
    }
   },
   {
+   "path": "mcp/tc_patch_breaks_callers",
+   "kind": "mcp",
+   "milestone": "M2b",
+   "spec": [
+    "18.3"
+   ],
+   "rows": [
+    "R1718"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.3",
+    "rows": [
+     "R1718"
+    ],
+    "server": "toolchain",
+    "note": "check_patch and apply_patch refuse a patch that breaks calls in another module and name each, and a patch that breaks none still applies after them (#4853)",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "mcp/tc_search_type",
    "kind": "mcp",
    "milestone": "M1",
@@ -57770,6 +57792,33 @@
     ],
     "exit": 101,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/patch-check-names-broken-callers",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "18.3"
+   ],
+   "rows": [
+    "R1718"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.3",
+    "rows": [
+     "R1718"
+    ],
+    "note": "a checked patch that gives a function a third parameter is refused with every call it breaks, in another module and in the tests (#4853)",
+    "command": [
+     "patch",
+     "p.json",
+     "--check"
+    ],
+    "exit": 1,
+    "milestone": "M2b"
    }
   },
   {

@@ -1,0 +1,5 @@
+spec = "18.3"
+rows = ["R1718"]
+server = "toolchain"
+note = "check_patch and apply_patch refuse a patch that breaks calls in another module and name each, and a patch that breaks none still applies after them (#4853)"
+milestone = "M2b"

@@ -1,0 +1,6 @@
+{
+  "module": "src.pricing",
+  "replace": [
+    "pub def tot(a: int, b: int, c: int) -> int:\n    \"\"\"`a`, `b` and `c` together.\"\"\"\n    return a + b + c"
+  ]
+}
