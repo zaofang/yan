@@ -1,0 +1,18 @@
+# spec: 4.3, 3.5
+# rows: R1715
+# note: a call that takes one value of a dict twice under two equal keys panics before it runs (#5176)
+# stdout:
+# before
+# panic: exclusivity
+# exit: 101
+
+def both(var a: list[int], var b: list[int]) -> None:
+    a.append(1)
+    b.append(2)
+
+pub def main() uses io:
+    d = {"ab": [1]}
+    k = "a"
+    io.print("before")
+    both(&d["ab"], &d[k + "b"])
+    io.print(f"{d}")

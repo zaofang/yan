@@ -8,7 +8,7 @@
 //! record, a sum, a `Map` or a `Set`, is E201 at the index too (RFC 0231 D3).
 
 use yan_core::ast::{Atom, Named, Place, Proj, Type};
-use yan_core::lent::{elem_ty, place_ty};
+use yan_core::lent::{elem_ty, entry_ty, place_ty};
 use yan_core::type_text;
 
 use crate::Cx;
@@ -31,8 +31,10 @@ impl Cx<'_, '_> {
     /// projection indexes a type Yan Core indexes (`elem_ty`), and E201 at it where the type is
     /// one the module can name and Yan Core does not index (RFC 0231 D3). `got` is the index's
     /// type text, as `atom` reads it.
-    pub(crate) fn index_is_int(&mut self, p: &Place, k: usize, got: Option<String>) {
-        let Some(Proj::Index(at)) = p.projs.get(k) else {
+    ///
+    /// The key of `m[key k]` has the map's key type, and `m` is a map (RFC 0280).
+    pub(crate) fn operand_fits(&mut self, p: &Place, k: usize, got: Option<String>) {
+        let Some((pr, at)) = p.projs.get(k).and_then(|pr| Some((pr, pr.operand()?))) else {
             return;
         };
         let Some(root) = self.root_ty(&p.root) else {
@@ -44,15 +46,20 @@ impl Cx<'_, '_> {
         while let Type::Refined { ty, .. } = t {
             t = *ty;
         }
-        if matches!(&t, Type::Named(n) if elem_ty(n).is_some()) {
-            self.compatible(&scalar("i64"), got, at.span());
+        let want = match (pr, &t) {
+            (Proj::Index(_), Type::Named(n)) => elem_ty(n).map(|_| scalar("i64")),
+            (Proj::Entry(..), Type::Named(n)) => entry_ty(n).map(|(k, _)| k.clone()),
+            _ => None,
+        };
+        if let Some(want) = want {
+            self.compatible(&want, got, at.span());
         } else if self.named_values(&t) {
+            let key = match pr {
+                Proj::Entry(..) => "E201.not_keyed",
+                _ => "E201.not_indexed",
+            };
             let t = type_text(&t).to_string();
-            self.err(
-                "E201",
-                at.span(),
-                yan_diag::message("E201.not_indexed", &[("t", &t)]),
-            );
+            self.err("E201", at.span(), yan_diag::message(key, &[("t", &t)]));
         }
     }
 }

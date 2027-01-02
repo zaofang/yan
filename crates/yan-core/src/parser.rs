@@ -1652,7 +1652,16 @@ impl Parser<'_> {
             } else if self.is_punct("[") && self.same_line() {
                 let open = self.pos;
                 self.bump();
-                projs.push(Proj::Index(self.atom()?));
+                let entry = matches!(self.peek_at(0), Tok::Name(n) if n == "key")
+                    && !matches!(self.peek_at(1), Tok::Punct("]"));
+                projs.push(if entry {
+                    self.bump();
+                    let k = self.atom()?;
+                    self.expect_punct(":")?;
+                    Proj::Entry(k, self.ty()?)
+                } else {
+                    Proj::Index(self.atom()?)
+                });
                 self.close("]", open)?;
             } else {
                 return Ok(Place {

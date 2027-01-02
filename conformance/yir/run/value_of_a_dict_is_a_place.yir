@@ -1,0 +1,64 @@
+-- spec: 3.5
+-- rows: R1715
+-- note: `m[key k: K]` is the value that a dict or a sorted dict holds under `k`: it is read, written, lent `inout`, and the parts after it go on from it, below a list too; no write of it inserts or moves an entry (#5176)
+-- stdout:
+-- 3
+-- {'a': 5, 'b': 2}
+-- sorted_dict({1: P(n=8, xs=[4, 9]), 2: P(n=0, xs=[])})
+-- [{1: {'x': 7}}]
+
+module conf.value_of_a_dict_is_a_place
+
+record P { n: i64, xs: List[i64] }
+
+fn bump(inout x: i64) -> Unit {
+    let y: i64 = add_checked_i64(let x, let 2)
+    x = y
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var m: Map[Str, i64] = std.dict.new[Str, i64]()
+    std.dict.insert[Str, i64](inout m, sink "a", sink 1)
+    std.dict.insert[Str, i64](inout m, sink "b", sink 2)
+    bump(inout m[key "a": Str])
+    let a: i64 = m[key "a": Str]
+    let sa: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let sa)
+    let k: Str = "a"
+    m[key k: Str] = 5
+    let sm: Str = std.fmt.show[Map[Str, i64]](let m)
+    std.io.print(cap io, let sm)
+    var s: SortedMap[i64, P] = std.prelude.sorted_dict[i64, P]()
+    filled(inout s)
+    s[key 1: i64].n = 8
+    grow(inout s[key 1: i64].xs)
+    let ss: Str = std.fmt.show[SortedMap[i64, P]](let s)
+    std.io.print(cap io, let ss)
+    var in_: Map[Str, i64] = std.dict.new[Str, i64]()
+    std.dict.insert[Str, i64](inout in_, sink "x", sink 5)
+    var mid: Map[i64, Map[Str, i64]] = std.dict.new[i64, Map[Str, i64]]()
+    std.dict.insert[i64, Map[Str, i64]](inout mid, sink 1, sink in_)
+    var l: List[Map[i64, Map[Str, i64]]] = std.list.new[Map[i64, Map[Str, i64]]]()
+    std.list.append[Map[i64, Map[Str, i64]]](inout l, sink mid)
+    bump(inout l[0][key 1: i64][key "x": Str])
+    let sl: Str = std.fmt.show[List[Map[i64, Map[Str, i64]]]](let l)
+    std.io.print(cap io, let sl)
+    ret ()
+}
+
+fn grow(inout xs: List[i64]) -> Unit {
+    std.list.append[i64](inout xs, sink 9)
+    ret ()
+}
+
+fn filled(inout s: SortedMap[i64, P]) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 4)
+    let ys: List[i64] = std.list.new[i64]()
+    let two: P = P { n: 0, xs: ys }
+    let one: P = P { n: 1, xs: xs }
+    std.collections.sorted_dict.insert[i64, P](inout s, sink 2, sink two)
+    std.collections.sorted_dict.insert[i64, P](inout s, sink 1, sink one)
+    ret ()
+}

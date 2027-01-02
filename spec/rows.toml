@@ -4962,6 +4962,11 @@ topic = "what an export takes from C: numbers, a `char` and a sum without fields
 sections = "12.7"
 
 [[entry]]
+rows = "R1715"
+topic = "in Yan Core, `m[key k: K]` is the place of the value that a `Map` or a `SortedMap` holds under `k`, and the surfaces change and lend `m[k]` there; `exclusive_check[K]` compares two keys, and right after a passed check its two elements or values don't overlap (RFC 0280, #5176)"
+sections = "3.5, 4.3"
+
+[[entry]]
 rows = "R1677"
 topic = "what an export gives C: a value that is one register is the result, any other is written at an address after the arguments; with `fail E` the result is an `int32_t` status, 0 or the variant of E from 1, and an error that is more than its variant is written at a last address (RFC 0265 D4, D6, #4841)"
 sections = "12.7"

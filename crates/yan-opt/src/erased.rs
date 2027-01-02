@@ -129,7 +129,7 @@ pub fn has_generic_asserts(m: &Module) -> bool {
 }
 
 /// Whether a generic function or method of `m` indexes a dict or sorted dict at a key type that
-/// mentions one of its type parameters (`std.dict.index[K, V]`): a missing key shows as its
+/// mentions one of its type parameters (`std.dict.index[K, V]`, `m[key k: K]`): a missing key shows as its
 /// static type says (R884, R1495), which only the instance tells, so the interpreter's erased
 /// body would name `K` where native code shows the instance's key.
 pub fn has_generic_key_index(m: &Module) -> bool {
@@ -140,15 +140,26 @@ pub fn has_generic_key_index(m: &Module) -> bool {
         }
         let mut found = false;
         walk(it, &mut |_, n| {
-            if let Node::Call(c) = n
-                && matches!(
-                    c.path.join(".").as_str(),
-                    "std.dict.index" | "std.collections.sorted_dict.index"
-                )
-                && c.targs.first().is_some_and(|t| mentions(t, &ps))
-            {
-                found = true;
-            }
+            let keyed = |p: &Place| p.types().any(|t| mentions_ty(t, &ps));
+            found |= match n {
+                Node::Call(c) => {
+                    matches!(
+                        c.path.join(".").as_str(),
+                        "std.dict.index" | "std.collections.sorted_dict.index"
+                    ) && c.targs.first().is_some_and(|t| mentions(t, &ps))
+                }
+                Node::Arg(Arg::Place(p, _)) => keyed(p),
+                Node::Stmt(s) => match &s.kind {
+                    StmtKind::Assign { place, rhs, .. } => {
+                        keyed(place) || rhs.place().is_some_and(keyed)
+                    }
+                    StmtKind::Let { rhs, .. } | StmtKind::Rhs(rhs) => {
+                        rhs.place().is_some_and(keyed)
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
         });
         found
     })
@@ -186,22 +197,23 @@ fn type_params(it: &Item) -> Vec<&str> {
 }
 
 fn mentions(t: &TArg, ps: &[&str]) -> bool {
-    fn ty(t: &Type, ps: &[&str]) -> bool {
-        match t {
-            Type::Named(n) | Type::Dyn(n) => {
-                (n.path.len() == 1 && ps.contains(&n.path[0].as_str()))
-                    || n.args.iter().any(|a| mentions(a, ps))
-            }
-            Type::Tuple(xs) | Type::Union(xs) => xs.iter().any(|x| ty(x, ps)),
-            Type::Fn(f) => {
-                f.params.iter().any(|(_, x)| ty(x, ps))
-                    || ty(&f.ret, ps)
-                    || f.fail.as_deref().is_some_and(|x| ty(x, ps))
-            }
-            Type::Refined { ty: x, .. } => ty(x, ps),
+    matches!(t, TArg::Type(x) if mentions_ty(x, ps))
+}
+
+fn mentions_ty(t: &Type, ps: &[&str]) -> bool {
+    match t {
+        Type::Named(n) | Type::Dyn(n) => {
+            (n.path.len() == 1 && ps.contains(&n.path[0].as_str()))
+                || n.args.iter().any(|a| mentions(a, ps))
         }
+        Type::Tuple(xs) | Type::Union(xs) => xs.iter().any(|x| mentions_ty(x, ps)),
+        Type::Fn(f) => {
+            f.params.iter().any(|(_, x)| mentions_ty(x, ps))
+                || mentions_ty(&f.ret, ps)
+                || f.fail.as_deref().is_some_and(|x| mentions_ty(x, ps))
+        }
+        Type::Refined { ty, .. } => mentions_ty(ty, ps),
     }
-    matches!(t, TArg::Type(x) if ty(x, ps))
 }
 
 fn names_param(t: &TArg, ps: &[TParam]) -> bool {

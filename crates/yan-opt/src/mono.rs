@@ -682,6 +682,11 @@ impl<'a> Walk<'a> {
 
     fn call(&mut self, c: &mut Call) {
         self.targs(&mut c.targs);
+        for a in &mut c.args {
+            if let Arg::Place(p, _) = a {
+                p.types_mut().for_each(|t| self.ty(t));
+            }
+        }
         let Some(&def) = self.generic.get(&c.path.join(".")) else {
             let found = self
                 .impls
@@ -830,6 +835,7 @@ impl<'a> Walk<'a> {
                 }
             }
             StmtKind::Assign { place, rhs, .. } => {
+                place.types_mut().for_each(|t| self.ty(t));
                 self.rhs(rhs);
                 let ty = (self.locals.get(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.m, t, &place.projs));
@@ -906,12 +912,12 @@ impl<'a> Walk<'a> {
                 }
                 self.block(&mut c.body);
             }
-            Rhs::Atom(_)
-            | Rhs::Proj(_)
-            | Rhs::Copy(_)
-            | Rhs::Move(_)
-            | Rhs::Dyn { .. }
-            | Rhs::Widen { .. } => {}
+            Rhs::Proj(p)
+            | Rhs::Copy(p)
+            | Rhs::Move(p)
+            | Rhs::Dyn { place: p, .. }
+            | Rhs::Widen { place: p, .. } => p.types_mut().for_each(|t| self.ty(t)),
+            Rhs::Atom(_) => {}
         }
     }
 

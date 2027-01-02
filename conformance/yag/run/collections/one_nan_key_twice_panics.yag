@@ -1,0 +1,18 @@
+# spec: 4.3, 3.5
+# rows: R1715
+# note: two float keys of a sorted dict are told apart as the dict finds them, so a call that takes the value under a NaN twice panics, though a NaN is not `==` to itself (#5176)
+# stdout:
+# before
+# panic: exclusivity
+# exit: 101
+
+def both(var a: list[int], var b: list[int]) -> None:
+    a.append(1)
+    b.append(2)
+
+pub def main() uses io:
+    f: sorted_dict[float, list[int]] = sorted_dict()
+    f[math.nan] = [3]
+    io.print("before")
+    both(&f[math.nan], &f[math.nan])
+    io.print(f"{f}")

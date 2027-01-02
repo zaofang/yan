@@ -761,6 +761,10 @@ impl Map<'_> {
             match pr {
                 y::Proj::Field(_, s) => self.span(s),
                 y::Proj::Index(a) => self.atom(a),
+                y::Proj::Entry(a, t) => {
+                    self.atom(a);
+                    self.ty(t);
+                }
             }
         }
     }

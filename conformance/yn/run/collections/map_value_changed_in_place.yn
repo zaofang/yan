@@ -1,0 +1,32 @@
+-- spec: 3.5, 15.3
+-- rows: R1715, R438
+-- note: in Yan, `m[k]` of a `var` map is the place of the value that the map holds, so a method, a field and a `&` argument change it there, also below another map or a list (#5176)
+-- stdout:
+-- [0, 7, 4, 6, 8, 5, 3]
+-- 3 [3]
+-- {'x': {'y': [1, 2]}}
+-- [{'k': [0, 1]}]
+
+type P = { a: int, xs: List[int] }
+
+put(var xs: List[int], v: int) =
+  xs.append(v)
+
+pub main() uses io =
+  var l: Map[int, List[int]] = {0: [], 1: []}
+  for i in range(0, 10)
+    l[i % 2].append(i)
+  l[0].append(l[1].len())
+  put(&l[0], 3)
+  l[0][1] = 7
+  io.print("\(l[0])")
+  var q: Map[str, P] = {"a": P(a: 1, xs: [])}
+  q["a"].xs.append(3)
+  q["a"].a += 2
+  io.print("\(q["a"].a) \(q["a"].xs)")
+  var n: Map[str, Map[str, List[int]]] = {"x": {"y": [1]}}
+  n["x"]["y"].append(2)
+  io.print("\(n)")
+  var xs: List[Map[str, List[int]]] = [{"k": [0]}]
+  xs[0]["k"].append(1)
+  io.print("\(xs)")

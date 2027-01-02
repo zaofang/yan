@@ -1,0 +1,28 @@
+-- spec: 4.3
+-- rows: R1715
+-- note: two values of one dict overlap where no `exclusive_check` compares their keys: one that compares other keys, and one with another statement after it, show nothing (#5176)
+-- expect: E402 at 19:31
+-- expect: E402 at 26:31
+
+module conf.e402_values_of_one_dict
+
+fn both(inout x: Str, inout y: Str) -> Unit {
+    ret ()
+}
+
+fn text(let s: Str) -> i64 {
+    ret 1
+}
+
+fn unchecked(inout m: Map[Str, Str], let a: Str, let b: Str, let c: Str) -> Unit {
+    exclusive_check[Str](let a, let c)
+    both(inout m[key a: Str], inout m[key b: Str])
+    ret ()
+}
+
+fn stale(inout m: Map[Str, Str], let a: Str, let b: Str) -> Unit {
+    exclusive_check[Str](let a, let b)
+    let n: i64 = text(let a)
+    both(inout m[key a: Str], inout m[key b: Str])
+    ret ()
+}

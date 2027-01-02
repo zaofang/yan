@@ -14,7 +14,7 @@ impl Lower<'_, '_, '_> {
 
     /// A non-copy `let` of `rhs` binds a view of an element: an indexed projection.
     pub(super) fn views_element(rhs: &Rhs, ty: &Ty) -> bool {
-        matches!(rhs, Rhs::Proj(p) if p.projs.iter().any(|x| matches!(x, Proj::Index(_))))
+        matches!(rhs, Rhs::Proj(p) if p.projs.iter().any(|x| x.operand().is_some()))
             && !ty.is_copy()
     }
 
