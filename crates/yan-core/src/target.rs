@@ -7,12 +7,13 @@ use serde::Deserialize;
 
 use crate::ast::{Named, TArg, Type};
 
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 8] = [
     include_str!("../target/x86_64-linux.toml"),
     include_str!("../target/aarch64-linux.toml"),
     include_str!("../target/aarch64-macos.toml"),
     include_str!("../target/x86_64-macos.toml"),
     include_str!("../target/x86_64-windows.toml"),
+    include_str!("../target/x86_64-windows-gnu.toml"),
     include_str!("../target/wasm32.toml"),
     include_str!("../target/thumbv6m.toml"),
 ];

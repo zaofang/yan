@@ -1,7 +1,9 @@
 //! Where the arguments and the result of a C call go when a record crosses by value (12.5, RFC 0083
-//! D8), when C reads them with `va_arg` (12.3), or when some go on the stack: the registers and the stack words of the System V x86-64 and AAPCS64 conventions. Printed
-//! MIR and the interpreter both follow it, so neither backend knows an ABI.
+//! D8), when C reads them with `va_arg` (12.3), or when some go on the stack: the registers and the
+//! stack words of the System V x86-64, AAPCS64 and Windows x64 conventions. Printed MIR and the
+//! interpreter both follow it, so neither backend knows an ABI.
 
+use yan_core::target::{Arch, Os, Target};
 use yan_rt::ffi::record::{FLOATS_AT, MEMORY, RESULT_AT, STACK, STACK_AT};
 use yan_rt::ffi::views::{CScalar, Elem};
 use yan_rt::ffi::{FLOATS, INTS, Returns};
@@ -15,15 +17,20 @@ pub enum Abi {
     Aapcs {
         apple: bool,
     },
+    /// An argument's place alone says where it goes, so each is a [`Loc::Int`] or on the stack:
+    /// the runtime puts the word of a register's place into the floating register too.
+    Win64,
 }
 
 impl Abi {
-    /// The host's, where records by value are supported.
-    pub fn host() -> Option<Abi> {
-        let (unix, apple) = (cfg!(unix), cfg!(target_vendor = "apple"));
-        match std::env::consts::ARCH {
-            "x86_64" if unix => Some(Abi::SysV),
-            "aarch64" if unix => Some(Abi::Aapcs { apple }),
+    /// That of the target, where records by value are supported.
+    pub fn current() -> Option<Abi> {
+        let t = Target::current();
+        match (t.os, t.arch) {
+            (Os::Windows, Arch::Amd64) => Some(Abi::Win64),
+            (Os::Linux | Os::Macos, Arch::Amd64) => Some(Abi::SysV),
+            (Os::Linux, Arch::Arm64) => Some(Abi::Aapcs { apple: false }),
+            (Os::Macos, Arch::Arm64) => Some(Abi::Aapcs { apple: true }),
             _ => None,
         }
     }
@@ -32,6 +39,7 @@ impl Abi {
         match self {
             Abi::SysV => 6,
             Abi::Aapcs { .. } => INTS,
+            Abi::Win64 => 4,
         }
     }
 }
@@ -139,6 +147,9 @@ impl Free {
     }
 
     fn float(&mut self) -> Loc {
+        if self.abi == Abi::Win64 {
+            return self.int();
+        }
         if self.floats < FLOATS {
             self.floats += 1;
             return Loc::Float(self.floats - 1);
@@ -208,6 +219,7 @@ fn classes(abi: Abi, e: &Elem) -> Option<Vec<Class>> {
             Some(vec![Class::Float; words.len()])
         }
         Abi::Aapcs { .. } => (e.size <= 16).then(|| vec![Class::Int; words.len()]),
+        Abi::Win64 => matches!(e.size, 1 | 2 | 4 | 8).then(|| vec![Class::Int]),
     }
 }
 
@@ -228,7 +240,7 @@ pub fn places(
     };
     let ret = record.map(|e| match classes(abi, e) {
         None => {
-            let hidden = abi == Abi::SysV;
+            let hidden = matches!(abi, Abi::SysV | Abi::Win64);
             free.ints += usize::from(hidden);
             Back::Memory { hidden }
         }
@@ -260,7 +272,7 @@ pub fn places(
             }
             Param::Float => Arg::At(free.float()),
             Param::Record(e) => match (classes(abi, e), abi) {
-                (None, Abi::Aapcs { .. }) => Arg::Address(free.int()),
+                (None, Abi::Aapcs { .. } | Abi::Win64) => Arg::Address(free.int()),
                 (cs, _) => Arg::Pieces(free.pieces(e.size, cs.as_deref())),
             },
         });
@@ -404,6 +416,30 @@ mod tests {
         assert_eq!(p.returns, Returns::Memory);
         let apple = Abi::Aapcs { apple: true };
         assert!(places(apple, &ps, ps.len(), None, false).is_err());
+    }
+
+    #[test]
+    fn windows_counts_places_and_takes_a_record_of_a_registers_size_alone() {
+        use Loc::{Int, Stack};
+        let small = record(8, &[(0, I32), (4, I32)]);
+        let pair = record(16, &[(0, I64), (8, I64)]);
+        let ps = [
+            Param::Float,
+            Param::Record(&small),
+            Param::Record(&pair),
+            Param::Float,
+            Param::Int(1),
+        ];
+        let p = places(Abi::Win64, &ps, ps.len(), Some(&pair), false).expect("supported");
+        assert_eq!(p.record, Some(Back::Memory { hidden: true }));
+        let got: Vec<Loc> = p.args.iter().flat_map(locs).collect();
+        // The address of the result has the first place.
+        assert_eq!(got, [Int(1), Int(2), Int(3), Stack(0), Stack(1)]);
+        assert!(matches!(p.args[2], Arg::Address(_)));
+        assert_eq!((p.stack, p.returns), (2, Returns::Ints));
+        let p = places(Abi::Win64, &ps, ps.len(), Some(&small), false).expect("supported");
+        assert_eq!(p.returns, Returns::Ints);
+        assert_eq!(locs(&p.args[0]), [Int(0)]);
     }
 
     #[test]

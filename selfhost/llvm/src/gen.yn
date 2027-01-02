@@ -44,12 +44,14 @@ shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G use
   -- A panic in an arm that a worker runs unwinds out of it.
   let unwinds = calls(p, "pool_run")
   let tables = ffi.llvm.attribute(&m, "uwtable", 1)
-  -- A frame larger than a page touches each page in order, so an overflow is a `stack` panic (RFC 0210 D2).
-  let probe = ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm")
+  var every = [ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")]
+  -- A frame larger than a page touches each page in order, so an overflow is a `stack` panic (RFC 0210 D2). On Windows
+  -- each does so unasked.
+  if not target.triple.endswith("windows-gnu")
+    every.append(ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm"))
   -- LLVM inlines a function only into one for the same processor, and the runtime's functions name theirs.
-  let cpu = ffi.llvm.text_attribute(&m, "target-cpu", value: target.cpu)
-  let features = ffi.llvm.text_attribute(&m, "target-features", value: target.features)
-  let frames = ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")
+  every.append(ffi.llvm.text_attribute(&m, "target-cpu", value: target.cpu))
+  every.append(ffi.llvm.text_attribute(&m, "target-features", value: target.features))
   let conventions = convention.of(p, m.address)
   var fns: List[ffi.llvm.Func] = []
   var entries: List[ffi.llvm.Func?] = []
@@ -57,8 +59,7 @@ shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G use
     let f = p.funcs[i].copy()
     let (t, _) = code.signature(&m, p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
     let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, conventions.fns[i], ffi.llvm.Internal())
-    ffi.llvm.on_function(m, func, probe)
-    for a in [frames.copy(), cpu.copy(), features.copy()]
+    for a in every
       ffi.llvm.on_function(m, func, a)
     if unwinds
       ffi.llvm.on_function(m, func, tables)

@@ -1022,6 +1022,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1698 | a type of a library is called in C by the package's name, or the file's without one, then its module and its own; Yan's own types have names that every header shares, each behind a guard (RFC 0271 D2) | 12.7 |
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
+| R1701 | the target `x86_64-pc-windows-gnu` is Windows with the libraries of MinGW on the UCRT; `yan build --release` makes an executable for it on any host whose toolchain has the runtime for it, and a program does there what it does on the host (RFC 0242 D7, #4723) | 17.1 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
 
 <!-- /rows -->

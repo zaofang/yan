@@ -1,0 +1,8 @@
+spec = "17.1"
+rows = ["R1701"]
+note = "x86_64-pc-windows-gnu is Windows on x86-64 with the libraries of MinGW, on both engines"
+commands = [
+    ["run", "--target", "x86_64-pc-windows-gnu", "src/main.yn"],
+    ["run", "--target", "x86_64-pc-windows-gnu", "--backend", "machine", "src/main.yn"],
+]
+milestone = "M2a"

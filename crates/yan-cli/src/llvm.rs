@@ -76,8 +76,12 @@ fn takes_files(dir: &Path) -> bool {
 
 /// The name LLVM has for what this process compiles for.
 fn target() -> String {
-    if let Some(bare) = &Target::current().freestanding {
+    let target = Target::current();
+    if let Some(bare) = &target.freestanding {
         return bare.llvm.clone();
+    }
+    if !target.is_host() {
+        return target.name.clone();
     }
     let system = if cfg!(target_os = "macos") {
         "apple-darwin"

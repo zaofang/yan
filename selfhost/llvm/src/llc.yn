@@ -32,6 +32,8 @@ program_target(triple: str) -> (str, str) fail str uses none =
     return ("x86-64-v3", "")
   if triple == "aarch64-apple-darwin"
     return ("apple-m1", "")
+  if triple == "x86_64-pc-windows-gnu"
+    return ("x86-64-v3", "")
   if triple == "wasm32-unknown-unknown"
     return ("generic", "+tail-call")
   fail "no release code for \(triple) yet"

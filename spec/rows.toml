@@ -5080,6 +5080,11 @@ topic = "`str.into_bytes()` takes the string and gives its bytes without a copy,
 sections = "17.3"
 
 [[entry]]
+rows = "R1701"
+topic = "the target `x86_64-pc-windows-gnu` is Windows with the libraries of MinGW on the UCRT; `yan build --release` makes an executable for it on any host whose toolchain has the runtime for it, and a program does there what it does on the host (RFC 0242 D7, #4723)"
+sections = "17.1"
+
+[[entry]]
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"

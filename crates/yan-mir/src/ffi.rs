@@ -575,7 +575,9 @@ fn signature(
     let back = back.pop();
     let many = ps.iter().map(|p| p.int_slots()).sum::<usize>() > INTS
         || ps.iter().filter(|p| matches!(p, Scalar::F64)).count() > FLOATS;
-    let by_value = match variadic || many || !records.is_empty() || back.is_some() {
+    // The plain call fills the registers of a convention that has one file for each kind.
+    let by_place = abi::Abi::current() == Some(abi::Abi::Win64) && ps.contains(&Scalar::F64);
+    let by_value = match variadic || many || by_place || !records.is_empty() || back.is_some() {
         false => None,
         true => Some(ByValue {
             places: places(&ps, ps.len(), &records, back.as_ref(), ret)?,
@@ -617,7 +619,7 @@ fn places(
     back: Option<&views::Elem>,
     ret: Option<Scalar>,
 ) -> Result<abi::Places, String> {
-    let host = abi::Abi::host().ok_or("this extern call on this target")?;
+    let to = abi::Abi::current().ok_or("this extern call on this target")?;
     let mut records = records.iter();
     let one = |p: &Scalar| match p {
         Scalar::Record => abi::Param::Record(records.next().expect("one for each")),
@@ -625,13 +627,13 @@ fn places(
         p => abi::Param::Int(p.int_slots()),
     };
     let params: Vec<_> = ps.iter().map(one).collect();
-    let places = abi::places(host, &params, declared, back, ret == Some(Scalar::F64))?;
+    let places = abi::places(to, &params, declared, back, ret == Some(Scalar::F64))?;
     // yan-rt or the plan of the views finds these by their register.
     for (p, a) in ps.iter().zip(&places.args) {
         if matches!(
             p,
             Scalar::View(_) | Scalar::Count(_) | Scalar::Callback { .. }
-        ) && !matches!(a, abi::Arg::At(abi::Loc::Int(i)) if i + p.int_slots() <= host.int_regs())
+        ) && !matches!(a, abi::Arg::At(abi::Loc::Int(i)) if i + p.int_slots() <= to.int_regs())
         {
             return Err("an extern call with this many arguments".into());
         }

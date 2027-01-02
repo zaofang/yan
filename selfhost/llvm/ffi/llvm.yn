@@ -166,7 +166,7 @@ type Function = { p: Ptr[c_void], ty: int, convention: u32 }
 pkg type Module = { b: Owned[c_void, `LLVMDisposeBuilder`], d: Owned[c_void, `LLVMDisposeDIBuilder`], m: Owned[c_void, `LLVMDisposeModule`], c: Owned[c_void, `LLVMContextDispose`], shapes: List[Shape], ids: Map[str, int], tys: List[Ptr[c_void]], values: List[Made], functions: List[Function], blocks: List[Ptr[c_void]], attributes: List[Ptr[c_void]], places: List[Ptr[c_void]], ended: List[bool], at: int, pkg address: int }
 
 --- The code that LLVM writes for one target, and how it lays data out there.
-pkg type Machine = { machine: Owned[c_void, `LLVMDisposeTargetMachine`], layout: Owned[c_void, `LLVMDisposeTargetData`], triple: str, pkg cpu: str, pkg features: str }
+pkg type Machine = { machine: Owned[c_void, `LLVMDisposeTargetMachine`], layout: Owned[c_void, `LLVMDisposeTargetData`], pkg triple: str, pkg cpu: str, pkg features: str }
 
 --- LLVM's own numbers for each choice (`llvm-c/Core.h`), which its C API keeps stable.
 pkg type IntOp = IAdd() | ISub() | IMul() | UDiv() | SDiv() | URem() | SRem() | IShl() | LShr() | AShr() | IAnd() | IOr() | IXor()

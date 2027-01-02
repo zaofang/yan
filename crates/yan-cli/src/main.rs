@@ -810,12 +810,12 @@ fn main() -> ExitCode {
         match cli.command {
             Command::Check { .. } | Command::View { .. } => t.select(),
             Command::Run { .. } if !native => t.select(),
-            Command::Build { release: true, .. } if t.freestanding.is_some() => t.select(),
+            Command::Build { release: true, .. } if build::made_here(t) => t.select(),
             _ => {
                 return tool_failure(&format!(
                     "not supported yet: `--target {}` with anything but `check`, `view` and `run` \
                      on the interpreter or the machine, and `build --release` for \
-                     `wasm32-freestanding`",
+                     `wasm32-freestanding` and `x86_64-pc-windows-gnu`",
                     t.name
                 ));
             }

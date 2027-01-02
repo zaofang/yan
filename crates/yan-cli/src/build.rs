@@ -11,7 +11,7 @@ use std::process::{Command, ExitCode};
 
 use yan_core::ast::ItemKind;
 use yan_core::attrs::exported;
-use yan_core::target::Target;
+use yan_core::target::{Abi, Os, Target};
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
 use yan_mir::Made;
@@ -101,7 +101,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     }
     let target = Target::current();
     if made == Made::Library && !target.is_host() {
-        return tool_failure("a library is built for the host only, not for WebAssembly");
+        return tool_failure("a library is built for the host only");
     }
     let board = target.is_host() && yan_db::embedded(&db, file);
     if board && let Err(what) = on_board(&program, made) {
@@ -156,6 +156,10 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
         let exe = bin.join(name);
         match &generator {
+            Some(g) if target.os == Os::Windows && !target.is_host() => {
+                write_object(&object, root)?;
+                link_windows(g, &rt, root, &exe)?;
+            }
             Some(g) if !target.is_host() => link_module(g, &object, &rt, root, &exe)?,
             _ if board => {
                 write_object(&object, root)?;
@@ -276,12 +280,17 @@ fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Whether `yan build --release` makes a program for `target`, which is not the host's.
+pub(crate) fn made_here(target: &Target) -> bool {
+    target.freestanding.is_some() || (target.os == Os::Windows && target.abi == Abi::Gnu)
+}
+
 /// The runtime archive of `target`.
 fn runtime_name(target: &Target) -> &'static str {
-    if target.is_host() {
-        "libyan_rt.a"
-    } else {
-        "libyan_rt_wasm32.a"
+    match target.os {
+        _ if target.is_host() => "libyan_rt.a",
+        Os::Windows => "windows/libyan_rt.a",
+        _ => "libyan_rt_wasm32.a",
     }
 }
 
@@ -456,6 +465,26 @@ fn said(tool: &mut Command, name: &str) -> Result<(), String> {
             String::from_utf8_lossy(&ran.stderr)
         )),
     }
+}
+
+/// Links `program.o` inside `root` into an executable for Windows (RFC 0242 D7), with the lld beside
+/// `generator` and the libraries of MinGW that lie with the runtime `rt`. Its main thread has the 8 MiB
+/// of stack that Linux gives one.
+fn link_windows(generator: &Path, rt: &Path, root: &Path, exe: &Path) -> Result<(), String> {
+    let libraries = rt.parent().unwrap_or(Path::new("."));
+    let mut lld = Command::new(generator.with_file_name("ld.lld"));
+    lld.current_dir(root)
+        .args(["-m", "i386pep", "-Bstatic", "--gc-sections"])
+        .args(["--no-insert-timestamp", "--stack", "8388608", "-L"])
+        .arg(libraries)
+        .arg(libraries.join("crt2.o"))
+        .arg("program.o")
+        .arg(rt)
+        .args(["--start-group", "-lmingw32", "-lgcc_eh", "-lgcc"])
+        .args(["-lmingwex", "-lucrt", "-lkernel32", "-lntdll"])
+        .args(["-luserenv", "-lws2_32", "-ldbghelp", "--end-group", "-o"])
+        .arg(exe);
+    said(&mut lld, "ld.lld")
 }
 
 /// Links a WebAssembly module inside `root` (RFC 0242 D8), with the lld beside `generator`. It
