@@ -20486,6 +20486,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/deque_copy_maxlen.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1705",
+    "R490"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "deque([2, 3, 4], maxlen=3) deque([8, 3, 4], maxlen=3) 3\ndeque([1, 2, 3], maxlen=3) deque(['a', 'b'], maxlen=2)\ndeque([2, 3, 9], maxlen=3) deque(['b', 'c'], maxlen=2)\n[deque([0, 1, 2], maxlen=3)] [deque([1, 2, 5], maxlen=3)]\n{'x': deque([1, 2, 6], maxlen=3)}\ndeque([0, 1, 2], maxlen=3)\ndeque([], maxlen=0)\ndeque([2, 7]) -1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/deque_empty_pop.yag",
    "kind": "run",
    "milestone": "M1",
