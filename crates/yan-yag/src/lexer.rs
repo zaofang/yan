@@ -72,6 +72,30 @@ pub(crate) const OPS: [&str; 49] = [
     "~", "<", ">", "=", ".", ",", ":", "(", ")", "[", "]", "{", "}", "?", "!", ";", "\\",
 ];
 
+/// For each byte, the operators that start with it, as bits by their place in [`OPS`].
+const STARTS: [u64; 128] = {
+    let mut of = [0; 128];
+    let mut i = 0;
+    while i < OPS.len() {
+        of[OPS[i].as_bytes()[0] as usize] |= 1 << i;
+        i += 1;
+    }
+    of
+};
+
+/// The operator that `rest` starts with.
+fn op_at(rest: &[u8]) -> Option<&'static str> {
+    let mut left = *STARTS.get(*rest.first()? as usize)?;
+    while left != 0 {
+        let op = OPS[left.trailing_zeros() as usize];
+        if rest.starts_with(op.as_bytes()) {
+            return Some(op);
+        }
+        left &= left - 1;
+    }
+    None
+}
+
 struct Lexer<'a> {
     src: &'a str,
     i: usize,
@@ -219,6 +243,8 @@ pub struct Lexed {
 
 pub fn lex(src: &str) -> Lexed {
     let mut lx = Lexer::new(src);
+    // About what a module has: a token for every four bytes.
+    lx.toks.reserve(src.len() / 4);
     let fatal = lx.run().is_err();
     let at = lx.here();
     if !fatal {
@@ -427,19 +453,17 @@ impl<'a> Lexer<'a> {
                 '0'..='9' => self.number(),
                 '.' if self.peek_at(1).is_some_and(|d| d.is_ascii_digit()) => self.number(),
                 c if c.is_ascii_alphabetic() || c == '_' => {
-                    while self
-                        .peek()
-                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
-                    {
-                        self.i += 1;
-                    }
+                    let rest = &self.src.as_bytes()[start..];
+                    let ends = |b: &u8| !(b.is_ascii_alphanumeric() || *b == b'_');
+                    let len = rest.iter().position(ends).unwrap_or(rest.len());
+                    self.i += len;
                     let word = &self.src[start..self.i];
-                    let lower = word.to_ascii_lowercase();
-                    let prefix_ok = word.len() <= 2
-                        && lower.chars().all(|c| "rbcft".contains(c))
-                        && matches!(self.peek(), Some('"' | '\''));
+                    let letters = |b: u8| b"rbcft".contains(&b.to_ascii_lowercase());
+                    let prefix_ok = len <= 2
+                        && matches!(rest.get(len), Some(b'"' | b'\''))
+                        && word.bytes().all(letters);
                     if prefix_ok {
-                        self.string(start, &lower)?;
+                        self.string(start, &word.to_ascii_lowercase())?;
                     } else {
                         let tok = Tok::Name(word.to_owned());
                         let sp = self.span_from(start, line, ls);
@@ -461,8 +485,7 @@ impl<'a> Lexer<'a> {
                     self.i += c.len_utf8();
                 }
                 _ => {
-                    let Some(op) = OPS.iter().find(|op| self.src[self.i..].starts_with(**op))
-                    else {
+                    let Some(op) = op_at(&self.src.as_bytes()[self.i..]) else {
                         let sp = self.here();
                         self.issue(
                             "E100",
@@ -475,7 +498,7 @@ impl<'a> Lexer<'a> {
                     };
                     self.i += op.len();
                     let sp = self.span_from(start, line, ls);
-                    match *op {
+                    match op {
                         "\\" => {
                             self.issue(
                                 "E103",
@@ -611,10 +634,14 @@ impl<'a> Lexer<'a> {
     }
 
     fn comment_body(&mut self) {
-        while let Some(c) = self.peek() {
-            if c == '\n' {
+        loop {
+            // No ASCII character is forbidden.
+            let plain = |b: &u8| b.is_ascii() && *b != b'\n';
+            let rest = &self.src.as_bytes()[self.i..];
+            self.i += rest.iter().position(|b| !plain(b)).unwrap_or(rest.len());
+            let Some(c) = self.peek().filter(|c| *c != '\n') else {
                 break;
-            }
+            };
             if forbidden(c) {
                 let sp = self.here();
                 self.issue(
@@ -681,13 +708,17 @@ impl<'a> Lexer<'a> {
     fn string(&mut self, start: usize, prefix: &str) -> Result<(), ()> {
         let (line, ls) = (self.line, self.line_start);
         let quote = self.peek().expect("caller saw a quote");
-        let triple = self.src[self.i..].starts_with(&quote.to_string().repeat(3));
+        let closing = [quote as u8; 3];
+        let triple = self.src.as_bytes()[self.i..].starts_with(&closing);
         self.i += if triple { 3 } else { 1 };
         let raw = prefix.contains('r');
         let interp = prefix.contains('f') || prefix.contains('t');
         let body_start = self.i;
         let (body_line, body_ls) = (self.line, self.line_start);
         loop {
+            let rest = &self.src.as_bytes()[self.i..];
+            let plain = |b: &u8| b.is_ascii() && !matches!(b, b'\n' | b'\\') && *b != closing[0];
+            self.i += rest.iter().position(|b| !plain(b)).unwrap_or(rest.len());
             match self.peek() {
                 None => {
                     self.open_str = Some(OpenStr {
@@ -711,8 +742,7 @@ impl<'a> Lexer<'a> {
                     }
                 }
                 Some(c) if c == quote => {
-                    let closes =
-                        !triple || self.src[self.i..].starts_with(&quote.to_string().repeat(3));
+                    let closes = !triple || self.src.as_bytes()[self.i..].starts_with(&closing);
                     if closes {
                         break;
                     }
