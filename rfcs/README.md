@@ -291,3 +291,4 @@ conformance case in the same PR set.
 | [0274](0274-what-a-program-frees-before-it-ends.md) | What a program frees before it ends | accepted | none |
 | [0275](0275-the-pieces-of-a-text-one-by-one.md) | The pieces of a text, one by one | accepted | none |
 | [0280](0280-the-value-that-a-dict-holds-changed-in-place.md) | The value that a dict holds, changed in place | accepted | R1715 |
+| [0276](0276-a-list-header-of-32-bytes.md) | A list header of 32 bytes | accepted | none |
