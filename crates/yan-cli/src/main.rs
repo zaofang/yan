@@ -420,7 +420,7 @@ enum Command {
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Replay a trace from `yan run --record` on the interpreter (7.6, R305): re-run the program
+    /// Replay a trace from `yan run --record` (7.6, R305): re-run the program
     /// on the trace's capability results and report the first operation that differs, with its
     /// source line. Without FILE, the program is the module of the package that holds every root
     /// item the trace names.
@@ -758,6 +758,9 @@ enum Command {
         /// Write a trace of every capability operation and its result to this file (7.6, R305).
         #[arg(long, value_name = "FILE", conflicts_with = "ub")]
         record: Option<PathBuf>,
+        /// How `yan replay` runs native code: in a process of its own, under this trace.
+        #[arg(long, value_name = "FILE", hide = true, conflicts_with_all = ["ub", "record"])]
+        replaying: Option<PathBuf>,
         file: PathBuf,
         /// The program's arguments, after `--`.
         #[arg(last = true)]
@@ -1017,6 +1020,7 @@ fn run(cli: Cli) -> ExitCode {
             ub,
             seed,
             record,
+            replaying,
             args,
         } => {
             let db = level.database(strict, false);
@@ -1036,7 +1040,11 @@ fn run(cli: Cli) -> ExitCode {
                 args,
                 opt,
                 ub.map(|mode| UbRun { mode, seed }),
-                record.as_deref(),
+                match (&record, &replaying) {
+                    (Some(f), _) => Tape::Record(f),
+                    (_, Some(f)) => Tape::Replay(f),
+                    _ => Tape::None,
+                },
             );
             if report_live {
                 eprintln!("live: {}", yan_rt::heap::live_blocks());
@@ -1348,16 +1356,16 @@ fn run(cli: Cli) -> ExitCode {
                 args,
                 false,
                 None,
-                None,
+                Tape::None,
             ),
             Err(deps::Failure::Diag(d)) => emit_records(&[*d], format),
             Err(deps::Failure::Msg(msg)) => tool_failure(&msg),
         },
-        Command::Replay { .. } if cli.backend != Backend::Interp => tool_failure(
-            "not supported yet: `yan replay` on native code; the interpreter replays every trace (R378)",
-        ),
+        Command::Replay { .. } if cli.backend == Backend::Machine => {
+            tool_failure("not supported yet: `yan replay` on the machine backend (#1973)")
+        }
         Command::Debug { .. } if cli.backend != Backend::Interp => tool_failure(
-            "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2a (R306), and the interpreter answers every query",
+            "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2b (R306), and the interpreter answers every query",
         ),
         Command::Debug {
             file,
@@ -1409,6 +1417,7 @@ fn run(cli: Cli) -> ExitCode {
             args,
             to_test,
             max_ops,
+            cli.backend == Backend::Cranelift,
         ),
         Command::Why { item, fact, format } => {
             why::command(&item, &fact, matches!(format, Some(Format::Json)))
@@ -2228,6 +2237,14 @@ fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagn
     yan_ide::errors(db, dep).map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
 }
 
+/// The trace file of a run (7.6).
+#[derive(Clone, Copy, PartialEq)]
+enum Tape<'a> {
+    None,
+    Record(&'a Path),
+    Replay(&'a Path),
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_program(
     file: &Path,
@@ -2237,8 +2254,12 @@ fn run_program(
     args: Vec<String>,
     opt: bool,
     ub: Option<UbRun>,
-    record: Option<&Path>,
+    tape: Tape,
 ) -> ExitCode {
+    let record = match tape {
+        Tape::Record(f) => Some(f),
+        _ => None,
+    };
     let build = db.build_mode();
     let files = db
         .open(file)
@@ -2270,8 +2291,11 @@ fn run_program(
             module,
             build,
             jit,
-            record,
+            tape,
         );
+    }
+    if let Tape::Replay(_) = tape {
+        return tool_failure("`--replaying` is how `yan replay` runs native code");
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
@@ -2811,7 +2835,7 @@ fn native(
     m: &yan_core::ast::Module,
     build: yan_core::build_mode::BuildMode,
     jit: Jit,
-    record: Option<&Path>,
+    tape: Tape,
 ) -> ExitCode {
     let jit = match jit {
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
@@ -2824,8 +2848,16 @@ fn native(
     let compiled = yan_cg_cranelift::compile_with(&program, jit);
     match compiled {
         Ok(c) => {
-            if let Some(path) = record {
-                yan_rt::replay::record_run(path.to_path_buf());
+            match tape {
+                Tape::None => {}
+                Tape::Record(path) => yan_rt::replay::record_run(path.to_path_buf()),
+                Tape::Replay(path) => {
+                    let read = std::fs::read(path).map_err(|e| e.to_string());
+                    if let Err(e) = read.and_then(|t| yan_rt::replay::replay_run(&t)) {
+                        return tool_failure(&format!("{}: {e}", path.display()));
+                    }
+                    println!("{}", debug::STARTED);
+                }
             }
             c.run();
             ExitCode::SUCCESS

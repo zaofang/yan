@@ -349,6 +349,80 @@ pub struct File<'a> {
     pub entries: Vec<(String, i128, String, String, i128, Vec<u8>)>,
 }
 
+/// What a replay takes from a trace file.
+pub struct Trace {
+    /// The identity hashes of the root items its header names.
+    pub roots: Vec<String>,
+    pub entries: Vec<TraceEntry>,
+}
+
+/// One entry of a [`Trace`], in the order of its task.
+pub struct TraceEntry {
+    pub task: String,
+    pub capability: String,
+    pub op: String,
+    pub args: i128,
+    pub result: Vec<u8>,
+}
+
+/// Reads the file `bytes` that toolchain minor `toolchain` is to replay.
+pub fn read(bytes: &[u8], toolchain: &str) -> Result<Trace, String> {
+    let lim = Limits {
+        depth: 16,
+        bytes: bytes.len(),
+        len: usize::MAX,
+    };
+    let strs = |v: Val| match v {
+        Val::List(xs) => (xs.into_iter())
+            .map(|x| match x {
+                Val::Str(s) => Some(s),
+                _ => None,
+            })
+            .collect::<Option<Vec<String>>>(),
+        _ => None,
+    };
+    let parts = || {
+        let Val::Record(f) = decode(&schemas("File"), bytes, lim).ok()? else {
+            return None;
+        };
+        let [Val::Str(by), roots, _, _, _, Val::List(entries)] = <[Val; 6]>::try_from(f).ok()?
+        else {
+            return None;
+        };
+        let entries = (entries.into_iter())
+            .map(|e| {
+                let Val::Record(e) = e else { return None };
+                let [
+                    Val::Str(task),
+                    _,
+                    Val::Str(capability),
+                    Val::Str(op),
+                    Val::Int(args),
+                    Val::Bytes(result),
+                ] = <[Val; 6]>::try_from(e).ok()?
+                else {
+                    return None;
+                };
+                Some(TraceEntry {
+                    task,
+                    capability,
+                    op,
+                    args: i128::from(args),
+                    result,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((by, strs(roots)?, entries))
+    };
+    let (by, roots, entries) = parts().ok_or("not a trace file (7.6)")?;
+    if by != toolchain {
+        return Err(format!(
+            "the trace was written by toolchain {by}, and a trace replays only on the minor that wrote it (20.2)"
+        ));
+    }
+    Ok(Trace { roots, entries })
+}
+
 pub fn file(f: &File) -> Vec<u8> {
     let entries = f
         .entries

@@ -157,26 +157,18 @@ pub(crate) fn progressed() {
 ///
 /// Counted as a poll of `op`, for a trace file ([`crate::waits`]).
 pub(crate) fn cancellation(op: crate::waits::Op, in_task: bool) -> Option<u64> {
-    crate::waits::poll(op);
+    let poll = crate::waits::poll(op);
     if !in_task {
         return None;
     }
-    if let Some(s) = crate::scope::cancel_point() {
+    if crate::waits::replaying() {
+        if let Some(end) = crate::waits::taken(op, Some(poll)) {
+            return crate::waits::status(end);
+        }
+    } else if let Some(s) = crate::scope::cancel_point() {
         return Some(crate::waits::failed(op, s));
     }
-    let held = crate::deadline::floor();
-    let cancelled = with(|st| {
-        let mut chain = Vec::new();
-        let mut at = st.cur;
-        while let Some(h) = at {
-            let b = st.blocks[h].as_ref().expect("a live par block");
-            chain.push(b.cancelled);
-            at = b.parent;
-        }
-        // The blocks a shield held when it opened are the outermost `held` of the chain.
-        chain.iter().rev().skip(held).any(|c| *c)
-    });
-    cancelled.then_some(crate::chan::CANCELLED)
+    left().then_some(crate::chan::CANCELLED)
 }
 
 /// The `std.scope` id of the block whose task is running; the root's outside every block.
@@ -207,16 +199,35 @@ pub(crate) fn waiting(c: usize) -> usize {
 /// The running task's path (R398): the index of the running task of each block from the
 /// outermost in.
 pub(crate) fn path() -> Vec<usize> {
+    with(|st| path_to(st, st.cur))
+}
+
+/// The path of the running task of block `at`.
+fn path_to(st: &State, mut at: Option<usize>) -> Vec<usize> {
+    let mut p = Vec::new();
+    while let Some(h) = at {
+        let b = st.blocks[h].as_ref().expect("a live par block");
+        p.extend(b.running);
+        at = b.parent;
+    }
+    p.reverse();
+    p
+}
+
+/// The running task is cancelled: a task left a `par concurrent` block around it, and no shield
+/// holds that.
+pub(crate) fn left() -> bool {
+    let held = crate::deadline::floor();
     with(|st| {
-        let mut p = Vec::new();
+        let mut chain = Vec::new();
         let mut at = st.cur;
         while let Some(h) = at {
             let b = st.blocks[h].as_ref().expect("a live par block");
-            p.extend(b.running);
+            chain.push(b.cancelled);
             at = b.parent;
         }
-        p.reverse();
-        p
+        // The blocks a shield held when it opened are the outermost `held` of the chain.
+        chain.iter().rev().skip(held).any(|c| *c)
     })
 }
 
@@ -466,7 +477,8 @@ mod bare {
 }
 
 fn next(h: u64) -> u64 {
-    let mut woke = false;
+    // The block around this one, when a replay finds no such choice next in its stream.
+    let mut lost = None;
     let i = with(|st| {
         let parked = st.park.take();
         let timer = st.park_timer.take();
@@ -520,6 +532,7 @@ fn next(h: u64) -> u64 {
         let nested: Vec<bool> = (0..block(st, h).tasks.len())
             .map(|i| nested_held(st, h as usize, i, level))
             .collect();
+        let around = path_to(st, parent);
         let b = st.blocks[h as usize].as_mut().expect("a live par block");
         let cancelled = b.cancelled;
         let runnable: Vec<bool> = b
@@ -564,10 +577,18 @@ fn next(h: u64) -> u64 {
             None => {
                 let timed =
                     || (b.tasks.iter().enumerate()).filter(|(_, t)| !t.done && t.timer.is_some());
-                woke = timed().count() > 1;
-                let i = timed()
+                let earliest = timed()
                     .min_by_key(|(_, t)| t.timer)
                     .map_or(first, |(i, _)| i);
+                let i = if timed().count() > 1 {
+                    let has_timer = |i: usize| timed().any(|(k, _)| k == i);
+                    crate::waits::woke(&around, earliest, has_timer).unwrap_or_else(|| {
+                        lost = Some(around);
+                        earliest
+                    })
+                } else {
+                    earliest
+                };
                 (i, true)
             }
         };
@@ -580,8 +601,8 @@ fn next(h: u64) -> u64 {
         st.cur = Some(h as usize);
         i as u64
     });
-    if woke {
-        crate::waits::woke(i as usize);
+    if let Some(around) = lost {
+        crate::replay::wait_diverged(&around, crate::waits::Op::Wake);
     }
     i
 }

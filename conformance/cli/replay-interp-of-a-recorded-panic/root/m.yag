@@ -1,0 +1,10 @@
+def pick(n: int) -> int uses rand:
+    return rand.below(n)
+
+pub def main() uses io, rand:
+    total = 0
+    for i in range(6):
+        k = pick(4)
+        io.print(f"{i}: {k}")
+        total += 100 // k
+    io.print(f"total {total}")

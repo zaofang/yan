@@ -90,10 +90,15 @@ impl Interp<'_> {
         )
     }
 
-    /// The failure of a wait that was cut short in the run. The clocks of `virtual` handlers go
-    /// on to where it was cut, as they did there.
+    /// The failure of a wait that was cut short in the run.
     pub(crate) fn cut_failure(&mut self, end: End) -> R<Value> {
-        if let Some(d) = cut(self).filter(|_| !self.clocks.is_empty()) {
+        self.failure_at(end, cut(self))
+    }
+
+    /// The failure of a wait that ended at `at` in the run. The clocks of `virtual` handlers go
+    /// on to there, as they did.
+    pub(crate) fn failure_at(&mut self, end: End, at: Option<i128>) -> R<Value> {
+        if let Some(d) = at.filter(|_| !self.clocks.is_empty()) {
             advance_to(self, d)?;
         }
         self.failure(end)

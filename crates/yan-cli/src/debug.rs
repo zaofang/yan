@@ -33,6 +33,7 @@ pub(crate) fn replay(
     args: Vec<String>,
     to_test: bool,
     max_ops: usize,
+    native: bool,
 ) -> ExitCode {
     if to_test {
         return match proposed_test(trace, file) {
@@ -46,7 +47,7 @@ pub(crate) fn replay(
             }
         };
     }
-    match replayed(trace, file, against, args, max_ops) {
+    match replayed(trace, file, against, args, max_ops, native) {
         Ok((true, msg)) => {
             println!("{msg}");
             ExitCode::SUCCESS
@@ -64,6 +65,7 @@ fn replayed(
     against: Option<&str>,
     args: Vec<String>,
     max_ops: usize,
+    native: bool,
 ) -> Result<(bool, String), String> {
     let bytes = std::fs::read(trace).map_err(|e| format!("{}: {e}", trace.display()))?;
     let roots = yan_interp::trace_roots(&bytes)?;
@@ -77,25 +79,44 @@ fn replayed(
     };
     // `--against REV`: the same trace on the program at another revision (7.6).
     let rev = against.map(|r| rev_file(file, r)).transpose()?;
+    let run = rev.as_ref().map_or(file, |r| r.path.as_path());
+    let on = against.map(|r| format!(" against {r}")).unwrap_or_default();
+    let end = native.then(|| natively(trace, run, &args)).transpose()?;
+    if let Some(end) = end.as_ref().filter(|e| !e.starts_with(DIVERGED)) {
+        return Ok((true, replays(trace, &on, end)));
+    }
     let t = Target {
-        file: rev.as_ref().map_or(file, |r| r.path.as_path()),
+        file: run,
         trace: Some(bytes),
         test: None,
         args,
         max_ops,
     };
-    let mut rec = record(&t)?;
-    let on = against.map(|r| format!(" against {r}")).unwrap_or_default();
+    let diverges = |at: &str, p: &str| {
+        let at = if at.is_empty() {
+            at.to_owned()
+        } else {
+            format!(" at {at}")
+        };
+        format!("{}{on} diverges{at}: {p}", trace.display())
+    };
+    let mut rec = match (record(&t), &end) {
+        (Ok(r), _) => r,
+        (Err(_), Some(p)) => return Ok((false, diverges("", p))),
+        (Err(e), None) => return Err(e),
+    };
     if let Some(dir) = rev.as_ref().and_then(Revision::dir) {
         rec.relative_to(dir);
     }
+    // Native code names no place, and the interpreter diverges at the same operation.
+    if let Some(p) = &end {
+        let same = matches!(rec.end(), debug::End::Panicked(q) if q == p);
+        let at = rec.last_at().filter(|_| same).unwrap_or_default();
+        return Ok((false, diverges(&at, p)));
+    }
     match rec.end() {
-        debug::End::Panicked(p) if p.starts_with("panic(diverged)") => {
-            let at = rec.last_at().unwrap_or_default();
-            Ok((
-                false,
-                format!("{}{on} diverges at {at}: {p}", trace.display()),
-            ))
+        debug::End::Panicked(p) if p.starts_with(DIVERGED) => {
+            Ok((false, diverges(&rec.last_at().unwrap_or_default(), p)))
         }
         debug::End::Stopped(n) => Ok((
             false,
@@ -105,16 +126,47 @@ fn replayed(
             ),
         )),
         debug::End::Unsupported(w) => Err(format!("not supported yet: {w}")),
-        end => Ok((
-            true,
-            format!(
-                "{}{on} replays without a divergence ({})",
-                trace.display(),
-                end.render()
-            ),
-        )),
+        end => Ok((true, replays(trace, &on, &end.render()))),
     }
 }
+
+/// What the panic of a divergence starts with (R1202).
+const DIVERGED: &str = "panic(diverged)";
+
+fn replays(trace: &Path, on: &str, end: &str) -> String {
+    format!(
+        "{}{on} replays without a divergence ({end})",
+        trace.display()
+    )
+}
+
+/// How the program `file` ends in native code under `trace`. The run is a process of its own, since
+/// a panic of native code ends one: its exit status and what it writes to stderr say how it ended.
+fn natively(trace: &Path, file: &Path, args: &[String]) -> Result<String, String> {
+    let yan = std::env::current_exe().map_err(|e| e.to_string())?;
+    let out = std::process::Command::new(yan)
+        .args(["run", "--backend", "cranelift", "--replaying"])
+        .args([trace, file])
+        .arg("--")
+        .args(args)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    let text = text.trim_end();
+    let first = text.lines().next().unwrap_or_default();
+    let ran = out.stdout.starts_with(STARTED.as_bytes());
+    match out.status.code() {
+        _ if !ran || first.starts_with("yan: ") => Err(text.trim_start_matches("yan: ").to_owned()),
+        Some(0) => Ok("returned".into()),
+        Some(_) if first.starts_with("panic(") => Ok(first.to_owned()),
+        Some(_) => Ok(format!("failed: {text}")),
+        None => Err(format!("the program was killed ({})", out.status)),
+    }
+}
+
+/// What the run of [`natively`] writes to stdout when the program starts. The program itself
+/// writes nothing under a trace, and a `main` that fails ends with any exit status (R430).
+pub(crate) const STARTED: &str = "started";
 
 /// `yan replay f.trace --to-test` (7.6): store the trace under `tests/traces/` and write a
 /// proposed test (R300) beside it that binds it with `@replay` and calls the trace's root

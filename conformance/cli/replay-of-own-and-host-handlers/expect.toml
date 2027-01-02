@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R1713", "R1484"]
+note = "a program that uses the host's clock, files and arguments and handlers of its own over the same capabilities replays on both engines: an operation that ends at the host comes from the trace, and the program's own handlers run again (#5222)"
+commands = [["run", "--backend", "cranelift", "--record", "n.trace", "m.yag"], ["replay", "n.trace", "m.yag"], ["run", "--record", "i.trace", "m.yag"], ["replay", "i.trace", "m.yag"], ["replay", "--backend", "cranelift", "i.trace", "m.yag"]]
+milestone = "M2a"

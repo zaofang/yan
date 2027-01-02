@@ -41,7 +41,7 @@ enum Res {
     /// `fs.read` and `fs.list_dir`: `Ok` as the text or the list of paths, `Err` as the `FsError`.
     FsRead,
     FsList,
-    /// A `Result[(), Cancelled | Timeout]`: only the `Ok` is recorded.
+    /// A `Result[(), Cancelled | Timeout]`.
     Sleep,
     /// `rand.split` and `log.span`: a handler, recorded by its kind only. Replay hands back the
     /// handler the operation ran under, so the child's own operations replay from the trace.
@@ -214,6 +214,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             _ => None,
         };
+        if let (id::STD_CRYPTO_RAND_RANDOM_BYTES, Some((_, n))) = (id, args.first()) {
+            self.random_bytes_length(n)?;
+        }
         for ((_, a), k) in args.iter().zip(kinds) {
             if let Arg::Command = k {
                 let w = self.atom_any(a)?.0;
@@ -404,10 +407,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some(dst) = dst else {
                     return unsupported("a replayed sleep without a result");
                 };
-                word(self, I64, 0);
-                let ok = Self::variant_value(&dst.shape, "Ok", vec![Operand::Unit]);
-                self.copy_to(&dst.locals.clone(), ok);
-                return Ok(());
+                let status = word(self, I64, 19);
+                return self.chan_result(dst, status, |_| vec![Operand::Unit]);
             }
             Res::FsRead | Res::FsList => {
                 let Some(dst) = dst else {
@@ -572,33 +573,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             ),
             (Res::Node, Some(d)) => (15, Operand::Local(d.locals[0]), zero),
             (Res::NodeList, Some(d)) => (16, Operand::Local(d.locals[0]), zero),
-            (Res::Sleep, Some(d)) => {
-                // A sleep cut short by a deadline has no recorded form: it refuses.
-                let (tag, _, _) = d.shape.variant("Ok").expect("a variant of the sum");
-                let ok = self.scalar_op(
-                    ScalarOp::Eq,
-                    I64,
-                    vec![Operand::Local(d.locals[0]), Operand::Int(tag)],
-                );
-                let (y, n) = self.branch(ok);
-                let join = self.block_new();
-                self.cur = n;
-                let why = self.lit("a sleep cut short by a deadline has no recorded form (#1985)");
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::HookRefuse,
-                    args: vec![h.clone(), cap.clone(), op.clone(), why],
-                });
-                self.goto(join);
-                self.cur = y;
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::HookEnd,
-                    args: vec![h, cap, op, Operand::Int(0), zero.clone(), zero],
-                });
-                self.goto(join);
-                self.cur = join;
-                return Ok(());
+            (Res::Sleep, _) => {
+                let status = self.slept.take().expect("a sleep has its status");
+                (19, status, zero)
             }
             (Res::FsRead | Res::FsList, Some(d)) => {
                 let (ok_tag, ok_at, _) = d.shape.variant("Ok").expect("a variant of the sum");

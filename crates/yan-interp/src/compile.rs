@@ -490,6 +490,9 @@ pub(crate) struct Code {
     /// a `fail` of a failure another call raised, such as the failing edge of a lent call
     /// (R765), may carry one the fail type does not admit. `None` when nothing is compared.
     pub own: Option<crate::fails::Own>,
+    /// Whether an operation that differs from the trace fails `ReplayDiverged` here, as the
+    /// declared fail type has it, and does not panic (R1201).
+    pub diverges: bool,
 }
 
 /// A checked `requires` clause: its item's identity hash, its position among the item's
@@ -1169,6 +1172,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .unwrap_or_default();
         let mut c = FnC::new(g, &f.params, &hidden, f.body.as_ref(), &[]);
         c.fail = f.fail.clone();
+        c.code.diverges = f.fail.as_ref().is_some_and(crate::replay::declared);
         c.ret = Some(f.ret.clone());
         c.code.declaring_item = declaring;
         c.code.name = name;
@@ -1404,6 +1408,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         let mut c = FnC::new(self.g, &k.params, &[], Some(&k.body), names);
         c.fs_caps.extend(captured_fs);
         c.fail = k.fail.clone();
+        c.code.diverges = k.fail.as_ref().is_some_and(crate::replay::declared);
         c.ret = Some(k.ret.clone());
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);

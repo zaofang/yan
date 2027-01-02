@@ -1,0 +1,3 @@
+pub def main() -> None uses crypto_rand, io:
+    io.print("drawing")
+    io.print(f"{len(crypto_rand.random_bytes(-1))}")
