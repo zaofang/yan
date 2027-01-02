@@ -15575,6 +15575,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_for_items_in_parts.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "6.7"
+   ],
+   "rows": [
+    "R1706",
+    "R1574"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['n0', 'n1', 'n2'] 40 n39\n['one'] []\n[['00', '01'], ['10', '11'], ['20', '21']]\nat 0\nat 1\nat 2\nat 3\n-5\n10\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_for_statement_forms.yag",
    "kind": "run",
    "milestone": "M1",
@@ -62465,6 +62482,32 @@
     ],
     "exit": 0,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/w864-par-for-inline",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1706"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.3",
+    "rows": [
+     "R1706"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "mir",
+     "m.yag"
+    ],
+    "milestone": "M2a"
    }
   },
   {

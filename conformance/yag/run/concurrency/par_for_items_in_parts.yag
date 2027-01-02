@@ -1,0 +1,39 @@
+# spec: 9.3, 6.7
+# rows: R1706, R1574
+# stdout:
+# ['n0', 'n1', 'n2'] 40 n39
+# ['one'] []
+# [['00', '01'], ['10', '11'], ['20', '21']]
+# at 0
+# at 1
+# at 2
+# at 3
+# -5
+# 10
+
+def spin(n: int) -> int:
+    i = n
+    while i > 0:
+        i = i % 1000 + 1
+    return i
+
+def until_three(n: int) -> int fail str uses io:
+    print(f"at {n}")
+    if n == 3:
+        fail "three"
+    return spin(n) if n > 3 else n
+
+def failing() -> int fail str uses io:
+    return len(par [until_three(n)? for n in range(40)])
+
+pub def main() uses io:
+    names = par [f"n{n}" for n in range(40)]
+    print(f"{names[:3]} {len(names)} {names[39]}")
+    one = par ["one" for n in range(1)]
+    none = par [f"n{n}" for n in range(0)]
+    print(f"{one} {none}")
+    grid = par [par [f"{n}{m}" for m in range(2)] for n in range(3)]
+    print(f"{grid}")
+    print(f"{failing() else e -> -len(e)}")
+    evens = par [n for n in range(20) if n % 2 == 0]
+    print(f"{len(evens)}")

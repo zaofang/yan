@@ -84,17 +84,36 @@ static SHARED: Shared = Shared {
     rests: UnsafeCell::new(null_mut()),
 };
 
+/// Keeps other threads from what they share until [`go_on`]. The caller makes and frees no block between the two.
+#[cfg(unix)]
+pub(crate) fn hold() {
+    SHARED.take();
+}
+
+#[cfg(unix)]
+pub(crate) fn go_on() {
+    SHARED.give();
+}
+
 impl Shared {
     /// Calls `f` with the batches and the rests while no other thread has them. It is a few instructions, so others
     /// wait for it by asking again; a lock of `std` may allocate on some systems.
     fn with<R>(&self, f: impl FnOnce(&mut [*mut u8; CLASSES], &mut *mut u8) -> R) -> R {
+        self.take();
+        // SAFETY: this thread has set `taken`, and `f` neither allocates nor panics.
+        let out = unsafe { f(&mut *self.batches.get(), &mut *self.rests.get()) };
+        self.give();
+        out
+    }
+
+    fn take(&self) {
         while self.taken.swap(true, Ordering::Acquire) {
             std::thread::yield_now();
         }
-        // SAFETY: this thread has set `taken`, and `f` neither allocates nor panics.
-        let out = unsafe { f(&mut *self.batches.get(), &mut *self.rests.get()) };
+    }
+
+    fn give(&self) {
         self.taken.store(false, Ordering::Release);
-        out
     }
 
     /// Hands on the blocks that start at `p`, if any.
