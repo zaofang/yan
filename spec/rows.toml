@@ -5047,6 +5047,11 @@ topic = "`ffi/name.overlay.yag` adds to an import what the headers leave out, as
 sections = "12.6"
 
 [[entry]]
+rows = "R1708"
+topic = "the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150)"
+sections = "10.1, 10.4"
+
+[[entry]]
 rows = "R1695"
 topic = "an import pins its module, headers and overlay by digest in a `[[c_import]]` table of `yan.lock`, which other commands keep, and `yan audit` names a module that was edited since or whose overlay was (RFC 0270 D10)"
 sections = "12.6, 19.1"
@@ -5080,11 +5085,6 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
-
-[[entry]]
-rows = "R1708"
-topic = "the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150)"
-sections = "10.1, 10.4"
 
 [[entry]]
 rows = "R1705"

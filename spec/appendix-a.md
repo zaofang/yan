@@ -1016,6 +1016,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1692 | C's words on pointers become `View`, `MutView` with a bound count, `CStr`, no `Option`, `Owned` and `uses none`, a view only with `__noescape`; an imported item is `safe` only when each pointer that it takes is a counted view or a `CStr`, none inside a record or an element, and it is not variadic (RFC 0270 D3, D4) | 12.6, 12.5 |
 | R1693 | a function with a parameter that C writes and does not read gets `name_out` beside it, which returns C's result and then what C wrote (RFC 0270 D8) | 12.6, 12.5 |
 | R1694 | `ffi/name.overlay.yag` adds to an import what the headers leave out, as a Yan Agent `def` for each function; a function, a parameter or a word that is not known ends the import (RFC 0270 D9) | 12.6 |
+| R1708 | the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150) | 10.1, 10.4 |
 | R1695 | an import pins its module, headers and overlay by digest in a `[[c_import]]` table of `yan.lock`, which other commands keep, and `yan audit` names a module that was edited since or whose overlay was (RFC 0270 D10) | 12.6, 19.1 |
 | R1696 | a module under `ffi/` may `use` the package's modules as one under `src/` does (RFC 0270 D7) | 12.6, 12.1 |
 | R1697 | `yan bind --lang c` writes the header of a library for C99, C11 and C++11: each export with its doc, what it takes and what frees what it wrote, each type with a compile-time check of its size, alignment and offsets, and the functions of a `yan_world` where an export takes one (RFC 0271 D1, D3, D4, D5) | 12.7, 18.1 |
@@ -1023,7 +1024,6 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
-| R1708 | the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150) | 10.1, 10.4 |
 | R1705 | a copy of a `deque` has its `maxlen`, also where what holds it is copied | 17.3 |
 
 <!-- /rows -->
