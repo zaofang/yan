@@ -4337,15 +4337,19 @@ impl<'g, 'm> Cx<'g, 'm> {
         misplaced
     }
 
-    /// E347 where the argument for the `comptime` parameter `p` of `callee` is a value that only a run has (R1710): a
-    /// local that is no `comptime` parameter itself. A function has its own rule (E263).
+    /// E347 where the argument for the `comptime` parameter `p` of `callee` is a value that only a
+    /// run has (R1710): a local that is no `comptime` parameter itself. A function has its own rule
+    /// (E263).
     fn stage0_arg(&mut self, arg: &Arg, p: &Name, callee: &str) {
         let Arg::Value(_, Atom::Name(n, sp), _) = arg else {
             return;
         };
         if self.env.get(n).is_some_and(|b| !b.comptime) {
-            let given = [("n", n.as_str()), ("p", p), ("callee", callee)];
-            self.err("E347", *sp, yan_diag::message("E347", &given));
+            self.err(
+                "E347",
+                *sp,
+                yan_diag::message("E347", &[("n", n), ("p", p), ("callee", callee)]),
+            );
         }
     }
 
