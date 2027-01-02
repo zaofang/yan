@@ -1287,7 +1287,7 @@ fn dependency_packages<'a>(
     for (d, found) in dependency_roots(packages, pkg) {
         let wanted = match d.kind {
             yan_elab::DepKind::Normal => true,
-            yan_elab::DepKind::Dev => !in_src && root != Some(Root::Examples),
+            yan_elab::DepKind::Dev => !in_src && !matches!(root, Some(Root::Bin | Root::Examples)),
             yan_elab::DepKind::Tool => false,
         };
         if let Some(dep) = found.filter(|_| wanted)

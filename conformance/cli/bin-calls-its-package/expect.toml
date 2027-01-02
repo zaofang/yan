@@ -1,0 +1,5 @@
+spec = "19.1"
+rows = ["R1720"]
+note = "a file in `bin/` reaches its package by the package's local name, in both surfaces and on native code, as one in `tests/` does"
+commands = [["check"], ["run", "bin/other.yn"], ["run", "bin/tool.yag"], ["run", "--backend", "cranelift", "bin/tool.yag"]]
+milestone = "M2b"

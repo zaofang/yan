@@ -48644,6 +48644,32 @@
    }
   },
   {
+   "path": "pkg/e287_bin_names_pkg_item",
+   "kind": "pkg",
+   "milestone": "M2b",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1720"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1720"
+    ],
+    "note": "a file in `bin/` stands outside the package's library, so a `pkg` item is E287 there as it is for a dependent",
+    "command": [
+     "check"
+    ],
+    "code": "E287",
+    "at": "bin/tool.yag:3:17",
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "pkg/e287_pkg_item_from_dependency",
    "kind": "pkg",
    "milestone": "M1",
@@ -54220,6 +54246,46 @@
      ]
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/bin-calls-its-package",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1720"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1720"
+    ],
+    "note": "a file in `bin/` reaches its package by the package's local name, in both surfaces and on native code, as one in `tests/` does",
+    "commands": [
+     [
+      "check"
+     ],
+     [
+      "run",
+      "bin/other.yn"
+     ],
+     [
+      "run",
+      "bin/tool.yag"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "bin/tool.yag"
+     ]
+    ],
+    "milestone": "M2b"
    }
   },
   {

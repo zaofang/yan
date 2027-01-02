@@ -1,0 +1,3 @@
+pub def main() uses io:
+    """Prints what the package computes."""
+    io.print(f"{demo.double(2)} {demo.shapes.square.area(3)}")
