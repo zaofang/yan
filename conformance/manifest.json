@@ -15575,6 +15575,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_for_items_in_parts.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "6.7"
+   ],
+   "rows": [
+    "R1706",
+    "R1574"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['n0', 'n1', 'n2'] 40 n39\n['one'] []\n[['00', '01'], ['10', '11'], ['20', '21']]\nat 0\nat 1\nat 2\nat 3\n-5\n10\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_for_statement_forms.yag",
    "kind": "run",
    "milestone": "M1",
@@ -40196,6 +40213,40 @@
    ]
   },
   {
+   "path": "yir/fail/e347_run_time_comptime_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1710"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E347",
+     "line": 21,
+     "col": 36
+    },
+    {
+     "code": "E347",
+     "line": 28,
+     "col": 36
+    },
+    {
+     "code": "E347",
+     "line": 34,
+     "col": 28
+    },
+    {
+     "code": "E347",
+     "line": 39,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_declared_ref_record.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -43693,6 +43744,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/comptime_arg_constant_or_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1710"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "70\n500\n551\n33\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/comptime_closure_unit_variant_arms.yir",
    "kind": "run",
    "milestone": "M0",
@@ -43709,6 +43775,37 @@
    ],
    "expect": [],
    "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/comptime_fn_bound_in_par.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4",
+    "9.2"
+   ],
+   "rows": [
+    "R1709"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n7\n2\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/comptime_fn_keeps_its_captures.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1709"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11\n21\n1\n200\n7\n100\n7\n",
    "exit": 0
   },
   {
@@ -62449,6 +62546,32 @@
     ],
     "exit": 0,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/w864-par-for-inline",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1706"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.3",
+    "rows": [
+     "R1706"
+    ],
+    "command": [
+     "view",
+     "--as",
+     "mir",
+     "m.yag"
+    ],
+    "milestone": "M2a"
    }
   },
   {

@@ -97,7 +97,7 @@ impl<'a> Table<'a> {
                 args: i.tparams.iter().map(|p| env[&p.name].clone()).collect(),
                 method: None,
                 at: c.span,
-                specs: Vec::new(),
+                lits: Vec::new(),
             })
         }))
     }
@@ -138,7 +138,7 @@ impl<'a> Table<'a> {
                     args: i.tparams.iter().map(|p| env[&p.name].clone()).collect(),
                     method: None,
                     at: self.m.items[*def].span,
-                    specs: Vec::new(),
+                    lits: Vec::new(),
                 });
             }
         }
@@ -229,7 +229,7 @@ impl<'a> Table<'a> {
                     .collect(),
                 method: Some(k),
                 at: c.span,
-                specs: Vec::new(),
+                lits: Vec::new(),
             })
         });
         if let Some(selected) = &found {
@@ -251,20 +251,6 @@ impl<'a> Table<'a> {
             path.splice(at..at, im.trait_.path.iter().cloned());
         }
         path
-    }
-
-    /// Gives each name `p` binds its type when the matched value has type `t` and `p` stands at
-    /// `site`.
-    pub(crate) fn bind(
-        &self,
-        p: &Pat,
-        t: &Type,
-        site: yan_core::bindings::Site,
-        locals: &mut HashMap<Name, Type>,
-    ) {
-        yan_core::bindings::bind(self.m, p, t, site, &mut |n, t| {
-            locals.insert(n.clone(), t.clone());
-        });
     }
 }
 

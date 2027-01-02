@@ -365,6 +365,8 @@ pub fn lower_in(
         exports,
         strings: Vec::new(),
     };
+    // The functions that are copied for each function they are given (10.4).
+    let mut specialized = HashSet::new();
     // Instances are lowered in id order; lowering one can add more.
     while prog.funcs.len() < mono.borrow().todo.len() {
         let me = prog.funcs.len();
@@ -373,6 +375,10 @@ pub fn lower_in(
             Todo::Def(def, served) => {
                 let f: &y::FnDef = mono.borrow().defs[def];
                 let item = mono.borrow().item_hashes[def].clone();
+                let comptime = |p: &y::Param| matches!(p, y::Param::Value { comptime: true, .. });
+                if f.params.iter().any(comptime) {
+                    specialized.insert(me as FuncId);
+                }
                 let func =
                     Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item, &served)?;
                 crate::Func {
@@ -392,6 +398,7 @@ pub fn lower_in(
     }
     prog.funcs.iter_mut().for_each(Func::keep_read_lists);
     crate::co::run(&mut prog);
+    crate::known::run(&mut prog, &specialized);
     let inline = crate::pool::run(&mut prog);
     heap::host_calls(&mut prog);
     Ok((prog, inline))
@@ -592,7 +599,9 @@ fn params<'f>(types: &Types, f: &'f y::FnDef) -> R<Vec<(&'f str, y::Conv, y::Typ
         .filter(|_| f.path != ["main"])
         .map(|(n, k)| Some(Ok((n, y::Conv::Let, handler_type(k)))));
     let values = f.params.iter().filter_map(|p| match p {
-        y::Param::Value { comptime: true, .. } => Some(unsupported("a comptime parameter")),
+        y::Param::Value {
+            comptime: true, ty, ..
+        } if !matches!(ty, y::Type::Fn(_)) => Some(unsupported("a comptime parameter")),
         y::Param::Value { name, ty, conv, .. } => Some(Ok((name.as_str(), *conv, ty.clone()))),
         y::Param::Cap { .. } => None,
     });

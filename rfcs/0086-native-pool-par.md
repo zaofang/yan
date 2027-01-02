@@ -165,7 +165,7 @@ D6), so this decides only where the width comes from.
    operator's knob for the thread-count matrix (D6), which must force each count on programs that
    bind their own; since no result depends on the width, the override can change only speed.
 5. Workers. A region runs on `min(width, arms)` workers, as it does on `threads()` now; the pool
-   keeps no long-lived workers, so two scopes with different widths need no shared pool.
+   keeps no long-lived workers, so two scopes with different widths need no shared pool. (RFC 0278 D5 keeps them.)
 6. Nesting and other handlers. A `par` inside a worker still runs inline (D1), whatever its
    scope's width. `sequential()`, `seeded`, `explore` and the evented handlers bound in a scope
    keep their own rules; only a bound or default `pool` reaches `PoolBegin`.

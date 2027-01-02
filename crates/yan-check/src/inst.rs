@@ -488,6 +488,10 @@ pub(crate) fn generic_asks(
         if !analysis.charge(c, 1 + asked.get(&c.callee).map_or(0, BTreeMap::len)) {
             return;
         }
+        // The check of a `par for` itself asks both of its items, and of its own function `uses nondet` (R1608).
+        if yan_core::std_call::par_for_body(&c.callee) {
+            continue;
+        }
         // One error per call, the first trait that one of the callee's types lacks there.
         let lacked = (asked.get(&c.callee).into_iter().flatten())
             .filter_map(|((_, a), t)| match at(g, c, t)? {

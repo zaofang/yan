@@ -1,0 +1,73 @@
+-- spec: 10.4, 9.2
+-- rows: R1709
+-- note: a `par` binds what its branches bind for what comes after it, at the top of a branch or in a join point that the branch runs: the closures given to `apply` are those of the branches, and `text` runs for the types bound there, not for the outer `p` and `g`
+-- stdout:
+-- 5
+-- 7
+-- 2
+-- 3
+
+module conf.comptime_fn_bound_in_par
+
+record Pair[T: Type] { a: T, b: T }
+
+trait Shown {
+    fn text(let self: Self) -> Str
+}
+
+impl Shown for i64 {
+    fn text(let self: i64) -> Str {
+        let s: Str = std.fmt.show[i64](let self)
+        ret s
+    }
+}
+
+impl[T: Type is Shown] Shown for Pair[T] {
+    fn text(let self: Pair[T]) -> Str {
+        let x: T = self.a
+        let s: Str = text(let x)
+        ret s
+    }
+}
+
+fn apply(comptime let f: Fn(let i64) -> i64, let x: i64) -> i64 {
+    let r: i64 = f(let x)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: i64 = 1
+    let g: Fn(let i64) -> i64 = fn [] (let x: i64) -> i64 {
+        ret 1
+    }
+    par {
+        {
+            let p: Pair[i64] = Pair[i64] { a: 5, b: 6 }
+            let g: Fn(let i64) -> i64 = fn [] (let x: i64) -> i64 {
+                ret 2
+            }
+        }
+        {
+            jp k() {
+                let i: Pair[i64] = Pair[i64] { a: 7, b: 8 }
+                let j: Pair[i64] = Pair[i64] { a: 9, b: 8 }
+                let q: Pair[Pair[i64]] = Pair[Pair[i64]] { a: i, b: j }
+                let h: Fn(let i64) -> i64 = fn [] (let x: i64) -> i64 {
+                    ret 3
+                }
+            }
+            jump k()
+        }
+    }
+    let s: Str = text(let p)
+    std.io.print(cap io, let s)
+    let t: Str = text(let q)
+    std.io.print(cap io, let t)
+    let a: i64 = apply(let g, let 1)
+    let u: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let u)
+    let b: i64 = apply(let h, let 1)
+    let v: Str = std.fmt.show[i64](let b)
+    std.io.print(cap io, let v)
+    ret ()
+}

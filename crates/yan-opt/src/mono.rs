@@ -15,30 +15,13 @@ use yan_core::bindings;
 use yan_core::hash::{self, ItemHash};
 use yan_diag::{Diagnostic, Span};
 
-use crate::{Error, generated::Names, impls};
+use crate::{Error, impls};
 
 /// Nested instances allowed before polymorphic recursion is E275.
 pub const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 
 /// The generic item's identity hash and its arguments' canonical text.
 type Key = (ItemHash, Vec<String>);
-
-/// A let-bound closure's declared type, body and captured locals; `None` when a capture is not a
-/// local of known type (a capability), which only a `comptime` argument needs.
-type Bound = (Type, Closure, Option<Vec<(Name, Type)>>);
-
-/// A let-bound closure passed as a `comptime` argument. Its captured locals become extra value
-/// parameters of the instance and the closure is re-bound inside it, so the instance is keyed by
-/// the closure's identity rather than by a caller variable.
-#[derive(Clone)]
-pub(crate) struct Spec {
-    /// The `comptime` parameter the closure is bound to.
-    name: Name,
-    ty: Type,
-    closure: Closure,
-    /// The captured locals and their types, in capture order.
-    caps: Vec<(Name, Type)>,
-}
 
 #[derive(Clone)]
 pub(crate) struct Found {
@@ -48,7 +31,8 @@ pub(crate) struct Found {
     /// followed by the method's.
     pub(crate) method: Option<usize>,
     pub(crate) at: Span,
-    pub(crate) specs: Vec<Spec>,
+    /// The literals given for the `comptime` parameters that are no function.
+    pub(crate) lits: Vec<Literal>,
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
@@ -89,6 +73,21 @@ fn mono_with_budget(
             (i, comptime_params(f))
         })
         .collect();
+    let takes_fn: HashMap<String, Vec<usize>> = (m.items.iter())
+        .filter_map(|it| {
+            let ItemKind::Fn(f) = &it.kind else {
+                return None;
+            };
+            let at = f.params.iter().enumerate().filter(|(_, p)| known_fn(p));
+            let at: Vec<usize> = at.map(|(i, _)| i).collect();
+            (!at.is_empty()).then(|| (f.path.join("."), at))
+        })
+        .collect();
+    let callees = Callees {
+        generic,
+        comptime_at,
+        takes_fn,
+    };
     let impls = impls::Table::new(m);
     let mut mono = Mono {
         file,
@@ -98,7 +97,6 @@ fn mono_with_budget(
         budget,
     };
     let mut items = Vec::new();
-    let mut names = Names::new(m);
     let ctors = yan_check::own::ctors(&m.items);
     let none = HashMap::new();
     for it in &m.items {
@@ -109,7 +107,7 @@ fn mono_with_budget(
         }
         let mut it = it.clone();
         without_generic_methods(&mut it.kind);
-        let mut w = Walk::new(file, m, &none, &generic, &comptime_at, &impls, &ctors);
+        let mut w = Walk::new(file, m, &none, &callees, &impls, &ctors);
         w.item(&mut it.kind);
         w.finish()?;
         mono.add(w.found, 1, &hashes)?;
@@ -123,7 +121,7 @@ fn mono_with_budget(
                 def,
                 method,
                 args,
-                specs,
+                lits,
                 ..
             },
             depth,
@@ -135,15 +133,7 @@ fn mono_with_budget(
                     tparams: Vec::new(),
                     ..f.clone()
                 };
-                bind_comptime_values(
-                    &mut def,
-                    &f.tparams,
-                    &args,
-                    specs,
-                    it.span,
-                    &mut names,
-                    ctors.variants(),
-                )?;
+                bind_comptime_values(&mut def, &f.tparams, &args, lits, it.span);
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
             }
@@ -181,7 +171,7 @@ fn mono_with_budget(
             }
             _ => unreachable!("only generic fns and impls are instantiated"),
         };
-        let mut w = Walk::new(file, m, &env, &generic, &comptime_at, &impls, &ctors);
+        let mut w = Walk::new(file, m, &env, &callees, &impls, &ctors);
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
@@ -211,14 +201,23 @@ fn is_generic(f: &FnDef) -> bool {
     (!f.tparams.is_empty() || !comptime_params(f).is_empty()) && f.body.is_some()
 }
 
-/// Indexes of the `comptime` value parameters.
+/// Indexes of the `comptime` value parameters that an instance has a literal for. A function stays a parameter: it holds
+/// what it captured as it was then, and `yan_mir::known` copies the instance for each one it is given.
 fn comptime_params(f: &FnDef) -> Vec<usize> {
     f.params
         .iter()
         .enumerate()
-        .filter(|(_, p)| matches!(p, Param::Value { comptime: true, .. }))
+        .filter(|(_, p)| matches!(p, Param::Value { comptime: true, ty, .. } if !is_fn(ty)))
         .map(|(i, _)| i)
         .collect()
+}
+
+fn is_fn(t: &Type) -> bool {
+    matches!(t, Type::Fn(_))
+}
+
+fn known_fn(p: &Param) -> bool {
+    matches!(p, Param::Value { comptime: true, ty, .. } if is_fn(ty))
 }
 
 /// Drops the `comptime` value parameters of an instance and binds each to its argument at the
@@ -229,61 +228,29 @@ fn bind_comptime_values(
     def: &mut FnDef,
     tparams: &[TParam],
     args: &[TArg],
-    specs: Vec<Spec>,
+    lits: Vec<Literal>,
     span: Span,
-    names: &mut Names,
-    variants: &HashSet<Name>,
-) -> Result<(), Error> {
+) {
     let mut binds = Vec::new();
+    let mut vals = lits.into_iter();
     let mut lits = HashMap::new();
-    let mut fns = HashMap::new();
-    let mut vals = args[tparams.len()..].iter();
-    let mut specs = specs.into_iter();
-    let mut cap_params = Vec::new();
+    let inst = |t: &Type| yan_core::subst::apply(t, tparams, &args[..tparams.len()]);
     def.params.retain(|p| match p {
         Param::Value {
             comptime: true,
             name,
             ty,
             ..
-        } => {
-            let Some(TArg::Nat(n)) = vals.next() else {
-                unreachable!("checked at the call")
-            };
-            if matches!(ty, Type::Fn(_)) {
-                let mut spec = specs
-                    .next()
-                    .expect("one spec per function-valued parameter");
-                let mut renames = HashMap::new();
-                for (n, _) in &mut spec.caps {
-                    let fresh = names.fresh("_capture", cap_params.len() + renames.len());
-                    renames.insert(std::mem::replace(n, fresh.clone()), fresh);
-                }
-                hash::rename_captures(&mut spec.closure, renames, variants);
-                cap_params.extend(spec.caps.iter().map(|(n, t)| Param::Value {
-                    comptime: false,
-                    conv: Conv::Let,
-                    name: n.clone(),
-                    ty: t.clone(),
-                }));
-                binds.push(closure_bind(&spec, span));
-                // The result type as instantiated, so that a type parameter is not taken for a
-                // non-integer.
-                if let Type::Fn(f) = ty {
-                    let ret = yan_core::subst::apply(&f.ret, tparams, &args[..tparams.len()]);
-                    fns.insert(name.clone(), ret);
-                }
-                return false;
-            }
-            let ty_inst = yan_core::subst::apply(ty, tparams, &args[..tparams.len()]);
-            lits.insert(name.clone(), (n.clone(), ty_inst));
+        } if !is_fn(ty) => {
+            let lit = vals.next().expect("one for each at the call");
+            lits.insert(name.clone(), (lit.clone(), inst(ty)));
             binds.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
                     pat: Pat::Bind(name.clone()),
                     pat_span: span,
                     ty: ty.clone(),
-                    rhs: Rhs::Atom(Atom::Lit(Literal::Int(n.clone()), span)),
+                    rhs: Rhs::Atom(Atom::Lit(lit, span)),
                     rhs_span: span,
                 },
                 span,
@@ -292,34 +259,14 @@ fn bind_comptime_values(
         }
         _ => true,
     });
-    def.params.extend(cap_params);
     if let Some(b) = &mut def.body {
         b.stmts.splice(0..0, binds);
     }
-    // A measure with a component that is not an integer is unchecked and never taken (D3):
-    // one that calls a function parameter returning something else stays so as `true`.
-    for k in &mut def.contracts {
-        if let Contract::Decreases(es) = k
-            && es.iter().any(|e| calls_fn_param(e, &fns))
-            && es.iter().any(|e| not_integer(e, &fns))
-        {
-            *es = vec![Expr::Atom(Atom::Lit(Literal::Bool(true), span))];
-        }
-    }
     for e in contract_exprs(&mut def.contracts) {
-        if let Expr::Call(c) = e
-            && let [head] = c.path.as_slice()
-            && fns.contains_key(head)
-        {
-            return Err(Error::Unsupported(format!(
-                "a contract of `{}` that calls its `comptime` function parameter `{head}`",
-                def.path.join(".")
-            )));
-        }
         // A bare literal takes no type from its place, so one of another integer type than
         // `i64` keeps its parameter's through a checked add of 0.
         if let Expr::Atom(Atom::Name(n, s)) = e
-            && let Some((v, Type::Named(t))) = lits.get(n)
+            && let Some((Literal::Int(v), Type::Named(t))) = lits.get(n)
             && let [t] = t.path.as_slice()
             && INTS.contains(&t.as_str())
             && t != "i64"
@@ -346,45 +293,18 @@ fn bind_comptime_values(
                 .collect(),
         };
         for a in atoms {
-            if let Atom::Name(n, s) = a {
-                if fns.contains_key(n) {
-                    return Err(Error::Unsupported(format!(
-                        "a contract of `{}` over its `comptime` function parameter `{n}`",
-                        def.path.join(".")
-                    )));
-                }
-                if let Some((v, _)) = lits.get(n) {
-                    *a = Atom::Lit(Literal::Int(v.clone()), *s);
-                }
+            if let Atom::Name(n, s) = a
+                && let Some((v, _)) = lits.get(n)
+            {
+                *a = Atom::Lit(v.clone(), *s);
             }
         }
     }
-    Ok(())
 }
 
 const INTS: [&str; 10] = [
     "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128",
 ];
-
-fn calls_fn_param(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
-    matches!(e, Expr::Call(c) if matches!(c.path.as_slice(), [h] if fns.contains_key(h)))
-}
-
-fn is_int(t: &Type) -> bool {
-    matches!(t, Type::Named(t) if matches!(t.path.as_slice(), [n] if INTS.contains(&n.as_str()) || n == "bigint"))
-}
-
-/// Whether a measure component is plainly not an integer: a literal of another kind, or a call
-/// of a function parameter whose result is not an integer.
-fn not_integer(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
-    match e {
-        Expr::Atom(Atom::Lit(l, _)) => !matches!(l, Literal::Int(_)),
-        Expr::Atom(Atom::Name(..)) => false,
-        Expr::Call(c) => {
-            matches!(c.path.as_slice(), [h] if fns.get(h).is_some_and(|ret| !is_int(ret)))
-        }
-    }
-}
 
 /// The expressions a contract evaluates in the parameters' scope; an `example` stands alone.
 fn contract_exprs(cs: &mut [Contract]) -> impl Iterator<Item = &mut Expr> {
@@ -396,68 +316,6 @@ fn contract_exprs(cs: &mut [Contract]) -> impl Iterator<Item = &mut Expr> {
             Contract::Example(..) => Vec::new(),
         }
     })
-}
-
-fn closure_bind(spec: &Spec, span: Span) -> Stmt {
-    Stmt {
-        kind: StmtKind::Let {
-            mutable: false,
-            pat: Pat::Bind(spec.name.clone()),
-            pat_span: span,
-            ty: spec.ty.clone(),
-            rhs: Rhs::Closure(Box::new(spec.closure.clone())),
-            rhs_span: span,
-        },
-        span,
-    }
-}
-
-/// The closure's identity: the content hash of a function that only binds it over its captures,
-/// as a decimal so that it reads as an instance argument. `variants` is `m`'s variants, which
-/// the closure's patterns name as `m` does (#4512, #4522).
-fn spec_id(
-    m: &Module,
-    variants: &HashSet<Name>,
-    callee: &FnDef,
-    spec: &Spec,
-    span: Span,
-) -> Result<String, Error> {
-    let mut def = FnDef {
-        tparams: Vec::new(),
-        params: spec
-            .caps
-            .iter()
-            .map(|(n, t)| Param::Value {
-                comptime: false,
-                conv: Conv::Let,
-                name: n.clone(),
-                ty: t.clone(),
-            })
-            .collect(),
-        ..callee.clone()
-    };
-    def.path = vec!["spec".into()];
-    def.body = Some(Block {
-        stmts: vec![closure_bind(spec, span)],
-    });
-    let item = Item {
-        attrs: Vec::new(),
-        kind: ItemKind::Fn(def),
-        span,
-    };
-    let probe = Module {
-        header: m.header.clone(),
-        path: m.path.clone(),
-        items: vec![item],
-    };
-    let hex = hash::hash_module_within(&probe, variants)
-        .map_err(|e| Error::Unsupported(e.to_string()))?[0]
-        .identity
-        .group
-        .to_hex();
-    Ok(u64::from_str_radix(&hex[..16], 16)
-        .expect("hex digits")
-        .to_string())
 }
 
 struct Mono<'a> {
@@ -572,20 +430,90 @@ impl Mono<'_> {
     }
 }
 
+/// What a call needs to know of the function that it names.
+struct Callees {
+    /// The generic functions, by name.
+    generic: HashMap<String, usize>,
+    /// The `comptime` value parameter indexes of each of those.
+    comptime_at: HashMap<usize, Vec<usize>>,
+    /// The `comptime` function parameters of each function that has some.
+    takes_fn: HashMap<String, Vec<usize>>,
+}
+
+/// What the names in scope have, where an inner scope may give a name something else.
+struct Scoped<V> {
+    map: HashMap<Name, V>,
+    /// What each name had before, latest last.
+    undo: Vec<(Name, Option<V>)>,
+}
+
+impl<V> Default for Scoped<V> {
+    fn default() -> Self {
+        Scoped {
+            map: HashMap::new(),
+            undo: Vec::new(),
+        }
+    }
+}
+
+impl<V> std::ops::Deref for Scoped<V> {
+    type Target = HashMap<Name, V>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl<V> Scoped<V> {
+    /// Gives `n` the value `v`, or none.
+    fn set(&mut self, n: Name, v: Option<V>) {
+        let old = match v {
+            Some(v) => self.map.insert(n.clone(), v),
+            None => self.map.remove(&n),
+        };
+        self.undo.push((n, old));
+    }
+
+    fn back_to(&mut self, len: usize) {
+        for (n, old) in self.undo.drain(len..).rev() {
+            match old {
+                Some(v) => self.map.insert(n, v),
+                None => self.map.remove(&n),
+            };
+        }
+    }
+}
+
+/// What a local is, where its binding says it.
+enum Known {
+    /// A closure that a `let` names, or a `comptime` function parameter, which was given one.
+    Closure,
+    Lit(Literal),
+    No,
+}
+
+impl Known {
+    fn of(rhs: &Rhs, mutable: bool) -> Self {
+        match rhs {
+            Rhs::Closure(_) => Known::Closure,
+            Rhs::Atom(Atom::Lit(l, _)) if !mutable => Known::Lit(l.clone()),
+            _ => Known::No,
+        }
+    }
+}
+
 /// Replaces type parameters by `env` and collects the calls that name generic fns.
 struct Walk<'a> {
     file: &'a str,
     m: &'a Module,
     env: &'a HashMap<String, TArg>,
-    generic: &'a HashMap<String, usize>,
-    /// The `comptime` value parameter indexes of each generic item.
-    comptime_at: &'a HashMap<usize, Vec<usize>>,
+    callees: &'a Callees,
     found: Vec<Found>,
     err: Option<Error>,
-    /// Declared types of the locals seen so far.
-    locals: HashMap<Name, Type>,
-    /// Let-bound closures in scope, with their declared type and capture types.
-    closures: HashMap<Name, Bound>,
+    /// Declared types of the locals in scope, where they are known; `local` alone writes this and `known`.
+    locals: Scoped<Type>,
+    /// What each local in scope is. A name that is not here is no local.
+    known: Scoped<Known>,
     impls: &'a impls::Table<'a>,
     /// The types whose generic `drop`s are in `found`.
     dropped: HashSet<String>,
@@ -597,8 +525,7 @@ impl<'a> Walk<'a> {
         file: &'a str,
         m: &'a Module,
         env: &'a HashMap<String, TArg>,
-        generic: &'a HashMap<String, usize>,
-        comptime_at: &'a HashMap<usize, Vec<usize>>,
+        callees: &'a Callees,
         impls: &'a impls::Table<'a>,
         ctors: &'a yan_check::own::Ctors,
     ) -> Self {
@@ -608,12 +535,11 @@ impl<'a> Walk<'a> {
             file,
             m,
             env,
-            generic,
-            comptime_at,
+            callees,
             found: Vec::new(),
             err: None,
-            locals: HashMap::new(),
-            closures: HashMap::new(),
+            locals: Scoped::default(),
+            known: Scoped::default(),
             dropped: HashSet::new(),
         }
     }
@@ -638,6 +564,10 @@ impl<'a> Walk<'a> {
     }
 
     fn func(&mut self, f: &mut FnDef) {
+        self.scope(|w| w.func_in_scope(f));
+    }
+
+    fn func_in_scope(&mut self, f: &mut FnDef) {
         f.params.iter_mut().for_each(|p| self.param(p));
         self.ty(&mut f.ret);
         if let Some(t) = &mut f.fail {
@@ -660,12 +590,75 @@ impl<'a> Walk<'a> {
     }
 
     fn param(&mut self, p: &mut Param) {
+        let known = match known_fn(p) {
+            true => Known::Closure,
+            false => Known::No,
+        };
         match p {
             Param::Value { name, ty, .. } => {
                 self.ty(ty);
-                self.locals.insert(name.clone(), ty.clone());
+                self.local(name.clone(), Some(ty.clone()), known);
             }
-            Param::Cap { ty, .. } => self.targs(&mut ty.args),
+            Param::Cap { name, ty, .. } => {
+                self.targs(&mut ty.args);
+                self.local(name.clone(), None, Known::No);
+            }
+        }
+    }
+
+    /// Binds the local `n`, which hides what had the name.
+    fn local(&mut self, n: Name, ty: Option<Type>, known: Known) {
+        self.locals.set(n.clone(), ty);
+        self.known.set(n, Some(known));
+    }
+
+    /// Binds what the pattern `p` at `site` binds, of those that `of` keeps, where the value has the type `ty`, if
+    /// that is known, and is `known`.
+    fn pattern(
+        &mut self,
+        (p, site): (&Pat, bindings::Site),
+        ty: Option<&Type>,
+        known: Known,
+        of: impl Fn(&Name) -> bool,
+    ) {
+        let whole = site == bindings::Site::Let;
+        let mut names = Vec::new();
+        crate::unshadow::binders(p, whole, self.ctors.variants(), &mut names);
+        let mut types = HashMap::new();
+        if let Some(t) = ty {
+            bindings::bind(self.m, p, t, site, &mut |n, t| {
+                types.insert(n.clone(), t.clone());
+            });
+        }
+        for n in names.into_iter().filter(|n| of(n)) {
+            let ty = types.remove(&n);
+            self.local(n, ty, Known::No);
+        }
+        if let Pat::Bind(n) = p
+            && whole
+            && of(n)
+        {
+            self.known.set(n.clone(), Some(known));
+        }
+    }
+
+    /// Binds what the join points of the branches of a `par` bind for what comes after it (`bindings::jp_exports`).
+    fn exported(&mut self, blocks: &[Block], jps: &HashMap<*const Stmt, Vec<Name>>) {
+        for s in blocks.iter().flat_map(|b| &b.stmts) {
+            match &s.kind {
+                StmtKind::Let {
+                    pat,
+                    ty,
+                    rhs,
+                    mutable,
+                    ..
+                } if let Some(names) = jps.get(&std::ptr::from_ref(s)) => {
+                    let p = (pat, bindings::Site::Let);
+                    self.pattern(p, Some(ty), Known::of(rhs, *mutable), |n| names.contains(n));
+                }
+                StmtKind::Jp { body, .. } => self.exported(std::slice::from_ref(body), jps),
+                _ => {}
+            }
         }
     }
 
@@ -682,7 +675,11 @@ impl<'a> Walk<'a> {
 
     fn call(&mut self, c: &mut Call) {
         self.targs(&mut c.targs);
-        let Some(&def) = self.generic.get(&c.path.join(".")) else {
+        let name = c.path.join(".");
+        for &i in self.callees.takes_fn.get(&name).into_iter().flatten() {
+            self.given_closure(&name, c.args.get(i));
+        }
+        let Some(&def) = self.callees.generic.get(&name) else {
             let found = self
                 .impls
                 .instance(c, &self.locals)
@@ -693,115 +690,63 @@ impl<'a> Walk<'a> {
             }
             return;
         };
-        let ItemKind::Fn(callee) = &self.m.items[def].kind else {
-            unreachable!("`generic` holds fns")
-        };
-        let at = &self.comptime_at[&def];
-        // Already rewritten: a closure copied into an instance carries its calls along.
-        if !at.is_empty() && c.targs.len() == callee.tparams.len() + at.len() {
-            self.found.push(Found {
-                def,
-                args: c.targs.clone(),
-                method: None,
-                at: c.span,
-                specs: Vec::new(),
-            });
-            return;
-        }
-        // A `comptime` argument moves from the call's arguments to its type arguments; a
-        // closure's captures follow the remaining arguments.
-        let mut values = Vec::new();
-        let mut specs = Vec::new();
-        let mut cap_args = Vec::new();
-        for &i in at {
-            let Param::Value { name, ty, .. } = &callee.params[i] else {
-                unreachable!("`comptime` parameters are values")
+        // A `comptime` argument moves from the call's arguments to its type arguments.
+        let mut lits = Vec::new();
+        for &i in self.callees.comptime_at[&def].iter().rev() {
+            let given = match c.args.get(i) {
+                Some(Arg::Value(_, Atom::Lit(l, _), _)) => Some(l),
+                Some(Arg::Value(_, Atom::Name(n, _), _)) => match self.known.get(n) {
+                    Some(Known::Lit(l)) => Some(l),
+                    Some(_) => None,
+                    None => self.constant(n),
+                },
+                _ => None,
             };
-            match (ty, c.args.get(i)) {
-                (Type::Fn(_), Some(Arg::Value(_, Atom::Name(n, span), _))) => {
-                    let Some((cty, closure, caps)) = self.closures.get(n) else {
-                        let d = Diagnostic::error(
-                            "E263",
-                            self.file,
-                            *span,
-                            "",
-                            yan_diag::message(
-                                "E263",
-                                &[("name", n), ("function", &c.path.join("."))],
-                            ),
-                        );
-                        self.err.get_or_insert(Error::Diag(Box::new(d)));
-                        return;
-                    };
-                    let Some(caps) = caps else {
-                        self.err.get_or_insert(Error::Unsupported(
-                            "a closure capturing a local of unknown type".into(),
-                        ));
-                        return;
-                    };
-                    if let Some((conv, cap, _)) =
-                        closure.captures.iter().find(|(v, ..)| *v != Conv::Let)
-                    {
-                        self.err.get_or_insert(Error::Unsupported(format!(
-                            "a `comptime` closure argument of `{}` capturing `{cap}` by {conv:?}",
-                            c.path.join(".")
-                        )));
-                        return;
-                    }
-                    let spec = Spec {
-                        name: name.clone(),
-                        ty: cty.clone(),
-                        closure: closure.clone(),
-                        caps: caps.clone(),
-                    };
-                    match spec_id(self.m, self.ctors.variants(), callee, &spec, c.span) {
-                        Ok(id) => values.push(TArg::Nat(id)),
-                        Err(e) => {
-                            self.err.get_or_insert(e);
-                            return;
-                        }
-                    }
-                    cap_args.extend(spec.caps.iter().map(|(cap, _)| {
-                        Arg::Value(Conv::Let, Atom::Name(cap.clone(), *span), *span)
-                    }));
-                    specs.push(spec);
-                }
-                (_, Some(Arg::Value(_, Atom::Lit(Literal::Int(n), _), _))) => {
-                    values.push(TArg::Nat(n.clone()))
-                }
-                _ => {
-                    self.err.get_or_insert(Error::Unsupported(format!(
-                        "a `comptime` argument of `{}` that is not an integer literal",
-                        c.path.join(".")
-                    )));
-                    return;
-                }
-            }
-        }
-        for &i in at.iter().rev() {
+            let Some(l) = given else {
+                self.err.get_or_insert(Error::Unsupported(format!(
+                    "a `comptime` argument of `{name}` that is not a literal"
+                )));
+                return;
+            };
+            lits.push(l.clone());
             c.args.remove(i);
         }
-        c.args.extend(cap_args);
-        c.targs.extend(values);
+        lits.reverse();
+        c.targs.extend(lits.iter().map(|l| {
+            TArg::Nat(match l {
+                Literal::Int(n) => n.clone(),
+                l => yan_core::const_text(&ConstVal::Lit(l.clone())),
+            })
+        }));
         self.found.push(Found {
             def,
             args: c.targs.clone(),
             method: None,
             at: c.span,
-            specs,
+            lits,
         });
     }
 
-    fn remember_closure(&mut self, name: &Name, ty: &Type, c: &Closure) {
-        let caps: Option<Vec<_>> = c
-            .captures
-            .iter()
-            .map(|(_, n, _)| self.locals.get(n).map(|t| (n.clone(), t.clone())))
-            .collect();
-        // A closure that captures a capability is unsupported only where it is a `comptime`
-        // argument, which is reported there.
-        self.closures
-            .insert(name.clone(), (ty.clone(), c.clone(), caps));
+    /// The literal that the constant `name` of the module is.
+    fn constant(&self, name: &str) -> Option<&'a Literal> {
+        self.m.items.iter().find_map(|it| match &it.kind {
+            ItemKind::Const(c) if matches!(c.path.as_slice(), [n] if n == name) => match &c.value {
+                ConstVal::Lit(l) => Some(l),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// E263 where the argument `a` for a `comptime` function parameter of `function` is no closure that a `let` names.
+    fn given_closure(&mut self, function: &str, a: Option<&Arg>) {
+        if let Some(Arg::Value(_, Atom::Name(name, span), _)) = a
+            && !matches!(self.known.get(name), Some(Known::Closure))
+        {
+            let msg = yan_diag::message("E263", &[("name", name), ("function", function)]);
+            let d = Diagnostic::error("E263", self.file, *span, "", msg);
+            self.err.get_or_insert(Error::Diag(Box::new(d)));
+        }
     }
 
     fn expr(&mut self, e: &mut Expr) {
@@ -811,23 +756,31 @@ impl<'a> Walk<'a> {
     }
 
     fn block(&mut self, b: &mut Block) {
-        b.stmts.iter_mut().for_each(|s| self.stmt(&mut s.kind));
+        self.scope(|w| b.stmts.iter_mut().for_each(|s| w.stmt(&mut s.kind)));
+    }
+
+    /// Runs `f`, and takes back what it bound.
+    fn scope(&mut self, f: impl FnOnce(&mut Self)) {
+        let at = (self.locals.undo.len(), self.known.undo.len());
+        f(self);
+        self.locals.back_to(at.0);
+        self.known.back_to(at.1);
     }
 
     fn stmt(&mut self, s: &mut StmtKind) {
         match s {
-            StmtKind::Let { pat, ty, rhs, .. } => {
+            StmtKind::Let {
+                pat,
+                ty,
+                rhs,
+                mutable,
+                ..
+            } => {
                 self.ty(ty);
                 self.rhs(rhs);
                 self.view_copy(ty, rhs);
-                self.impls
-                    .bind(pat, ty, bindings::Site::Let, &mut self.locals);
-                if let Pat::Bind(n) = pat {
-                    self.closures.remove(n);
-                    if let Rhs::Closure(c) = rhs {
-                        self.remember_closure(n, ty, c);
-                    }
-                }
+                let known = Known::of(rhs, *mutable);
+                self.pattern((pat, bindings::Site::Let), Some(ty), known, |_| true);
             }
             StmtKind::Assign { place, rhs, .. } => {
                 self.rhs(rhs);
@@ -850,11 +803,10 @@ impl<'a> Walk<'a> {
                     Atom::Lit(..) => None,
                 };
                 for (p, b) in arms {
-                    if let Some(t) = &ty {
-                        self.impls
-                            .bind(p, t, bindings::Site::Test, &mut self.locals);
-                    }
-                    self.block(b);
+                    self.scope(|w| {
+                        w.pattern((p, bindings::Site::Test), ty.as_ref(), Known::No, |_| true);
+                        w.block(b);
+                    });
                 }
             }
             StmtKind::Loop {
@@ -868,17 +820,32 @@ impl<'a> Walk<'a> {
                 self.block(body);
             }
             StmtKind::Jp { params, body, .. } => {
-                params.iter_mut().for_each(|p| self.param(p));
-                self.block(body);
+                self.scope(|w| {
+                    params.iter_mut().for_each(|p| w.param(p));
+                    w.block(body);
+                });
             }
             StmtKind::Become(c) => self.call(c),
-            StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => self.block(body),
+            StmtKind::With { name, body, .. } => self.scope(|w| {
+                w.local(name.clone(), None, Known::No);
+                w.block(body);
+            }),
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => self.block(body),
+            // What the branches bind stays in scope after a `par` that each of them falls through (R427).
+            StmtKind::Par { blocks, .. } if bindings::par_exports(blocks) => {
+                for s in blocks.iter_mut().flat_map(|b| &mut b.stmts) {
+                    self.stmt(&mut s.kind);
+                }
+                let jps = bindings::jp_exports(self.m, blocks);
+                self.exported(blocks, &jps);
+            }
             StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| self.block(b)),
-            StmtKind::ComptimeFor { ty, body, .. } => {
+            StmtKind::ComptimeFor { name, ty, body, .. } => {
                 self.ty(ty);
-                self.block(body);
+                self.scope(|w| {
+                    w.local(name.clone(), None, Known::No);
+                    w.block(body);
+                });
             }
             StmtKind::Assert(e) => self.expr(e),
             StmtKind::Reuse { ctor, .. } => self.ctor(ctor),
@@ -898,14 +865,14 @@ impl<'a> Walk<'a> {
         match r {
             Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => self.call(c),
             Rhs::Ctor(c) => self.ctor(c),
-            Rhs::Closure(c) => {
-                c.params.iter_mut().for_each(|p| self.param(p));
-                self.ty(&mut c.ret);
+            Rhs::Closure(c) => self.scope(|w| {
+                c.params.iter_mut().for_each(|p| w.param(p));
+                w.ty(&mut c.ret);
                 if let Some(t) = &mut c.fail {
-                    self.ty(t);
+                    w.ty(t);
                 }
-                self.block(&mut c.body);
-            }
+                w.block(&mut c.body);
+            }),
             Rhs::Atom(_)
             | Rhs::Proj(_)
             | Rhs::Copy(_)
@@ -1193,46 +1160,47 @@ fn main() -> i64 {
     }
 
     #[test]
-    fn a_measure_calling_a_comptime_predicate_stays_unchecked() {
-        let src = "module t\n\
-            fn apply(comptime let f: Fn(let i64) -> bool, let x: i64) -> i64\n\
-             decreases f(let x)\n{\n ret x\n}\n\
-            fn main() -> Unit {\n let g: Fn(let i64) -> bool = fn [] (let v: i64) -> bool {\n ret true\n}\n\
-             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
-        let text = yan_core::print(&opt(src).expect("specializes"));
-        assert!(text.contains("decreases true"), "{text}");
-    }
-
-    #[test]
-    fn a_contract_calling_a_comptime_function_is_unsupported() {
-        let src = "module t\n\
-            fn apply(comptime let f: Fn(let i64) -> i64, let x: i64) -> i64\n\
-             decreases f(let x)\n{\n ret x\n}\n\
-            fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
-             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
-        assert!(
-            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
-        );
-    }
-
-    #[test]
-    fn a_comptime_function_returning_a_type_parameter_takes_the_instance_type() {
+    fn a_contract_may_call_a_comptime_function() {
         let src = "module t\n\
             fn apply[T: Type](comptime let f: Fn(let T) -> T, let x: T) -> T\n\
              decreases f(let x)\n{\n ret x\n}\n\
             fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
              let r: i64 = apply[i64](let g, let 1)\n ret ()\n}\n";
-        assert!(
-            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
-        );
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(text.contains("decreases f(let x)"), "{text}");
     }
 
     #[test]
-    fn comptime_argument_must_be_a_literal() {
-        let src = "module t\n\
-            fn scale(comptime let k: i64, let x: i64) -> i64 {\n ret x\n}\n\
-            fn main() -> Unit {\n let n: i64 = 3\n let a: i64 = scale(let n, let 1)\n ret ()\n}\n";
-        assert!(matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("comptime")));
+    fn a_comptime_argument_is_a_literal_or_a_name_for_one() {
+        let call = |bind: &str| {
+            let src = format!(
+                "module t\nconst K: i64 = 3\n\
+                 fn scale(comptime let k: i64, let x: i64) -> i64 {{\n ret x\n}}\n\
+                 fn main() -> Unit {{\n {bind}\n let a: i64 = scale(let n, let 1)\n\
+                 let b: i64 = scale(let K, let 1)\n ret ()\n}}\n"
+            );
+            opt(&src).map(|m| yan_core::print(&m))
+        };
+        let text = call("let n: i64 = 4").expect("specializes");
+        assert!(text.contains("let a: i64 = scale[4](let 1)"), "{text}");
+        assert!(text.contains("let b: i64 = scale[3](let 1)"), "{text}");
+        let e = call("var n: i64 = 4");
+        assert!(matches!(e, Err(Error::Unsupported(m)) if m.contains("comptime")));
+    }
+
+    #[test]
+    fn a_name_that_a_pattern_binds_is_no_known_literal() {
+        for bound in ["n", "K"] {
+            let src = format!(
+                "module t\nconst K: i64 = 3\n\
+                 fn scale(comptime let k: i64, let x: i64) -> i64 {{\n ret x\n}}\n\
+                 fn main() -> Unit {{\n let n: i64 = 4\n let o: Option[i64] = Some {{ value: 7 }}\n\
+                 match o {{\n Some {{ value: {bound} }} => {{\n\
+                 let a: i64 = scale(let {bound}, let 1)\n}}\n None => {{\n}}\n}}\n ret ()\n}}\n"
+            );
+            let e = opt(&src);
+            assert!(matches!(e, Err(Error::Unsupported(m)) if m.contains("comptime")));
+        }
     }
 
     const APPLY: &str = "module t\n\
@@ -1240,106 +1208,29 @@ fn main() -> i64 {
          let r: i64 = f(let x)\n ret r\n}\n";
 
     #[test]
-    fn closures_specialize_with_captures_lifted() {
+    fn a_comptime_function_stays_a_parameter() {
         let src = format!(
             "{APPLY}fn main() -> Unit {{\n let base: i64 = 10\n\
-             let add: Fn(let i64) -> i64 = fn [let base] (let x: i64) -> i64 {{\n ret x\n}}\n\
-             let dbl: Fn(let i64) -> i64 = fn [] (let x: i64) -> i64 {{\n ret x\n}}\n\
-             let a: i64 = apply(let add, let 1)\n let b: i64 = apply(let add, let 2)\n\
-             let c: i64 = apply(let dbl, let 3)\n ret ()\n}}\n"
+             let add: Fn(let i64) -> i64 = fn [let base](let x: i64) -> i64 {{\n ret x\n}}\n\
+             let a: i64 = apply(let add, let 1)\n ret ()\n}}\n"
         );
         let text = yan_core::print(&opt(&src).expect("specializes"));
-        let insts: Vec<&str> = text.lines().filter(|l| l.starts_with("inst fn")).collect();
-        assert_eq!(insts.len(), 2, "{text}");
-        assert!(
-            insts
-                .iter()
-                .any(|l| l.ends_with("(let x: i64, let _capture0: i64) -> i64 {")),
-            "{text}"
-        );
-        assert!(text.contains("(let 1, let base)"), "{text}");
-        assert!(
-            text.contains("let f: Fn(let i64) -> i64 = fn [let _capture0]"),
-            "{text}"
-        );
+        assert!(!text.contains("inst fn"), "{text}");
+        assert!(text.contains("apply(let add, let 1)"), "{text}");
     }
 
     #[test]
-    fn lifted_capture_does_not_shadow_an_instance_parameter() {
+    fn a_closure_of_an_inner_block_is_out_of_scope_after_it() {
         let src = format!(
-            "{APPLY}
-            fn main() -> Unit {{
-                let x: bool = true
-                let f: Fn(let i64) -> i64 = fn [let x](let n: i64) -> i64 {{
-                    if x {{ ret n }}
-                    ret 0
-                }}
-                let y: i64 = apply(let f, let 42)
-                ret ()
-            }}"
+            "{APPLY}fn pass(let g: Fn(let i64) -> i64) -> i64 {{\n\
+             if true {{\n let g: Fn(let i64) -> i64 = fn [] (let x: i64) -> i64 {{\n ret x\n}}\n\
+             let q: i64 = apply(let g, let 1)\n}}\n\
+             let r: i64 = apply(let g, let 1)\n ret r\n}}\n"
         );
-        let text = yan_core::print(&opt(&src).expect("specializes"));
-        assert!(text.contains("let x: i64, let _capture0: bool"), "{text}");
-        assert!(text.contains("fn [let _capture0](let n: i64)"), "{text}");
-        assert!(text.contains("if _capture0 {"), "{text}");
-        assert!(text.contains("let r: i64 = f(let x)"), "{text}");
-    }
-
-    #[test]
-    fn a_nullary_variant_pattern_does_not_hide_a_lifted_capture() {
-        // `A` in the arm's pattern is the variant, not a binder: the `A` the arm reads is still
-        // the capture.
-        let src = format!(
-            "{APPLY}
-            sum S {{ A, B }}
-            fn g(let s: S) -> Unit {{
-                let A: bool = true
-                let f: Fn(let i64) -> i64 = fn [let A let s](let n: i64) -> i64 {{
-                    match s {{
-                        A => {{
-                            if A {{ ret n }}
-                            ret 1
-                        }}
-                        B => {{
-                            ret 0
-                        }}
-                    }}
-                }}
-                let y: i64 = apply(let f, let 42)
-                ret ()
-            }}"
-        );
-        let text = yan_core::print(&opt(&src).expect("specializes"));
-        let inst = &text[text.find("inst fn").expect("an instance")..];
-        assert!(inst.contains("A => {"), "{text}");
-        assert!(!inst.contains("if A {"), "{text}");
-        assert!(inst.contains("if _capture0 {"), "{text}");
-        // The capture keeps its own type: the pattern binds no `A` of the sum.
-        assert!(
-            inst.contains("let _capture0: bool, let _capture1: S"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn a_let_of_a_variant_name_gives_its_capture_a_type() {
-        // `let A: S` binds a local `A` though a variant of `S` is named `A`, so a closure that
-        // captures it is lifted with the local's type.
-        let src = format!(
-            "{APPLY}
-            sum S {{ A, B }}
-            fn g(let s: S) -> Unit {{
-                let A: S = s
-                let f: Fn(let i64) -> i64 = fn [let A](let n: i64) -> i64 {{
-                    ret n
-                }}
-                let y: i64 = apply(let f, let 42)
-                ret ()
-            }}"
-        );
-        let text = yan_core::print(&opt(&src).expect("specializes"));
-        let inst = &text[text.find("inst fn").expect("an instance")..];
-        assert!(inst.contains("let _capture0: S"), "{text}");
+        let Err(Error::Diag(d)) = opt(&src) else {
+            panic!("expected E263")
+        };
+        assert_eq!((d.code.as_str(), d.span.line), ("E263", 13));
     }
 
     #[test]

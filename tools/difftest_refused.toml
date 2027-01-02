@@ -28,8 +28,6 @@ programs = [
     "conformance/yag/run/dist/cluster_group_array_or_list.yag",
     "conformance/yag/run/lenient/n37_iter_used_as_list.yag",
     "conformance/yag/run/std/crypto_rand_release_ignores_fake.yag",
-    "conformance/yir/run/fn_decreases_comptime_fn_head.yir",
-    "conformance/yir/run/fn_decreases_comptime_generic_head.yir",
     "conformance/yir/run/module_constant_projection.yir",
     "conformance/yir/run/module_constant_projection_shadowed.yir",
     "conformance/yir/run/range_pattern_at_uint128_and_char.yir",

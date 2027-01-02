@@ -42,9 +42,9 @@ pub(crate) fn handling() -> bool {
     HANDLING.get()
 }
 
-/// What this thread runs is part of the handler.
-pub(crate) fn handle() {
-    HANDLING.set(true);
+/// Whether what this thread runs from here on is part of the handler.
+pub(crate) fn handle(on: bool) {
+    HANDLING.set(on);
 }
 
 /// Whether the program has a handler.
@@ -86,7 +86,7 @@ fn first(kind: &str, message: &str, code: i32) -> ! {
         // Another task panicked first: the program ends when the handler of that panic is done.
         crate::os::wait_for_the_end()
     }
-    handle();
+    handle(true);
     if kind != NO_STACK {
         // The handler may keep the text for as long as the program runs.
         let text = |s: &str| Box::into_raw(Box::new(s.to_owned())).expose_provenance() as u64;
