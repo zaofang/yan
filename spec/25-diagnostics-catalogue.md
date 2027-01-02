@@ -182,7 +182,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E336 | a `pub` function, record, constant or type declaration names a `pkg` or private item in its signature; a public signature may only name `pub` items (RFC 0084 D3, R1134, R1136) *new* | 3.5 |
 | E337 | a `pub use` names a target that is no item of the package (RFC 0084 D5, R1137) *new* | 19.1 |
 | E338 | an operation of an `@output_only` capability trait returns a value or declares `fail`, or `@output_only` marks an item that is not a `@capability` trait (RFC 0101 D2, R1149) *new* | 10.5 |
-| E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220) *new* | 10.1 |
+| E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220), or a negative number where it takes a `Nat` (R1708) *new* | 10.1 |
 | E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245) *new* | 10.2 |
 | E344 | a top-level `let` holds a value with interior mutability, or a top-level `Lazy` of a type that is not `Sync` (RFC 0139 D1, D2, R1323, R1324) *new* | 6.3 |
 | E345 | two packages of one workspace share a name and compatibility major, such as two members, or a member and a package `yan.lock` pins (RFC 0176 D1, R1452) *new* | 19.1 |

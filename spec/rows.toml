@@ -5083,3 +5083,8 @@ sections = "17.3"
 rows = "R1702"
 topic = "`@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189)"
 sections = "5.2, 10.4"
+
+[[entry]]
+rows = "R1708"
+topic = "the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150)"
+sections = "10.1, 10.4"

@@ -1321,7 +1321,7 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         links: Default::default(),
         reflected: Default::default(),
         sequences: Default::default(),
-        conditions: Default::default(),
+        parts: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),

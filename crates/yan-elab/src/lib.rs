@@ -585,10 +585,9 @@ pub(crate) struct Cx<'s> {
     /// The elements a non-reflecting `#for` unrolls over, by the span of its sequence (RFC 0117
     /// D1); keyed as `reflected` is.
     pub(crate) sequences: std::collections::HashMap<(Span, Option<derived::Site>), Vec<i128>>,
-    /// The value of each part of an `#if` condition that the stage-0 evaluator ran; none where it
-    /// reported an error.
-    pub(crate) conditions:
-        std::collections::HashMap<(Span, Option<derived::Site>), Option<lower::Sv>>,
+    /// The value of each part of an `#if` condition or a `Nat` argument that the stage-0 evaluator
+    /// ran; none where it reported an error.
+    pub(crate) parts: std::collections::HashMap<reflect::Part, Option<lower::Sv>>,
     /// The derives whose impl comes from a `derived` block (RFC 0106 D3).
     pub(crate) derive_sites: HashSet<derived::Site>,
     /// Where each method of the impl being lowered put its diagnostics, in order (RFC 0125).
@@ -1379,7 +1378,7 @@ fn elaborate_linked_in(
         links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
-        conditions: Default::default(),
+        parts: Default::default(),
         field_sites: Default::default(),
         derive_sites: Default::default(),
         method_ranges: Vec::new(),

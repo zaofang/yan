@@ -1023,6 +1023,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1699 | in Yan Core, `o.value` of an `Option[T]` is the place of what it holds: a `None` there panics (`unreachable`), and nothing moves out of it (E413); in Yan and Yan Agent only std writes it, in what its subscripts yield (RFC 0272 D1, #375) | 4.4 |
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
+| R1708 | the argument a call gives a function's `Nat` parameter is a stage-0 expression, `mk[2 * width(3)]()`, over literals, enclosing `Nat` parameters, constants and calls that stage 0 can run; a value that is no `Nat`, such as a negative number, is E342, and a `comptime if` condition reads constants too (#1150) | 10.1, 10.4 |
 
 <!-- /rows -->
 
