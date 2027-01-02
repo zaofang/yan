@@ -148,6 +148,12 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
                 fields: gs,
             },
         ) if n == m => {
+            if let ([(_, x)], [(_, y)]) = (&fs[..], &gs[..])
+                && let (Some(xs), Some(ys)) = (bit_fields(n, x), bit_fields(n, y))
+            {
+                let values = |fs: Vec<(String, i128)>| fs.into_iter().map(|(_, v)| v);
+                return Ok(values(xs).cmp(values(ys)));
+            }
             for ((_, x), (_, y)) in fs.iter().zip(gs) {
                 match order(x, y)? {
                     Ordering::Equal => {}

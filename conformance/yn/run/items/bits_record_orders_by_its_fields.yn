@@ -1,0 +1,39 @@
+-- spec: 5.2, 10.4
+-- rows: R1702
+-- note: `@derive(Ord)` orders `@layout(bits(uN))` records by their fields in declaration order, a signed field by its sign, and not by the integer they are packed in, where the last field decides; the same order holds in `sorted`, a tuple, a list, another record and a `sorted_dict`
+-- stdout:
+-- True False True True False False
+-- [Flags(on=0, kind=3, len=9), Flags(on=1, kind=-3, len=4095), Flags(on=1, kind=2, len=0)]
+-- True
+-- False True
+-- True True
+-- Flags(on=1, kind=2, len=0)
+-- sorted_dict({Flags(on=0, kind=3, len=9): 'c', Flags(on=1, kind=-3, len=4095): 'a', Flags(on=1, kind=2, len=0): 'b'})
+-- a
+-- -1 0 1
+
+@layout(bits(u16))
+@derive(Eq, Hash, Ord)
+type Flags = { on: u1, kind: i3, len: u12 }
+
+@layout(bits(u64))
+@derive(Eq, Ord)
+type Whole = { low: i32, high: u32 }
+
+@derive(Eq, Ord)
+type Holder = { flags: Flags, n: int }
+
+main() uses io =
+  let a = Flags(on: 1, kind: -3, len: 4095)
+  let b = Flags(on: 1, kind: 2, len: 0)
+  let c = Flags(on: 0, kind: 3, len: 9)
+  io.print("\(a < b) \(b < a) \(c < a) \(a <= a) \(c >= b) \(a == b)")
+  io.print("\(sorted([b.copy(), a.copy(), c.copy()]))")
+  io.print("\((1, a.copy()) < (1, b.copy()))")
+  io.print("\([b.copy()] < [a.copy()]) \(Holder(a.copy(), 2) < Holder(b.copy(), 1))")
+  io.print("\(Whole(-1, 9) < Whole(0, 1)) \(Whole(5, 4294967295) > Whole(5, 1))")
+  io.print("\(max([a.copy(), b.copy(), c.copy()]))")
+  let d = sorted_dict({b.copy(): "b", a.copy(): "a", c.copy(): "c"})
+  io.print("\(d)")
+  io.print("\(d[Flags(on: 1, kind: -3, len: 4095)])")
+  io.print("\(total_cmp(a, b)) \(total_cmp(c, c)) \(total_cmp(b, c))")

@@ -175,6 +175,12 @@ impl Fn<'_, '_> {
 
     /// `cmp_value` of a type with no key schema, its own type expanded and the types it holds called.
     pub(super) fn cmp_body(&mut self, s: &Shape, a: &[Operand], b: &[Operand]) -> R<Operand> {
+        // A `@layout(bits(uN))` record orders by its fields, not by the integer they are packed in.
+        if let Some((xs, fs)) = self.bit_fields(s, a) {
+            let (ys, _) = self.bit_fields(s, b).expect("one shape");
+            let fields = Shape::Tuple(fs.into_iter().map(|(_, f)| f).collect());
+            return self.cmp_body(&fields, &xs, &ys);
+        }
         let o = self.local(I64);
         let set = |me: &mut Self, v: Operand| me.emit(Inst::Copy { dst: o, src: v });
         set(self, Operand::Int(0));

@@ -1,4 +1,5 @@
 use super::*;
+use yan_core::facts::BitField;
 
 impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn concat(&mut self, parts: Vec<Operand>) -> Operand {
@@ -286,18 +287,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.free(RtFn::EnvFree, buf);
                 r
             }
-            Shape::Rec(name, fs) => match self.types.layouts.bits.get(name) {
-                Some(bits) => {
-                    let bits = bits.clone();
-                    let word = fs[0].1.tys()[0];
-                    let (mut vs, mut ints) = (Vec::new(), Vec::new());
-                    for b in bits {
-                        let (v, t) = self.bit_field(&v[0], word, &b);
-                        vs.push(v);
-                        ints.push((b.name, Shape::Scalar(t)));
-                    }
-                    self.show_fields(name, &vs, &ints)?
-                }
+            Shape::Rec(name, fs) => match self.bit_fields(s, v) {
+                Some((vs, ints)) => self.show_fields(name, &vs, &ints)?,
                 None => self.show_fields(name, v, fs)?,
             },
             Shape::Tuple(ss) => {
@@ -654,7 +645,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// How `yan_rt::map` encodes a key of shape `s`.
     pub(super) fn key_schema(&self, s: &Shape, out: &mut String) -> R<()> {
-        Self::schema_of(s, out, &|name| self.types.lays_out_own(name))
+        let bits = &self.types.layouts.bits;
+        Self::schema_of(s, out, &|name| self.types.lays_out_own(name), bits)
     }
 
     /// Whether `s` is a record of std that orders as one value, not by its fields.
@@ -665,12 +657,18 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Whether native code can key a dict by shape `s`: whether it has a `yan_rt::map` schema.
     pub(super) fn keyable(s: &Shape) -> bool {
         // Whether a record is the program's own changes its schema, never whether it has one.
-        Self::schema_of(s, &mut String::new(), &|_| true).is_ok()
+        Self::schema_of(s, &mut String::new(), &|_| true, &HashMap::new()).is_ok()
     }
 
     /// [`Fn::key_schema`], where `own` says whether the program has its own type of a name,
-    /// which a record of that name then is in place of the std type of that name (R1417).
-    fn schema_of(s: &Shape, out: &mut String, own: &dyn std::ops::Fn(&str) -> bool) -> R<()> {
+    /// which a record of that name then is in place of the std type of that name (R1417), and
+    /// `bits` has the fields of each `@layout(bits(uN))` record.
+    fn schema_of(
+        s: &Shape,
+        out: &mut String,
+        own: &dyn std::ops::Fn(&str) -> bool,
+        bits: &HashMap<String, Vec<BitField>>,
+    ) -> R<()> {
         // A value the interpreter holds as one, which native code holds in two or more words,
         // orders and encodes as that one value (#4172, #4174).
         if let Some(letter) = Self::std_key(s, own) {
@@ -694,7 +692,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Tuple(ss) => {
                 out.push('(');
                 for s in ss {
-                    Self::schema_of(s, out, own)?;
+                    Self::schema_of(s, out, own, bits)?;
                 }
                 out.push(')');
             }
@@ -702,8 +700,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                 out.push('{');
                 out.push_str(name);
                 out.push('|');
-                for (_, s) in fs {
-                    Self::schema_of(s, out, own)?;
+                if let Some(bits) = bits.get(name) {
+                    out.push('#');
+                    for b in bits {
+                        out.push(if b.signed { 'i' } else { 'u' });
+                        out.push_str(&b.width.to_string());
+                    }
+                    out.push('.');
+                } else {
+                    for (_, s) in fs {
+                        Self::schema_of(s, out, own, bits)?;
+                    }
                 }
                 out.push('}');
             }
@@ -713,7 +720,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     out.push_str(n);
                     out.push('|');
                     for (_, s) in fs {
-                        Self::schema_of(s, out, own)?;
+                        Self::schema_of(s, out, own, bits)?;
                     }
                     out.push(';');
                 }
@@ -757,13 +764,27 @@ impl<'a, 'm> Fn<'a, 'm> {
         matches!(&std, Shape::Rec(_, sf) if sf == fs).then_some(letter)
     }
 
-    /// The field `b` of a packed `word` of type `from`, and its type.
-    fn bit_field(
+    /// The fields of the `@layout(bits(uN))` record `v` of shape `s`, and their
+    /// shapes; `None` for any other shape.
+    pub(super) fn bit_fields(
         &mut self,
-        word: &Operand,
-        from: Ty,
-        b: &yan_core::facts::BitField,
-    ) -> (Operand, Ty) {
+        s: &Shape,
+        v: &[Operand],
+    ) -> Option<(Vec<Operand>, Fields)> {
+        let (Shape::Rec(name, fs), [word]) = (s, v) else {
+            return None;
+        };
+        let bits = self.types.layouts.bits.get(name)?.clone();
+        let from = fs[0].1.tys()[0];
+        let fields = bits.into_iter().map(|b| {
+            let (v, t) = self.bit_field(word, from, &b);
+            (v, (b.name, Shape::Scalar(t)))
+        });
+        Some(fields.unzip())
+    }
+
+    /// The field `b` of a packed `word` of type `from`, and its type.
+    fn bit_field(&mut self, word: &Operand, from: Ty, b: &BitField) -> (Operand, Ty) {
         let wrap = |bits, signed| ScalarOp::WrapAs(IntTy { bits, signed });
         let word_ty = Ty::Int(IntTy {
             bits: 64,
