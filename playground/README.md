@@ -20,7 +20,7 @@ rustup target add wasm32-wasip1
 python3 -m http.server -d playground 8000
 ```
 
-`node --test playground/` runs each example of the page on the built `yan.wasm`.
+`node --test playground/*.test.mjs` runs each example of the page on the built `yan.wasm`.
 
 Then open http://localhost:8000.
 
