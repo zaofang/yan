@@ -214,7 +214,7 @@ fn verify_set(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnostic>> {
 /// E020 when the foreign set an index `.info` states differs from the one recomputed from its
 /// archive. The archive comes from the workspace store or the index, is hashed against the
 /// `.info` digest, and is kept in the workspace store so the build that follows needs no fetch.
-fn verify_info(
+pub(crate) fn verify_info(
     top: &Path,
     registries: &Registries,
     name: &str,
@@ -1288,7 +1288,6 @@ fn pylock_digest(root: &Path, top: &yan_elab::Manifest) -> Result<Option<String>
 pub(crate) enum Gate<'a> {
     None,
     Agent(&'a str, &'a str),
-    Update,
 }
 
 pub(crate) struct Prepared {
@@ -1322,6 +1321,77 @@ fn prepare_from(
 }
 
 impl Prepared {
+    /// What a move of a locked version needs an approval for: a gained capability, and another
+    /// publisher (19.4).
+    pub(crate) fn approved(
+        &self,
+        root: &Path,
+        registries: &Registries,
+    ) -> Result<(), Box<Diagnostic>> {
+        self.gains(root, registries)?;
+        self.publishers()
+    }
+
+    /// E005 when the publisher of a locked package changes, unless the new version is approved.
+    fn publishers(&self) -> Result<(), Box<Diagnostic>> {
+        for p in &self.previous {
+            let field = |k: &str| p.get(k).and_then(toml::Value::as_str);
+            let (Some(name), Some(version)) = (field("name"), field("version")) else {
+                continue;
+            };
+            let key = identity(name, version);
+            let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) else {
+                continue;
+            };
+            let to = &self.packages[i];
+            let publisher = field("publisher");
+            // An override that never had a pinned publisher pins none to compare.
+            let unpinned_override = field("path").is_some() && publisher.is_none();
+            if !unpinned_override && publisher != to.publisher.as_deref() && to.approvals.is_empty()
+            {
+                let message =
+                    yan_diag::message("E005", &[("name", &to.name), ("version", &to.version)]);
+                return Err(fail("E005", message));
+            }
+        }
+        Ok(())
+    }
+
+    /// E005 when a locked registry package moves to a version that gains a capability, unless that
+    /// version is approved (R1716). An override is the root's own choice.
+    pub(crate) fn gains(
+        &self,
+        root: &Path,
+        registries: &Registries,
+    ) -> Result<(), Box<Diagnostic>> {
+        for p in &self.previous {
+            let field = |k: &str| p.get(k).and_then(toml::Value::as_str);
+            let (Some(name), Some(version), Some(digest), None) = (
+                field("name"),
+                field("version"),
+                field("digest"),
+                field("path"),
+            ) else {
+                continue;
+            };
+            let key = identity(name, version);
+            let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) else {
+                continue;
+            };
+            let to = &self.packages[i];
+            if to.version == version || to.path.is_some() || !to.approvals.is_empty() {
+                continue;
+            }
+            let moved = crate::gains::Moved {
+                name,
+                old: (version, digest),
+                new: (&to.version, to.digest.as_deref().unwrap_or_default()),
+            };
+            crate::gains::check(root, registries, &moved)?;
+        }
+        Ok(())
+    }
+
     /// Check the exact package graph that will be written.
     pub(crate) fn finish(self, gate: Gate<'_>) -> Result<String, Box<Diagnostic>> {
         let prior = self.previous.iter().filter_map(|p| {
@@ -1349,27 +1419,6 @@ impl Prepared {
                             ],
                         ),
                     ));
-                }
-            }
-            Gate::Update => {
-                for (key, publisher, was_override) in prior {
-                    if let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) {
-                        let p = &self.packages[i];
-                        // An override that never had a pinned publisher pins none to compare.
-                        let unpinned_override = was_override && publisher.is_none();
-                        if !unpinned_override
-                            && publisher != p.publisher.as_deref()
-                            && p.approvals.is_empty()
-                        {
-                            return Err(fail(
-                                "E005",
-                                yan_diag::message(
-                                    "E005",
-                                    &[("name", &p.name), ("version", &p.version)],
-                                ),
-                            ));
-                        }
-                    }
                 }
             }
         }
@@ -1446,6 +1495,12 @@ fn write_lock(
         },
     };
     let prepared = prepare_from(root, &top, &registries, previous)?;
+    // A requirement edited by hand moves versions too. A salvaged record may have lost its
+    // publisher, which the report names.
+    match salvaged {
+        Some(_) => prepared.gains(root, &registries)?,
+        None => prepared.approved(root, &registries)?,
+    }
     let report = salvaged.map(|s| s.report(&prepared.packages));
     let text = prepared.finish(Gate::None)?;
     let staged = stage_lock(root, &text)?;

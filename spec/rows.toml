@@ -4942,6 +4942,11 @@ topic = "`Vec[N, S]` has 2, 4, 8, 16, 32 or 64 lanes of a scalar of at most 64 b
 sections = "11.3"
 
 [[entry]]
+rows = "R1716"
+topic = "a locked registry package, direct or transitive, moves to a version whose `capabilities` list more, or that has no such field, only with an approval of that version: E005 names the gain, `yan update` holds the version back, and `yan add`, `yan remove` and `yan lock` fail (#4858)"
+sections = "7.1, 19.4"
+
+[[entry]]
 rows = "R1674"
 topic = "operators, `abs`, `min` and `max` on vectors are the scalar operation on each lane; `==` is one `bool`, `eq` to `ge` give a mask with `any`, `all` and `select`; reductions fold by the fixed tree of 9.3, an integer `reduce_sum` exactly (RFC 0264 D3, D4, #4834)"
 sections = "11.3"

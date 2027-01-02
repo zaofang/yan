@@ -1,0 +1,7 @@
+spec = "19.4"
+rows = ["R1716"]
+note = "the added package needs a newer version of a locked one, which gains `net`; the lock stays"
+command = ["add", "@r/new"]
+code = "E005"
+files = ["package.yag", "yan.lock"]
+milestone = "M2b"

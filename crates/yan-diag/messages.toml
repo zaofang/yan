@@ -10,6 +10,7 @@
 "E003.index" = "`{name}` {version} is not in the index"
 "E004" = "`{name}` is neither locked nor established; run `yan approve {name}@{version}` to allow the add"
 "E005" = "`{name}` {version} changes publisher identity; needs an approval"
+"E005.capabilities" = "`{name}` {version} gains {gain}; run `yan approve {name}@{version}` to allow it"
 "E007" = "`{name}` {version} is marked malicious: {advisory}; nearest clean version: {clean}"
 "E008" = "declared {have} bump is below the minimum {minimum} {detail}"
 "E010" = "build is not reproducible: two roots differ at byte {at} ({left} and {right} bytes)"

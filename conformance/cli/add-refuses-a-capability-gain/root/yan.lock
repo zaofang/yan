@@ -1,0 +1,9 @@
+format = 1
+
+[[package]]
+name = "@r/deep"
+version = "1.0.0"
+source = "index"
+digest = "sha256:d1fb9a0c283287d478a483b6e04dad00c241a067f0479efcacb5411e0b8ec27e"
+publisher = "p"
+kinds = ["dep"]

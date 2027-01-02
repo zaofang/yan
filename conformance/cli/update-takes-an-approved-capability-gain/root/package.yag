@@ -1,0 +1,10 @@
+package: Package = Package(
+    name="@conf/update_takes_an_approved_capability_gain",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    dependencies=[
+        "@r/net 1.0.0",
+    ],
+)

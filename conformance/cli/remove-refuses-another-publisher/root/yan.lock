@@ -1,0 +1,17 @@
+format = 1
+
+[[package]]
+name = "@r/net"
+version = "1.1.0"
+source = "index"
+digest = "sha256:9db3a9d005a2ccc399aa767668734652b846d0d4f9ae98235b27c6b5866ff32d"
+publisher = "p"
+kinds = ["dep"]
+
+[[package]]
+name = "@r/top"
+version = "1.0.0"
+source = "index"
+digest = "sha256:eb37a86d9bb195aed17f21a195b08e2a4d2a99cd0a1b2919819eafc5bba76b71"
+publisher = "p"
+kinds = ["dep"]

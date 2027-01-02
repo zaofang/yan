@@ -80,7 +80,11 @@ pub fn approve(root: &Path, spec: &str) -> Result<String, Failure> {
         .and_then(|()| std::fs::write(dir.join(format!("{digest}.json")), text))
         .map_err(|e| Failure::Msg(format!("cannot write the bundle: {e}")))?;
     if crate::lock::is_locked(root, name) {
-        crate::lock::write(root)?;
+        // Another package may wait for its own approval; the lock is then written with that one.
+        match crate::lock::write(root) {
+            Err(d) if d.code == "E005" => {}
+            written => drop(written?),
+        }
     }
     Ok(format!(
         "approved {name} {version} (sha256:{digest}, signer local)"

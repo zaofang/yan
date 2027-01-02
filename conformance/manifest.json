@@ -54095,6 +54095,36 @@
    }
   },
   {
+   "path": "cli/add-refuses-a-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "the added package needs a newer version of a locked one, which gains `net`; the lock stays",
+    "command": [
+     "add",
+     "@r/new"
+    ],
+    "code": "E005",
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/agent-body-makes-parameter-var",
    "kind": "cli",
    "milestone": "M2a",
@@ -57176,6 +57206,62 @@
    }
   },
   {
+   "path": "cli/lock-refuses-a-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "the requirement was edited by hand to a version that gains `net`; `yan lock` leaves the lock as it was",
+    "command": [
+     "lock"
+    ],
+    "code": "E005",
+    "files": [
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/lock-refuses-another-publisher",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "the requirement was edited by hand to a version of another publisher; `yan lock` blocks it as `yan update` does",
+    "command": [
+     "lock"
+    ],
+    "code": "E005",
+    "files": [
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/lock-refuses-malformed",
    "kind": "cli",
    "milestone": "M1",
@@ -58821,6 +58907,66 @@
      "package.yag",
      "yan.lock"
     ]
+   }
+  },
+  {
+   "path": "cli/remove-refuses-a-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "only the removed package asked for `@r/net` 1.1.0; the 1.0.0 that is left gains `net`, so nothing is written",
+    "command": [
+     "remove",
+     "@r/top"
+    ],
+    "code": "E005",
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/remove-refuses-another-publisher",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "only the removed package asked for `@r/net` 1.1.0; the 1.0.0 that is left has another publisher, so nothing is written",
+    "command": [
+     "remove",
+     "@r/top"
+    ],
+    "code": "E005",
+    "files": [
+     "package.yag",
+     "yan.lock"
+    ],
+    "milestone": "M2b"
    }
   },
   {
@@ -62341,6 +62487,35 @@
    }
   },
   {
+   "path": "cli/update-holds-back-a-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716",
+    "R673"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716",
+     "R673"
+    ],
+    "note": "each package of the lock has a newer version: `net` and `open` gain a capability and so stop at the newest version that gains none, `less` lists fewer, `any` had no ceiling to begin with, and `top` is held back for what its own dependency gains",
+    "command": [
+     "update"
+    ],
+    "files": [
+     "package.yag"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/update-holds-back-above-root-toolchain",
    "kind": "cli",
    "milestone": "M2b",
@@ -62358,6 +62533,33 @@
      "R1295"
     ],
     "note": "`yan update` moves only within the root's `yan` requirement and reports the newest version above it as held back (RFC 0160 D1)",
+    "command": [
+     "update"
+    ],
+    "files": [
+     "package.yag"
+    ],
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/update-takes-an-approved-capability-gain",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "19.4"
+   ],
+   "rows": [
+    "R1716"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.4",
+    "rows": [
+     "R1716"
+    ],
+    "note": "1.1.0 gains `net` and is approved, so the update takes it; 1.2.0 gains `proc` too, and the approval of 1.1.0 says nothing of it",
     "command": [
      "update"
     ],

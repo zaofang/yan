@@ -1,0 +1,8 @@
+{
+  "capability_digest": null,
+  "digest": "sha256:265f08f2bc8b636257600fb762fd6ec61b67fbf2ec695432639e1518234e93e0",
+  "package": "@r/net",
+  "publisher": "p",
+  "signer": "local",
+  "version": "1.1.0"
+}

@@ -1,0 +1,7 @@
+spec = "19.4"
+rows = ["R1716"]
+note = "only the removed package asked for `@r/net` 1.1.0; the 1.0.0 that is left has another publisher, so nothing is written"
+command = ["remove", "@r/top"]
+code = "E005"
+files = ["package.yag", "yan.lock"]
+milestone = "M2b"

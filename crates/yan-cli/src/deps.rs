@@ -429,7 +429,9 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         } else {
             lock::Gate::None
         };
-        let e = match lock::prepare(root, &top, &registries).and_then(|plan| plan.finish(gate)) {
+        let plan = lock::prepare(root, &top, &registries)
+            .and_then(|plan| plan.approved(root, &registries).map(|()| plan));
+        let e = match plan.and_then(|plan| plan.finish(gate)) {
             Ok(locked) => {
                 commit(root, &src, &trial, &locked)?;
                 let note = match (too_new(&info, &bound), &newest_above) {
@@ -443,7 +445,7 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             }
             Err(e) => e,
         };
-        if e.code != "E314" {
+        if !matches!(&e.code[..], "E314" | "E005") {
             return Err(e.into());
         }
         refused.get_or_insert(e);
@@ -469,13 +471,17 @@ pub fn remove(root: &Path, name: &str) -> Result<String, Failure> {
     let (src, _) = manifest(root)?;
     let out = edit(&src, Edit::Remove { name })?;
     let top = manifest_data(&parse_manifest(&out)?)?;
-    let locked = lock::prepare(root, &top, &Registries::load(root)?)?.finish(lock::Gate::None)?;
-    commit(root, &src, &out, &locked)?;
+    let registries = Registries::load(root)?;
+    // A version that only the removed package asked for gives way to an older one.
+    let locked = lock::prepare(root, &top, &registries)?;
+    locked.approved(root, &registries)?;
+    commit(root, &src, &out, &locked.finish(lock::Gate::None)?)?;
     Ok(format!("removed {name}"))
 }
 
 /// `yan update [@org/name]`: move each registry requirement to the newest version outside the
-/// cool-off window in its major, unless the publisher changed (E005).
+/// cool-off window in its major that no ceiling bars and that gains no capability without an
+/// approval, unless the publisher changed (E005).
 pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, Failure> {
     let _guard = lock::project_write_guard(root)?;
     let (original, m) = manifest(root)?;
@@ -527,10 +533,13 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
             let new = format!("{name} {}", info.version);
             let trial = edit(&base, Edit::Update { old: r, new: &new })?;
             let top = manifest_data(&parse_manifest(&trial)?)?;
-            match lock::prepare(root, &top, &registries) {
+            let trial_lock = lock::prepare(root, &top, &registries)
+                .and_then(|l| l.gains(root, &registries).map(|()| l));
+            match trial_lock {
                 Ok(locked) => prepared = Some(locked),
-                Err(e) if e.code == "E314" => {
-                    held.push(format!("held back: {name} {}: {}", info.version, e.message));
+                Err(e) if matches!(&e.code[..], "E314" | "E005") => {
+                    let (v, d) = (&info.version, &e);
+                    held.push(format!("held back: {name} {v}: {}: {}", d.code, d.message));
                     continue;
                 }
                 Err(e) => return Err(e.into()),
@@ -569,7 +578,8 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
         Some(locked) => locked,
         None => lock::prepare(root, &m, &registries)?,
     };
-    commit(root, &original, &src, &locked.finish(lock::Gate::Update)?)?;
+    locked.approved(root, &registries)?;
+    commit(root, &original, &src, &locked.finish(lock::Gate::None)?)?;
     Ok(moved)
 }
 
@@ -1189,6 +1199,37 @@ digest = "sha256:abc"
     }
 
     #[test]
+    fn two_packages_that_each_wait_for_an_approval_are_approved_one_by_one() {
+        let dir = world("two-approvals");
+        let old = "2020-01-01T00:00:00Z";
+        put_info(
+            &dir.join("index/@a/b/@v"),
+            "1.2.0",
+            info("1.2.0", old, "other", ""),
+        );
+        let c = dir.join("index/@a/c/@v");
+        put_info(&c, "1.0.0", info("1.0.0", old, "pub", ""));
+        put_info(&c, "1.1.0", info("1.1.0", old, "other", ""));
+        std::fs::write(c.join("list"), "1.0.0\n1.1.0\n").unwrap();
+        let require = |b: &str, c: &str| {
+            let text = format!(
+                "package: Package = Package(name=\"@a/app\", version=\"0.1.0\", dependencies=[\"@a/b {b}\", \"@a/c {c}\"])\n"
+            );
+            std::fs::write(dir.join("package.yag"), text).unwrap();
+        };
+        let lock = || std::fs::read_to_string(dir.join("yan.lock")).unwrap();
+        require("1.0.0", "1.0.0");
+        crate::lock::write(&dir).unwrap();
+        let before = lock();
+        require("1.2.0", "1.1.0");
+        assert_eq!(crate::lock::write(&dir).unwrap_err().code, "E005");
+        crate::vendor::approve(&dir, "@a/b@1.2.0").ok().unwrap();
+        assert_eq!(lock(), before);
+        crate::vendor::approve(&dir, "@a/c@1.1.0").ok().unwrap();
+        assert!(lock().contains("version = \"1.2.0\"") && lock().contains("version = \"1.1.0\""));
+    }
+
+    #[test]
     fn add_skips_the_cool_off_pins_exactly_and_locks_transitively() {
         let dir = world("add");
         let now = registry::now();
@@ -1422,7 +1463,7 @@ digest = "sha256:abc"
         let moved = update(&dir, None, registry::now()).ok().unwrap();
         assert_eq!(moved.len(), 1, "{moved:?}");
         assert!(
-            moved[0].starts_with("held back: @a/b 1.2.0: library `@a/b:z`"),
+            moved[0].starts_with("held back: @a/b 1.2.0: E314: library `@a/b:z`"),
             "{moved:?}"
         );
         assert_eq!(
