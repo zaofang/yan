@@ -3,7 +3,7 @@
 //! checked and shows what each fence printed, read from the verdict cache (R314, R315); the JSON
 //! index and the agent view carry each example's verdict (RFC 0163).
 
-use yan_core::discovery::kind;
+use yan_core::discovery::{is_file, kind};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
         let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         if ty.is_dir() {
             collect(&p, out)?;
-        } else if ty.is_file()
+        } else if is_file(&p, ty)
             && matches!(p.extension().and_then(|x| x.to_str()), Some("yag" | "yn"))
         {
             out.push(p);

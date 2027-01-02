@@ -321,3 +321,45 @@ fn a_module_that_cannot_be_read_hides_no_capability() {
         assert!(codes(&text).is_empty(), "{text}");
     }
 }
+
+/// A link in `src/` is the module that it leads to, and one that leads nowhere is a module that
+/// cannot be read (#4679).
+#[cfg(unix)]
+#[test]
+fn a_linked_module_hides_no_capability() {
+    let root = manifest("@t/p", ", capabilities=[\"c\"], allow_ffi=[\"@t/p\"]");
+    let main = branches_of("counting", "one");
+    let dir = tempfile::tempdir().unwrap();
+    for (rel, text) in [
+        ("package.yag", &root[..]),
+        (
+            "src/counting.yag",
+            "pub def one() -> bool uses c:\n    \"\"\"One.\"\"\"\n    return True\n",
+        ),
+        ("src/main.yag", &main),
+        (
+            "ffi/ext.yn",
+            "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int\n",
+        ),
+    ] {
+        let file = dir.path().join(rel);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("caps.yag");
+    std::os::unix::fs::symlink(&target, dir.path().join("src/caps.yag")).unwrap();
+    let check = || {
+        let out = Command::new(common::yan())
+            .args(["check", "src/main.yag"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+    };
+    let text = check();
+    assert!(text.contains("src/caps.yag: No such file"), "{text}");
+    std::fs::write(&target, USER_C).unwrap();
+    let text = check();
+    assert_eq!(codes(&text), ["E402"], "{text}");
+}

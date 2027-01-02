@@ -4,7 +4,7 @@
 //! a test's snapshots (R302) are cached with its verdict and compared with the stored files on
 //! every run.
 
-use yan_core::discovery::kind;
+use yan_core::discovery::{is_file, kind};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -360,8 +360,8 @@ fn collect(
         for entry in entries {
             let p = d.join(entry);
             let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            // Discovery skips links (#3211), but under a served root a link stays listed so that
-            // listing or reading it is refused rather than silently skipped.
+            // Discovery skips links to directories (#3211), but under a served root every link stays
+            // listed so that listing or reading it is refused rather than silently skipped.
             if ty.is_dir() || (confined && ty.is_symlink() && p.is_dir()) {
                 if p.file_name().is_some_and(|n| n != ".yir") {
                     dirs.push(p);
@@ -371,7 +371,7 @@ fn collect(
             let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
                 continue;
             };
-            if !(ty.is_file() || confined)
+            if !(is_file(&p, ty) || confined)
                 || !matches!(ext, "yag" | "yn")
                 || p == root.join(format!("package.{ext}"))
             {
