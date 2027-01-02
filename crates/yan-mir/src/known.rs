@@ -190,18 +190,45 @@ pub(crate) fn run(p: &mut Program) {
     }
 }
 
-/// Whether the program runs copies of function `g` and never `g` itself.
-pub(crate) fn replaced(p: &Program, g: usize) -> bool {
-    let of = format!("{}$of.", p.funcs[g].name);
-    let value = |o: &Operand| matches!(o, Operand::Func(h) if *h as usize == g);
-    let runs = |f: &Func| {
-        let mut operands = f.blocks.iter().flat_map(|b| {
-            let insts = b.insts.iter().flat_map(validate::operands);
-            insts.chain(validate::term_operands(&b.term))
-        });
-        calls(f).any(|(_, _, h, _)| h as usize == g) || operands.any(value)
-    };
-    p.funcs.iter().any(|f| f.name.starts_with(&of)) && !p.funcs.iter().any(runs)
+/// The functions of which the program runs copies alone. One that only such functions call, itself among them, is one too.
+pub(crate) fn replaced(p: &Program) -> HashSet<usize> {
+    let copied: HashSet<&str> = (p.funcs.iter())
+        .flat_map(|f| f.name.match_indices("$of.").map(|(at, _)| &f.name[..at]))
+        .collect();
+    let mut out: HashSet<usize> = (0..p.funcs.len())
+        .filter(|g| copied.contains(p.funcs[*g].name.as_str()))
+        .collect();
+    if out.is_empty() {
+        return out;
+    }
+    let used: Vec<HashSet<usize>> = (p.funcs.iter())
+        .map(|f| {
+            let operands = f.blocks.iter().flat_map(|b| {
+                let insts = b.insts.iter().flat_map(validate::operands);
+                insts.chain(validate::term_operands(&b.term))
+            });
+            let values = operands.filter_map(|o| match o {
+                Operand::Func(h) => Some(*h as usize),
+                _ => None,
+            });
+            calls(f)
+                .map(|(_, _, h, _)| h as usize)
+                .chain(values)
+                .collect()
+        })
+        .collect();
+    loop {
+        let run = (used.iter().enumerate())
+            .filter(|(f, _)| !out.contains(f))
+            .flat_map(|(_, u)| u)
+            .copied()
+            .collect::<HashSet<_>>();
+        let n = out.len();
+        out.retain(|g| !run.contains(g));
+        if out.len() == n {
+            return out;
+        }
+    }
 }
 
 /// `h` with a direct call in place of each call of a parameter that `given` knows.

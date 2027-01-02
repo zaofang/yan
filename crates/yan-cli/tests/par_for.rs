@@ -1,4 +1,4 @@
-//! The items of a collecting `par for` run on the pool in native code (R1705, RFC 0278).
+//! The items of a collecting `par for` run on the pool in native code (R1706, RFC 0278).
 
 mod common;
 
@@ -19,7 +19,8 @@ fn yan(args: &[&str], threads: &str) -> (String, String) {
 #[test]
 fn the_items_do_what_they_do_one_after_the_other() {
     let printed: String = (20..=30).map(|n| format!("at {n}\n")).collect();
-    let want = format!("b1b2\n100 n0 n6 n99\n['s0'] []\n17 ['160', '161', '162']\n{printed}-6\n");
+    let want =
+        format!("b1b2\n100 n0 n6 n99\n['s0'] []\n17 ['160', '161', '162']\n{printed}-6\n50\n");
     for threads in ["1", "2", "4", "16"] {
         let run = ["run", "--backend", "cranelift", "--report-live"];
         let (out, err) = yan(&run, threads);
@@ -28,7 +29,8 @@ fn the_items_do_what_they_do_one_after_the_other() {
     }
 }
 
-/// Each `par for` of the program is code for workers, and no W864 says that one is not.
+/// Each `par for` of the program is code for workers, and no W864 says that one is not, nor that `swap` is not,
+/// which only its copies run.
 #[test]
 fn the_items_are_arms_of_the_pool() {
     let dir = tempfile::tempdir().unwrap();

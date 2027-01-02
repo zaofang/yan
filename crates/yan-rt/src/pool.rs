@@ -544,18 +544,53 @@ struct Now {
     jobs: VecDeque<Job>,
     /// The workers without a job, among them those that are starting. No fewer than `jobs`, once [`Crew::offer`] is done.
     free: usize,
-    /// The process they are threads of: a fork has the forking thread alone.
-    process: u32,
 }
 
 static CREW: Crew = Crew {
     now: Mutex::new(Now {
         jobs: VecDeque::new(),
         free: 0,
-        process: 0,
     }),
     wake: Condvar::new(),
 };
+
+/// C may fork while a worker is on its way back to [`Crew::serve`]. The new process has the forking thread alone, so
+/// what that worker holds there would stay held: the forking thread waits for it, and lets go of it in both processes.
+#[cfg(unix)]
+mod fork {
+    use super::{CREW, Cell, MutexGuard, Now};
+    use crate::small;
+
+    thread_local! {
+        static HELD: Cell<Option<MutexGuard<'static, Now>>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn watch() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        // SAFETY: the three stay as long as the library, which the C library knows they are of.
+        ONCE.call_once(|| unsafe {
+            libc::pthread_atfork(Some(before), Some(after), Some(child));
+        });
+    }
+
+    extern "C" fn before() {
+        HELD.set(Some(CREW.now()));
+        small::hold();
+    }
+
+    extern "C" fn after() {
+        small::go_on();
+        HELD.set(None);
+    }
+
+    extern "C" fn child() {
+        small::go_on();
+        if let Some(mut now) = HELD.take() {
+            now.jobs.clear();
+            now.free = 0;
+        }
+    }
+}
 
 impl Crew {
     fn now(&self) -> MutexGuard<'_, Now> {
@@ -564,15 +599,9 @@ impl Crew {
 
     /// Has `n` workers take `job`, each as soon as it can.
     fn offer(&self, job: &Job, n: usize) {
+        #[cfg(unix)]
+        fork::watch();
         let mut now = self.now();
-        let process = std::process::id();
-        if now.process != process {
-            *now = Now {
-                jobs: VecDeque::new(),
-                free: 0,
-                process,
-            };
-        }
         now.jobs.extend(std::iter::repeat_n(job.clone(), n));
         for _ in now.free..now.jobs.len() {
             std::thread::Builder::new()
@@ -634,6 +663,10 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     if let Some((k, p)) = panicked {
         r.write(k + 1);
         crate::abort::end(&p.kind, &p.message, p.code);
+    }
+    // The last that lets go of a handler of the program's own runs its `Drop`, and that is no worker.
+    while r.heap.is_some() && Arc::strong_count(&r) > 2 {
+        std::thread::yield_now();
     }
     if let Some(payload) = r.ended.lock().expect("not poisoned").stray.take() {
         resume_unwind(payload);

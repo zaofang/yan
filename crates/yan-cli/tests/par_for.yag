@@ -21,6 +21,14 @@ def both(f: par Callable[[int], str]) -> str:
         b = f(2)
     return a + b
 
+def swap(f: par Callable[[int], int], g: par Callable[[int], int], n: int) -> int:
+    if n == 0:
+        return 0
+    par:
+        a = f(n)
+        b = g(n)
+    return a + b + swap(f=g, g=f, n=n - 1)
+
 pub def main() uses io:
     print(both(lambda n: f"b{n}"))
     names = par [f"n{x}" for x in range(100)]
@@ -31,3 +39,4 @@ pub def main() uses io:
     grid = par [par [f"{x}{y}" for y in range(3)] for x in range(17)]
     print(f"{len(grid)} {grid[16]}")
     print(f"{until_thirty() else e -> -len(e)}")
+    print(swap(f=lambda n: n + 1, g=lambda n: n * 2, n=5))

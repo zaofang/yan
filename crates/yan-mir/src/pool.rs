@@ -67,9 +67,10 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
         }
         hold(&mut p.funcs[g], &unheld);
     }
+    let replaced = crate::known::replaced(p);
     let inline = inline
         .into_iter()
-        .filter(|(g, ..)| !crate::known::replaced(p, *g))
+        .filter(|(g, ..)| !replaced.contains(g))
         .flat_map(|i| reported(p, i, &safe))
         .collect();
     p.funcs.extend(outlined);

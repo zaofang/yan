@@ -85,7 +85,11 @@ Options:
 
 What an arm has of the thread that forks (the debug mode, an initializer that runs, the panic handler) is given to the
 worker for the block and taken back after it. In a process that C forked, where the workers are not, the next block
-starts its own.
+starts its own. A fork waits until no worker holds the pool's lock or the one of the small blocks (`pthread_atfork`),
+since what a worker held would stay held there.
+
+The stacks of 16 workers take 4 GB of address space, so `yan run` sets the space for its code aside before (1 GB, which
+takes no memory): code that is compiled after a block reaches the code before it.
 
 - Decision: option 2, 2027-01-02. It takes the place of item 5 of RFC 0086 D9: widths of `with` scopes still hold, since
   a block offers its arms to as many workers as its width.
