@@ -1,0 +1,7 @@
+@r/net 1.0.0 -> 1.1.0
+held back: @r/net 1.3.0: E005: `@r/net` 1.3.0 gains `net` and `proc`, which grants every capability; run `yan approve @r/net@1.3.0` to allow it
+held back: @r/net 1.2.0: E005: `@r/net` 1.2.0 gains `net`; run `yan approve @r/net@1.2.0` to allow it
+held back: @r/open 1.1.0: E005: `@r/open` 1.1.0 gains every capability, since it has no `capabilities` field; run `yan approve @r/open@1.1.0` to allow it
+@r/less 1.0.0 -> 1.1.0
+@r/any 1.0.0 -> 1.1.0
+held back: @r/top 1.1.0: E005: `@r/deep` 1.1.0 gains `py`, which grants every capability; run `yan approve @r/deep@1.1.0` to allow it

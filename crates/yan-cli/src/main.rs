@@ -25,6 +25,7 @@ mod export;
 mod ffi;
 mod fix;
 mod fuzz;
+mod gains;
 mod graph;
 mod llvm;
 mod lock;

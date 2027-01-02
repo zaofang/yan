@@ -1,0 +1,7 @@
+spec = "19.4"
+rows = ["R1716"]
+note = "the requirement was edited by hand to a version of another publisher; `yan lock` blocks it as `yan update` does"
+command = ["lock"]
+code = "E005"
+files = ["yan.lock"]
+milestone = "M2b"

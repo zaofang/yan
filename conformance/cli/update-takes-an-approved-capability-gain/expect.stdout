@@ -1,0 +1,2 @@
+@r/net 1.0.0 -> 1.1.0
+held back: @r/net 1.2.0: E005: `@r/net` 1.2.0 gains `net` and `proc`, which grants every capability; run `yan approve @r/net@1.2.0` to allow it
