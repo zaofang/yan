@@ -65,6 +65,8 @@ pub fn panic_exit(kind: &str) -> i32 {
 pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: u64) -> ! {
     // SAFETY: forwarded.
     let key = unsafe { text(ptr, len as usize) };
+    // The program's own handler of `alloc` may have nothing left for the text.
+    let _heap = crate::bound::on_host();
     if key == "diverged"
         && let Some((index, message)) = crate::replay::divergence_text()
     {

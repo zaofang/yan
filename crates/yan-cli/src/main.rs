@@ -2824,7 +2824,11 @@ fn native(
         Ok(c) => {
             match tape {
                 Tape::None => {}
-                Tape::Record(path) => yan_rt::replay::record_run(path.to_path_buf()),
+                Tape::Record(path) => {
+                    if let Err(e) = yan_rt::replay::record_run(path.to_path_buf()) {
+                        return tool_failure(&format!("cannot record the run: {e}"));
+                    }
+                }
                 Tape::Replay(path) => {
                     let read = std::fs::read(path).map_err(|e| e.to_string());
                     if let Err(e) = read.and_then(|t| yan_rt::replay::replay_run(&t)) {

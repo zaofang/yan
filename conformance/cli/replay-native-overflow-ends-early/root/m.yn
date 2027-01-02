@@ -1,0 +1,4 @@
+main() uses io, env =
+  io.print("a")
+  h = env.var("HOME")
+  io.print("b")

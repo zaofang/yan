@@ -1,0 +1,5 @@
+down(n: int) -> int = 1 + down(n + 1)
+
+main() uses io, env =
+  io.print("a")
+  io.print("\(down(0))")

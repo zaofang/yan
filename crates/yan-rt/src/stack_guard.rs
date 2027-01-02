@@ -255,6 +255,14 @@ mod imp {
         unsafe { ((*info).si_code > 0).then(|| (*info).si_addr() as usize) }
     }
 
+    /// Ends the process after an overflow.
+    #[cfg(target_os = "linux")]
+    fn end() -> ! {
+        crate::last_words::say();
+        // SAFETY: `_exit` is async-signal-safe; no Yan drop runs after a panic (8.3).
+        unsafe { libc::_exit(EXIT) }
+    }
+
     extern "C" fn on_fault(sig: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
         #[cfg(target_os = "linux")]
         {
@@ -269,12 +277,10 @@ mod imp {
                         host,
                         &[b"p", kind, KIND.as_bytes(), message, text.as_bytes()],
                     );
-                    // SAFETY: as below.
-                    unsafe { libc::_exit(EXIT) }
+                    end()
                 }
                 if crate::abort::bound() {
-                    // SAFETY: as below.
-                    unsafe { libc::_exit(EXIT) }
+                    end()
                 }
                 // The line of 8.3, `panic(stack): message`.
                 write_err(&[
@@ -285,8 +291,7 @@ mod imp {
                     text.as_bytes(),
                     b"\n",
                 ]);
-                // SAFETY: `_exit` is async-signal-safe; no Yan drop runs after a panic (8.3).
-                unsafe { libc::_exit(EXIT) }
+                end()
             }
         }
         #[cfg(not(target_os = "linux"))]

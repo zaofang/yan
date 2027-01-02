@@ -1024,6 +1024,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
 | R1713 | `yan replay --backend cranelift` runs the program in native code under the trace: every operation that ends at a handler of the host and the end of every wait on the clock come from the trace, on either engine and whichever recorded it, a handler that the program makes itself runs again and uses up its entries, and the command prints what it prints on the interpreter (#5222) | 7.6 |
+| R1714 | a replay of a trace file whose run ends while a task of the trace has operations left is a divergence, which expects the first of them, by task path, and got `the end of the run` (#5227) | 7.6 |
 
 <!-- /rows -->
 

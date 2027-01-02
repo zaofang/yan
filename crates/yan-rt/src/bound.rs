@@ -148,25 +148,36 @@ impl Bound {
     }
 }
 
-/// Runs `f`, code of the program or of a handler, with `b` bound.
-pub(crate) fn under<T>(b: &Bound, f: impl FnOnce() -> T) -> T {
-    /// Puts the handler back, in an arm that panics too.
-    struct Back(*const Handler, u32, u32, bool);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            CURRENT.set(self.0);
-            HOST.set(self.1);
-            LAZY.set(self.2);
-            MAY_FAIL.set(self.3);
-        }
+/// Puts the handler back that was bound before [`bound`], in an arm that panics too.
+pub(crate) struct Back(*const Handler, u32, u32, bool);
+
+impl Drop for Back {
+    fn drop(&mut self) {
+        CURRENT.set(self.0);
+        HOST.set(self.1);
+        LAZY.set(self.2);
+        MAY_FAIL.set(self.3);
     }
-    let _back = Back(
-        CURRENT.replace(b.0),
+}
+
+fn bound(h: *const Handler) -> Back {
+    Back(
+        CURRENT.replace(h),
         HOST.replace(0),
         LAZY.replace(0),
         MAY_FAIL.replace(false),
-    );
+    )
+}
+
+/// Runs `f`, code of the program or of a handler, with `b` bound.
+pub(crate) fn under<T>(b: &Bound, f: impl FnOnce() -> T) -> T {
+    let _back = bound(b.0);
     f()
+}
+
+/// As [`host`], until the value that it gives is dropped.
+pub(crate) fn on_host() -> Back {
+    bound(core::ptr::null())
 }
 
 /// Runs `f` with the process's heap for all it allocates: what the runtime needs for itself.

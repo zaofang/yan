@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1714", "R1484"]
+note = "what a replay allocates is not the program's, so a divergence where the program's own handler of alloc has no block left is told as any other, in native code (#5227)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "ffi/m.yn"], ["replay", "--backend", "cranelift", "t.trace", "ffi/m2.yn"]]
+exit = 1
+milestone = "M2a"
