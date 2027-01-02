@@ -115,6 +115,18 @@ def measured_commit() -> str:
     return output("git", "rev-parse", "HEAD")
 
 
+def build_yan() -> None:
+    """Build `yan`, its runtime and its release generator from this tree."""
+    # A build script that misses a new file of std or of the runtime would keep the old ones.
+    own = ["-p", "yan-rt", "-p", "yan-std"]
+    for argv in (
+        ["cargo", "clean", "--locked", "--release", *own],
+        ["cargo", "build", "--locked", "--release", "-p", "yan-rt", "-p", "yan-cli"],
+        [sys.executable, "-m", "tools.llvm_gen", "--yan", "target/release/yan"],
+    ):
+        subprocess.run(argv, check=True, cwd=ROOT, stdout=subprocess.DEVNULL)
+
+
 # Rust with a fast keyed hash, for the programs that `fold.rs` is for.
 FAST = "rust-fold"
 
@@ -302,11 +314,14 @@ def main() -> None:
     langs = args.langs.split(",")
     if args.set == "verdict":
         whole = not args.programs and set(langs) == set(ap.get_default("langs").split(","))
-        if not whole or not args.yan.resolve().is_relative_to(ROOT):
+        if not whole or args.yan != ap.get_default("yan"):
             sys.exit("a verdict is of every program in every language, with the `yan` of this tree")
+        commit = measured_commit()
+        build_yan()
+    else:
+        commit = ""
     found = compilers(args.yan.resolve(), args.zig, langs)
     build = builders(args.yan.resolve(), args.zig)
-    commit = measured_commit() if args.set == "verdict" else ""
     names = args.programs or list(INPUTS)
     of = {n: [*langs, FAST] if "rust" in langs and hashes(n) else langs for n in names}
     texts = {name: ROOT / "target/gate" / name / f"{args.set}.txt" for name in names}

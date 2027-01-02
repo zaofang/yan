@@ -46,9 +46,9 @@ program. Each size lies between the one of the tuning input and one and a half t
 100,000. SHA-256 of that commit's hash, the program's name and the value's number, modulo the range, picks the
 value (`drawn_from` in `run.py`). The hash does not exist before the code that it is for has merged.
 
-`run.py --set verdict` takes no commit with changes, and none that is not on main. The set is run once for a verdict,
-and the result is reported whatever it says. After a failed one the next verdict measures a new merge commit of a
-change in speed, and so has new inputs.
+`run.py --set verdict` takes no commit with changes, and none that is not on main. It builds `yan` from it
+first. The set is run once for a verdict, and the result is reported whatever it says. After a failed one the
+next verdict measures a new merge commit of a change in speed, and so has new inputs.
 
 - Decision: (c), 2027-01-02. The gate reads `--set verdict` alone.
 - Row: R389
@@ -94,6 +94,9 @@ too, in another way: they use a fast keyed hash, and SipHash once an index shows
 Where C has none, for hash maps and JSON, the program has its own. Rust and C read JSON with a reader written
 for the two types, as a derive would make it, since the set has no packages. Each prints its result, and
 `run.py` takes no time before all print the same.
+
+The C, Rust and Zig programs free all that they allocate before they end. A release build of Yan leaves what
+`main` still holds at its end to the system (RFC 0274), as they could, so a figure has that difference in it.
 
 Hashing is much of `query`, and some of `lexer` and `json`. A Rust program may choose a fast hash and give up the
 resistance, so `run.py` also builds these three with the algorithm of foldhash (`fold.rs`), which is keyed, and prints
