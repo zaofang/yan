@@ -704,6 +704,14 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         }
     }
 
+    #[test]
+    fn re_exports_keep_their_places_and_comments() {
+        let src = "# the area\npub use shapes.area as size  # kept\n\npub use shapes.area\n\npub def one() -> int:\n    return 1\n\n# the last\npub use shapes.last\n\n# tail\n";
+        let doc = format!("\"\"\"Doc.\"\"\"\n\n{src}");
+        assert_eq!(reprint(&doc), doc);
+        assert_eq!(reprint("pub use shapes.area\n"), "pub use shapes.area\n");
+    }
+
     /// Every pass, run and golden Yan Agent case parses and round-trips through the printer.
     #[test]
     fn conformance_yag_files_round_trip() {

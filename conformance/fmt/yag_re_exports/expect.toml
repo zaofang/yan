@@ -1,0 +1,4 @@
+spec = "18.4"
+rows = ["R559", "R1135"]
+note = "a `pub use` line is laid out as an item is: it keeps its place, its name after `as` and its comments, with one blank line between it and the next (#5239)"
+milestone = "M2a"

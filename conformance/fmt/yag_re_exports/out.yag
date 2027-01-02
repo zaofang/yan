@@ -1,0 +1,13 @@
+"""Shapes."""
+
+pub use shapes.area as size  # kept
+
+pub use shapes.area
+
+# between
+pub use shapes.edge
+
+pub def one() -> int:
+    return 1
+
+pub use shapes.last
