@@ -1738,6 +1738,7 @@ fn run_all(
                         // The budget that the interpreter gives a test that is not an I/O test
                         // (R309).
                         let limits = Limits::default();
+                        let limits = budget.as_ref().map_or(limits, |b| b.limits(limits));
                         (
                             crate::ubtest::run(&m, &fname, &shown, seed, cases, limits),
                             match pinned {

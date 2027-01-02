@@ -207,6 +207,10 @@ pub struct Machine<'p> {
     pub(crate) in_test: bool,
     /// The run's budget, for a test under `yan test --ub` (R309).
     pub(crate) budget: Option<budget::Budget<'p>>,
+    /// The jumps of each function that end a turn of a loop, once it has run under a budget.
+    backs: Vec<Option<budget::Edges>>,
+    /// Whether the program starts at the wrapper of a `main` that can fail.
+    wrapped: bool,
     /// What the open plain `par` blocks hold, by the call depth that opened each, in a context
     /// per running `par concurrent` task (R1515).
     holds: yan_rt::held::Chain,
@@ -346,6 +350,10 @@ impl<'p> Machine<'p> {
             cover: None,
             in_test: false,
             budget: None,
+            backs: vec![None; prog.funcs.len()],
+            wrapped: (prog.main)
+                .and_then(|f| prog.funcs.get(f as usize))
+                .is_some_and(|f| f.is_wrapper()),
             holds: Default::default(),
             calls: 0,
             blocks: Vec::new(),
@@ -852,7 +860,7 @@ impl Machine<'_> {
     }
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
-        let opened = self.open()?;
+        let opened = self.open(&self.prog.funcs[func as usize])?;
         // The test's own run lasts until the call that entered it returns.
         let was = self.in_test;
         self.calls += 1;
@@ -890,6 +898,7 @@ impl Machine<'_> {
         let (mut func, mut args, mut entry) = (func, args, entry);
         let mut allocations = Vec::new();
         'call: loop {
+            self.goes_on_in(func);
             // A tail call from an entry is still a call.
             if !std::mem::take(&mut entry) {
                 self.step()?;
@@ -899,6 +908,7 @@ impl Machine<'_> {
             let f = &prog.funcs[func as usize];
             allocations.extend(self.allocator_called(f, &args)?);
             let mut fr = self.frame(f, &args)?;
+            let backs = self.back_edges(func);
             let mut block: BlockId = 0;
             loop {
                 let b = &f.blocks[block as usize];
@@ -979,7 +989,7 @@ impl Machine<'_> {
                     }
                 }
                 // A jump back is a loop iteration (`budget`).
-                if block <= at {
+                if backs.contains(&(at, block)) {
                     self.step()?;
                 }
             }
