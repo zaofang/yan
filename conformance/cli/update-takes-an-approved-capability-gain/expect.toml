@@ -1,0 +1,6 @@
+spec = "19.4"
+rows = ["R1716"]
+note = "1.1.0 gains `net` and is approved, so the update takes it; 1.2.0 gains `proc` too, and the approval of 1.1.0 says nothing of it"
+command = ["update"]
+files = ["package.yag"]
+milestone = "M2b"

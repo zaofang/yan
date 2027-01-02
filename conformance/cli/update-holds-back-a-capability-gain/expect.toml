@@ -1,0 +1,6 @@
+spec = "19.4"
+rows = ["R1716", "R673"]
+note = "each package of the lock has a newer version: `net` and `open` gain a capability and so stop at the newest version that gains none, `less` lists fewer, `any` had no ceiling to begin with, and `top` is held back for what its own dependency gains"
+command = ["update"]
+files = ["package.yag"]
+milestone = "M2b"

@@ -214,7 +214,7 @@ fn verify_set(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnostic>> {
 /// E020 when the foreign set an index `.info` states differs from the one recomputed from its
 /// archive. The archive comes from the workspace store or the index, is hashed against the
 /// `.info` digest, and is kept in the workspace store so the build that follows needs no fetch.
-fn verify_info(
+pub(crate) fn verify_info(
     top: &Path,
     registries: &Registries,
     name: &str,
@@ -1322,6 +1322,41 @@ fn prepare_from(
 }
 
 impl Prepared {
+    /// E005 when a locked registry package moves to a version that gains a capability, unless that
+    /// version is approved (R1716). An override is the root's own choice.
+    pub(crate) fn gains(
+        &self,
+        root: &Path,
+        registries: &Registries,
+    ) -> Result<(), Box<Diagnostic>> {
+        for p in &self.previous {
+            let field = |k: &str| p.get(k).and_then(toml::Value::as_str);
+            let (Some(name), Some(version), Some(digest), None) = (
+                field("name"),
+                field("version"),
+                field("digest"),
+                field("path"),
+            ) else {
+                continue;
+            };
+            let key = identity(name, version);
+            let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) else {
+                continue;
+            };
+            let to = &self.packages[i];
+            if to.version == version || to.path.is_some() || !to.approvals.is_empty() {
+                continue;
+            }
+            let moved = crate::gains::Moved {
+                name,
+                old: (version, digest),
+                new: (&to.version, to.digest.as_deref().unwrap_or_default()),
+            };
+            crate::gains::check(root, registries, &moved)?;
+        }
+        Ok(())
+    }
+
     /// Check the exact package graph that will be written.
     pub(crate) fn finish(self, gate: Gate<'_>) -> Result<String, Box<Diagnostic>> {
         let prior = self.previous.iter().filter_map(|p| {
@@ -1446,8 +1481,15 @@ fn write_lock(
         },
     };
     let prepared = prepare_from(root, &top, &registries, previous)?;
+    // A requirement edited by hand moves versions too. A salvaged record may have lost its
+    // publisher, which the report names.
+    prepared.gains(root, &registries)?;
+    let gate = match salvaged {
+        Some(_) => Gate::None,
+        None => Gate::Update,
+    };
     let report = salvaged.map(|s| s.report(&prepared.packages));
-    let text = prepared.finish(Gate::None)?;
+    let text = prepared.finish(gate)?;
     let staged = stage_lock(root, &text)?;
     if let (Some(lines), Some(out)) = (report, recover) {
         print_report(out, &lines)?;

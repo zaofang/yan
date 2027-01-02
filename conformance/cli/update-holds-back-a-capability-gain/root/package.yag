@@ -1,0 +1,14 @@
+package: Package = Package(
+    name="@conf/update_holds_back_a_capability_gain",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    dependencies=[
+        "@r/net 1.0.0",
+        "@r/open 1.0.0",
+        "@r/less 1.0.0",
+        "@r/any 1.0.0",
+        "@r/top 1.0.0",
+    ],
+)
