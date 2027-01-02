@@ -1,0 +1,5 @@
+use demo.shapes.square
+
+--- Prints what the package computes.
+pub main() uses io =
+  io.print("\(demo.double(5)) \(square.area(4))")

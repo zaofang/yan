@@ -1,0 +1,4 @@
+--- The area of a square with the side `n`.
+pub area(n: int) -> int =
+  ex area(3) == 9
+  n * n

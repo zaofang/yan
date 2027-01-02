@@ -1,0 +1,3 @@
+pub def main() uses io:
+    """Prints a helper's number."""
+    io.print(f"{demo.hidden()}")

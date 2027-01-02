@@ -2117,6 +2117,11 @@ topic = "a `tests/`, `examples/` or `benches/` module sees its package only thro
 sections = "19.1"
 
 [[entry]]
+rows = "R1720"
+topic = "a file in `bin/` sees its package as a dependent does: by the package's local name and its `pub` items, with `dependencies` and no `dev_dependencies` (#5238)"
+sections = "19.1"
+
+[[entry]]
 rows = "R1080"
 topic = "`yan new --member <name>` writes a member's `package.yag` and `src/lib.yag` and lists it in the root's `members` (RFC 0084 D7, D11, slice 5)"
 sections = "18.1, 19.1"

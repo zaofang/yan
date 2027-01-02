@@ -1,0 +1,5 @@
+"""Integer helpers."""
+
+pub def double(x: int) -> int:
+    """Twice `x`."""
+    return x * 2

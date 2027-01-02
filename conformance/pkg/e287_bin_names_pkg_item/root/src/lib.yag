@@ -1,0 +1,4 @@
+"""Integer helpers."""
+
+pkg def hidden() -> int:
+    return 1

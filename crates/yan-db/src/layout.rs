@@ -29,9 +29,13 @@ pub enum Root {
 }
 
 impl Root {
-    /// `tests/`, `examples/` and `benches/` see the package as a dependent does (D8).
+    /// `tests/`, `examples/` and `benches/` see the package as a dependent does (D8), and so does
+    /// `bin/` (R1720).
     pub fn is_black_box(self) -> bool {
-        matches!(self, Root::Tests | Root::Examples | Root::Benches)
+        matches!(
+            self,
+            Root::Bin | Root::Tests | Root::Examples | Root::Benches
+        )
     }
 
     /// The roots whose modules are elaborated with the package's names in scope.

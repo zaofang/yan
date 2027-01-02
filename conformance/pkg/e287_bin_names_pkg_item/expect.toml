@@ -1,0 +1,7 @@
+spec = "19.1"
+rows = ["R1720"]
+note = "a file in `bin/` stands outside the package's library, so a `pkg` item is E287 there as it is for a dependent"
+command = ["check"]
+code = "E287"
+at = "bin/tool.yag:3:17"
+milestone = "M2b"
