@@ -134,6 +134,8 @@ unsafe extern "C" lib llvm link "LLVM"
 
   safe `LLVMCreatePassBuilderOptions`() -> Owned[c_void, `LLVMDisposePassBuilderOptions`]
   unsafe `LLVMDisposePassBuilderOptions`(options: Ptr[c_void])
+  --- LLVM's own command-line options, which have no other way in. A wrong one ends the process.
+  unsafe `LLVMParseCommandLineOptions`(count: c_int, arguments: View[Ptr[u8]], overview: CStr)
   unsafe `LLVMRunPasses`(m: Ptr[c_void], passes: View[u8], machine: Ptr[c_void], options: Ptr[c_void]) -> Option[Ptr[c_void]]
   unsafe `LLVMGetErrorMessage`(error: Ptr[c_void]) -> Owned[c_char, `LLVMDisposeErrorMessage`]
   unsafe `LLVMDisposeErrorMessage`(text: Ptr[c_char])
@@ -399,6 +401,32 @@ pkg optimize(var m: Module, target: Machine, passes: str) -> () fail str uses ll
         let message = `LLVMGetErrorMessage`(error)
         fail text_at(message.raw())
 
+--- What a build does with profiles of a program's runs (RFC 0277): nothing, count what runs so that the program writes
+--- a profile as it ends, or read the one at `path`.
+pkg type Profiling = NoProfile() | Counting() | Reading(path: str)
+
+--- The passes that go before all others, which see the program as the generator wrote it: the counters of one build are
+--- then at the branches of the next. A run that counts adds to the file of this name in its directory, where LLVM's
+--- runtime puts a number that is the program's own for `%m`. Only code that never ran is cold (RFC 0277 D4), of which the
+--- linker has to be told too.
+profiled(var m: Module, take profiling: Profiling) -> str uses llvm =
+  match profiling
+    NoProfile() -> ""
+    Counting() ->
+      unsafe  -- safety: the global is the module's, its name ends in a zero byte, and so does the text (6.8: targets live)
+        let text = bytes_const(&m, bytes.from_list(zero_ended("yan-%m.profraw")))
+        let name = `LLVMAddGlobal`(m.m.raw(), m.tys[m.values[text.value].ty].copy(), zero_ended("__llvm_profile_filename"))
+        `LLVMSetInitializer`(name, at(m, text))
+        `LLVMSetGlobalConstant`(name, 1)
+      "pgo-instr-gen,instrprof,"
+    Reading(path) ->
+      let program = zero_ended("yan")
+      let option = zero_ended("-pgo-test-profile-file=\(path)")
+      let cold = zero_ended("-profile-summary-cold-count=0")
+      unsafe  -- safety: both texts end in a zero byte, and LLVM copies them (6.8: targets live)
+        `LLVMParseCommandLineOptions`(3, [program.as_ptr(), option.as_ptr(), cold.as_ptr()], c"")
+      "pgo-instr-use,"
+
 --- Writes the module as an object file, or as assembly when `path` ends in `.s`.
 pkg emit(m: Module, target: Machine, path: str) -> () fail str uses llvm =
   let kind: i32 = if path.endswith(".s") then 0 else 1
@@ -410,8 +438,9 @@ pkg emit(m: Module, target: Machine, path: str) -> () fail str uses llvm =
 --- Optimizes the module as far as ThinLTO wants it before the link, and writes its bitcode with the summary that the
 --- linker reads. LLVM's C API writes no summary, so one of LLVM's own passes puts such bitcode into the module, for ELF
 --- and COFF only, and it is taken from there. The module is used up.
-pkg thin_bitcode(var m: Module, target: Machine, level: str, path: str) -> () fail str uses llvm, c =
-  optimize(&m, target, "thinlto-pre-link<\(level)>,embed-bitcode<thinlto;emit-summary>")?
+pkg thin_bitcode(var m: Module, target: Machine, level: str, take profiling: Profiling, path: str) -> () fail str uses llvm, c =
+  let first = profiled(&m, profiling)
+  optimize(&m, target, first + "thinlto-pre-link<\(level)>,embed-bitcode<thinlto;emit-summary>")?
   unsafe  -- safety: the initializer is a string of `size` bytes that lives as long as the module (6.8: targets live)
     let held = `LLVMGetNamedGlobal`(m.m.raw(), zero_ended("llvm.embedded.object")) else
       fail "LLVM embedded no bitcode"

@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1703", "R1704"]
+note = "a build makes a program that counts or one for a profile, not both"
+command = ["build", "--release", "--instrument", "--pgo", "hot.yprof", "-o", "out", "main.yn"]
+exit = 2
+milestone = "M2"

@@ -286,6 +286,8 @@
 "E020.note_recover" = "`yan lock --recover` rebuilds it and prints the publisher records it drops"
 "E020.offline" = "offline: no archive for `{digest}` in the workspace store, `vendor` or the user store"
 "E020.override_archive" = "override `{key}`: commit {commit} does not archive to `sha256:{digest}`"
+"E020.profile_hash" = "`{path}` does not hash to the locked `{want}`; `yan profile --merge` writes a profile and its pin"
+"E020.profile_unpinned" = "`yan.lock` does not pin `{path}`; `yan profile --merge` writes a profile and its pin"
 "E020.pylock_hash" = "`pylock.toml` does not hash to the locked `{want}`"
 "E020.record_set" = "`yan.lock` records a foreign set for `{name}` that its archive does not have"
 "E020.record_source" = "`yan.lock` record for `{name}` has neither `digest`, `path` nor a member `source`"

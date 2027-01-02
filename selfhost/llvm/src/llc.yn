@@ -3,6 +3,7 @@
 --- function, that of the module it was copied from or nothing, each followed by a zero byte. An `OBJECT` that ends in
 --- `.bc` is bitcode for the linker to optimize together with the runtime (RFC 0242 D6). `YAN_LLVM_FACTS=none` leaves
 --- out what the optimizer is told of a program, so a fault that goes away with it lies in one of those facts (D5).
+--- `--count` or `--profile=PATH` as a fifth argument is for a build that counts or that reads a profile (RFC 0277).
 pub main() fail str uses io, fs, env, llvm, c =
   let args = env.args()
   let text = fs.read(args[0].copy()) else e ->
@@ -16,7 +17,8 @@ pub main() fail str uses io, fs, env, llvm, c =
   var m = gen.module(p, target, files.split("\0"), facts: env.var("YAN_LLVM_FACTS") != Some("none"), hosted: not args[2].startswith("wasm32"))
   ffi.llvm.verify(m)?
   if args[1].endswith(".bc")
-    ffi.llvm.thin_bitcode(&m, target, "O3", path: args[1].copy())?
+    let profiling = if len(args) < 5 then ffi.llvm.NoProfile() else if args[4] == "--count" then ffi.llvm.Counting() else ffi.llvm.Reading(args[4].removeprefix("--profile="))
+    ffi.llvm.thin_bitcode(&m, target, "O3", profiling, path: args[1].copy())?
   else
     ffi.llvm.optimize(&m, target, "default<O3>")?
     ffi.llvm.emit(m, target, args[1].copy())?

@@ -54310,6 +54310,102 @@
    }
   },
   {
+   "path": "cli/build-instrument-or-profile",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1703",
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1703",
+     "R1704"
+    ],
+    "note": "a build makes a program that counts or one for a profile, not both",
+    "command": [
+     "build",
+     "--release",
+     "--instrument",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "main.yn"
+    ],
+    "exit": 2,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-differs-from-pin",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a profile that does not hash to the digest in `yan.lock` is E020, and no program is written",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
+   }
+  },
+  {
+   "path": "cli/build-profile-unpinned",
+   "kind": "cli",
+   "milestone": "M2",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1704"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1704"
+    ],
+    "note": "a build reads only a profile that `yan.lock` pins, so one that somebody put into the package is E020",
+    "command": [
+     "build",
+     "--release",
+     "--pgo",
+     "hot.yprof",
+     "-o",
+     "out",
+     "src/main.yn"
+    ],
+    "exit": 1,
+    "milestone": "M2"
+   }
+  },
+  {
    "path": "cli/build-release-toolchain",
    "kind": "cli",
    "milestone": "M1",
