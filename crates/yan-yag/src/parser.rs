@@ -11,50 +11,55 @@ use yan_names::{Surface, TYPES, type_row};
 use crate::ast::*;
 use crate::lexer::{FPart, Issue, Rename, Tok, Token, lex, lex_interpolation};
 
-const RESERVED: [&str; 34] = [
-    "def",
-    "class",
-    "return",
-    "if",
-    "elif",
-    "else",
-    "for",
-    "while",
-    "in",
-    "not",
-    "and",
-    "or",
-    "is",
-    "break",
-    "continue",
-    "pass",
-    "lambda",
-    "assert",
-    "True",
-    "False",
-    "None",
-    "as",
-    "from",
-    "with",
-    "pub",
-    "fail",
-    "par",
-    "become",
-    "unreachable",
-    "try",
-    "except",
-    "finally",
-    "raise",
-    "yield",
-];
 const REJECTED_E120: [&str; 4] = ["try", "except", "finally", "raise"];
 const REJECTED_E121: [&str; 6] = ["global", "nonlocal", "del", "yield", "async", "await"];
+
+/// The reserved words of 13.1.
+fn is_reserved(word: &str) -> bool {
+    matches!(
+        word,
+        "def"
+            | "class"
+            | "return"
+            | "if"
+            | "elif"
+            | "else"
+            | "for"
+            | "while"
+            | "in"
+            | "not"
+            | "and"
+            | "or"
+            | "is"
+            | "break"
+            | "continue"
+            | "pass"
+            | "lambda"
+            | "assert"
+            | "True"
+            | "False"
+            | "None"
+            | "as"
+            | "from"
+            | "with"
+            | "pub"
+            | "fail"
+            | "par"
+            | "become"
+            | "unreachable"
+            | "try"
+            | "except"
+            | "finally"
+            | "raise"
+            | "yield"
+    )
+}
 
 /// Whether Yan Agent cannot spell the value name `word`: a reserved word, or one of E121's (13.1).
 /// `True`, `False` and `None` are literals, which every surface spells alike.
 pub(crate) fn reserved(word: &str) -> bool {
     word.starts_with(|c: char| c.is_ascii_lowercase())
-        && (RESERVED.contains(&word) || REJECTED_E121.contains(&word))
+        && (is_reserved(word) || REJECTED_E121.contains(&word))
 }
 pub(crate) const AUGOPS: [&str; 12] = [
     "+=", "-=", "*=", "/=", "//=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>=",
@@ -105,8 +110,8 @@ pub(crate) fn header(src: &str) -> impl Iterator<Item = &str> {
 
 /// Parse a `.yag` file. The module is `None` only when the lexer stopped early.
 pub fn parse(src: &str, strict: bool) -> (Option<Module>, Vec<Issue>) {
-    let (m, issues, _) = parse_with_syntax(src, strict);
-    (m, issues)
+    let (m, p, _) = read(src, strict, None);
+    (m, p.issues)
 }
 
 /// `parse` and the lossless tree over `src` (R995), built even when lexing stops early.
@@ -119,19 +124,27 @@ pub(crate) fn parse_with_deadline(
     strict: bool,
     deadline: Option<Instant>,
 ) -> (Option<Module>, Vec<Issue>, Cst) {
-    let (m, issues, cst, _) = read(src, strict, deadline);
-    (m, issues, cst)
+    let (m, p, comments) = read(src, strict, deadline);
+    let cst = syntax(src, &p.toks, &comments, &p.nodes);
+    (m, p.issues, cst)
 }
 
 /// The lenient `parse` and the line range of each top-level construct it read, an item that
 /// failed to parse included (18.5).
 pub fn parse_tops(src: &str) -> (Option<Module>, Vec<Issue>, Vec<(u32, u32)>) {
-    let (m, issues, _, tops) = read(src, false, None);
-    (m, issues, tops)
+    let (m, p, _) = read(src, false, None);
+    let code = |t: &&Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
+    let lines = |&(from, to): &(usize, usize)| {
+        let toks = p.toks[from..to].iter().filter(code);
+        let first = toks.clone().map(|t| t.span.line).min()?;
+        Some((first, toks.map(|t| t.span.end_line).max()?))
+    };
+    let tops = p.tops.iter().filter_map(lines).collect();
+    (m, p.issues, tops)
 }
 
-/// A read: the module, its issues, its lossless tree and its top-level line ranges.
-type Read = (Option<Module>, Vec<Issue>, Cst, Vec<(u32, u32)>);
+/// The module, what its parser holds at the end, and where the comments are.
+type Read = (Option<Module>, Parser, Vec<(usize, usize)>);
 
 fn read(src: &str, strict: bool, deadline: Option<Instant>) -> Read {
     let lexed = lex(src);
@@ -160,18 +173,7 @@ fn read(src: &str, strict: bool, deadline: Option<Instant>) -> Read {
         let header = header(src).map(str::to_owned).collect();
         p.module(header)
     });
-    let cst = syntax(src, &p.toks, &lexed.comments, &p.nodes);
-    let code = |t: &&Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
-    let tops = p
-        .tops
-        .iter()
-        .filter_map(|&(from, to)| {
-            let toks = p.toks[from..to].iter().filter(code);
-            let first = toks.clone().map(|t| t.span.line).min()?;
-            Some((first, toks.map(|t| t.span.end_line).max()?))
-        })
-        .collect();
-    (m, p.issues, cst, tops)
+    (m, p, lexed.comments)
 }
 
 fn syntax(
@@ -368,11 +370,15 @@ impl Parser {
         self.toks[self.pos].span
     }
 
-    fn bump(&mut self) -> Tok {
-        let t = self.tok().clone();
+    fn bump(&mut self) {
         if self.pos < self.toks.len() - 1 {
             self.pos += 1;
         }
+    }
+
+    fn take(&mut self) -> Tok {
+        let t = self.tok().clone();
+        self.bump();
         t
     }
 
@@ -487,7 +493,7 @@ impl Parser {
 
     fn name(&mut self) -> P<Name> {
         match self.tok() {
-            Tok::Name(n) if !RESERVED.contains(&n.as_str()) => {
+            Tok::Name(n) if !is_reserved(n) => {
                 let n = n.clone();
                 self.bump();
                 Ok(n)
@@ -540,36 +546,17 @@ impl Parser {
 
     /// 13.1 naming rules, once per distinct name at its first occurrence.
     fn check_names(&mut self) {
-        let mut seen = HashSet::new();
         let mut found = Vec::new();
-        // The spellings that N07 gives to other names of the module.
-        let mut made = HashSet::new();
-        let mut at: HashMap<&str, Vec<(Span, bool)>> = HashMap::new();
-        for (i, t) in self.toks.iter().enumerate() {
-            if let Tok::Name(n) = &t.tok {
-                let attr = i > 0 && matches!(self.toks[i - 1].tok, Tok::Op("."));
-                at.entry(n).or_default().push((t.span, attr));
-            }
-        }
         for t in &self.toks {
             let Tok::Name(n) = &t.tok else { continue };
-            if !seen.insert(n.clone()) || n == "_" || (n.starts_with("__") && n.ends_with("__")) {
+            if n == "_" || (n.starts_with("__") && n.ends_with("__")) {
                 continue;
             }
             if is_type_name(n) {
                 if yan_names::has_consecutive_capitals(n)
                     && !yan_names::STD_SPELLED.contains(&n.as_str())
                 {
-                    let taken = yan_names::n07_renames(n) && {
-                        let to = yan_names::normalized_type_name(n);
-                        at.contains_key(to.as_str()) || !made.insert(to)
-                    };
-                    let code = match (self.strict, taken) {
-                        (true, _) => "E112",
-                        (false, true) => "E112.taken",
-                        (false, false) => "N07",
-                    };
-                    found.push((code, t.span, n.clone()));
+                    found.push(("E112", t.span, n.clone()));
                 }
                 continue;
             }
@@ -577,6 +564,33 @@ impl Parser {
                 found.push(("E110", t.span, n.clone()));
             } else if n.len() > 32 {
                 found.push(("W111", t.span, n.clone()));
+            }
+        }
+        if found.is_empty() {
+            return;
+        }
+        let mut seen = HashSet::new();
+        found.retain(|(_, _, n)| seen.insert(n.clone()));
+        let mut at: HashMap<&str, Vec<(Span, bool)>> = HashMap::new();
+        for (i, t) in self.toks.iter().enumerate() {
+            if let Tok::Name(n) = &t.tok {
+                let attr = i > 0 && matches!(self.toks[i - 1].tok, Tok::Op("."));
+                at.entry(n).or_default().push((t.span, attr));
+            }
+        }
+        // The spellings that N07 gives to other names of the module.
+        let mut made = HashSet::new();
+        for (code, _, n) in &mut found {
+            if *code == "E112" {
+                let taken = yan_names::n07_renames(n) && {
+                    let to = yan_names::normalized_type_name(n);
+                    at.contains_key(to.as_str()) || !made.insert(to)
+                };
+                *code = match (self.strict, taken) {
+                    (true, _) => "E112",
+                    (false, true) => "E112.taken",
+                    (false, false) => "N07",
+                };
             }
         }
         let mut renamed = Vec::new();
@@ -904,7 +918,7 @@ impl Parser {
         if matches!(self.tok(), Tok::Indent) {
             let mut depth = 0;
             loop {
-                match self.bump() {
+                match self.take() {
                     Tok::Indent => depth += 1,
                     Tok::Dedent => {
                         depth -= 1;
@@ -1498,7 +1512,7 @@ impl Parser {
     }
 
     fn contract(&mut self) -> P<Contract> {
-        let Tok::Name(w) = self.bump() else {
+        let Tok::Name(w) = self.take() else {
             unreachable!("caller checked a contract word")
         };
         if w == "cost" {
@@ -2181,7 +2195,7 @@ impl Parser {
             while let Tok::Op(o @ ("|" | "*" | "/" | "**")) = self.tok() {
                 let o = *o;
                 self.bump();
-                let rhs = match self.bump() {
+                let rhs = match self.take() {
                     Tok::Name(n) => n,
                     Tok::Int(n) => n,
                     _ => return self.unexpected(&yan_diag::message("parse.name", &[])),
