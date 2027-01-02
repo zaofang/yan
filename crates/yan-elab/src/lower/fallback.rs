@@ -188,6 +188,7 @@ impl Lower<'_, '_, '_> {
     }
 
     pub(super) fn fstr(&mut self, pieces: &[j::FPiece], at: Span) -> R<(Rhs, Ty)> {
+        let lent = std::mem::take(&mut self.fstr_lent);
         // Each piece joins the accumulator as it is shown, the order of the `+` chain it equals.
         let mut acc: Option<Atom> = None;
         // The atom of a `str` value shown as it is, which `show` leaves unchanged.
@@ -232,7 +233,31 @@ impl Lower<'_, '_, '_> {
             });
         }
         let acc = acc.unwrap_or(Atom::Lit(Literal::Str(String::new()), at));
+        if !lent && shown_str.is_some() && pieces.len() == 1 {
+            return Ok((self.shown_value(acc), Ty::Str));
+        }
         Ok((Rhs::Atom(acc), Ty::Str))
+    }
+
+    /// `f"{s}"` reads `s` (R478), so where the f-string is kept and `s` is read again, or belongs
+    /// to a list, it is a copy. At its last use it is `s` itself.
+    fn shown_value(&mut self, s: Atom) -> Rhs {
+        let Atom::Name(n, sp) = &s else {
+            return Rhs::Atom(s);
+        };
+        let borrowed = (self.sig.params.iter()).any(|p| p.name == *n && p.conv != Conv::Sink);
+        let kept = self.locals.contains_key(n)
+            && !borrowed
+            && (self.element_view(n).is_some()
+                || !n.starts_with('_') && self.next_use(n, *sp).is_some());
+        if !kept {
+            return Rhs::Atom(s);
+        }
+        Rhs::Copy(Place {
+            root: n.clone(),
+            root_span: *sp,
+            projs: Vec::new(),
+        })
     }
 
     pub(super) fn show(&mut self, a: Atom, t: &Ty, at: Span) -> Atom {

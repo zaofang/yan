@@ -322,6 +322,8 @@ impl Lower<'_, '_, '_> {
                         self.err("E241", sp, msg);
                         continue;
                     }
+                    self.fstr_lent =
+                        conv != Conv::Sink && matches!(e.kind, j::ExprKind::FStr { .. });
                     let (a, t) = self.atom(e, w.as_ref())?;
                     // A list where a `MutView` is expected is lent with `&` (4.5).
                     if let (Ty::MutView(_), Ty::List(_)) = (&p.ty, &t) {

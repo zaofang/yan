@@ -146,6 +146,8 @@ struct Lower<'a, 'c, 's> {
     dict_places: Vec<assign::DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
+    /// The f-string lowered next is an argument its call borrows, so it needs no value of its own.
+    fstr_lent: bool,
     n37: n37::N37,
     /// The subscripts inlined around the statement being lowered, the innermost last.
     inlined: Vec<subscript::Inlined>,
@@ -718,6 +720,7 @@ fn function_body_with(
         sent_through: None,
         dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
+        fstr_lent: false,
         n37: n37::N37::default(),
         inlined: Vec::new(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
