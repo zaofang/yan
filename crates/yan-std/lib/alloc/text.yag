@@ -139,6 +139,22 @@ pub def join(self: str, parts: list[str]) -> str: ...
 @since("1.0")
 pub def splitlines(self: str) -> list[str]: ...
 
+# What a `for` over the pieces of `split` or `splitlines` lowers to where it needs no list of them (RFC 0275):
+# `piece_from` gives where the piece after the one that ends at `end` starts, -1 after the last, and is given
+# -1 before the first; `piece_to` gives where the one that starts at `start` ends. `how` is 0 for the words
+# of `split()`, 1 for lines and 2 for what `sep`, which is not empty, parts.
+@intrinsic
+@since("1.0")
+pub def piece_from(self: str, sep: str, how: int, end: int) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def piece_to(self: str, sep: str, how: int, start: int) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def piece(self: str, start: int, end: int) -> str: ...
+
 @intrinsic
 @since("1.0")
 pub def partition(self: str, sep: str) -> tuple[str, str, str]: ...
@@ -166,6 +182,10 @@ pub def chars(self: str) -> iter[char]: ...
 @intrinsic
 @since("1.0")
 pub def bytes(self: str) -> bytes: ...
+
+@intrinsic
+@since("1.0")
+pub def into_bytes(take self: str) -> bytes: ...
 
 @intrinsic
 @since("1.0")

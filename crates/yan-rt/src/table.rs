@@ -13,8 +13,8 @@ use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 /// A map this small is searched entry by entry.
 const SMALL: usize = 8;
 
-/// The longest probe of a table of random keys is far below it: at three quarters full, one of `n`
-/// entries is about `10 ln n` from its place at worst.
+/// The longest probe of a table of random keys is far below it: at half full, one of `n` entries is
+/// about `5 ln n` from its place at worst.
 const FLOOD: usize = 512;
 
 /// The low bits of a slot hold the entry's place and one, the high ones the top of its hash.
@@ -184,7 +184,9 @@ impl Table {
         if self.slots.is_empty() && self.len <= SMALL {
             return;
         }
-        if 4 * self.len > 3 * self.slots.len() {
+        // At most half full, where a search looks at 1.5 slots on average. At three quarters it is 2.5, and the
+        // processor guesses wrong about the second as often as not.
+        if 2 * self.len > self.slots.len() {
             return self.build(&key);
         }
         self.slots[spot.slot] = spot.hash & !PLACE | (i as u64 + 1);
@@ -196,7 +198,7 @@ impl Table {
 
     /// Fills the table anew, with room for as many entries again.
     fn build(&mut self, key: &impl Fn(usize, &mut Hash)) {
-        let room = (self.len * 2).next_power_of_two().max(4 * SMALL);
+        let room = (self.len * 2 + 1).next_power_of_two().max(4 * SMALL);
         self.slots = vec![0; room];
         self.seed = secret();
         for i in 0..self.len {

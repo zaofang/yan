@@ -327,7 +327,7 @@ const fn run_len(k: usize) -> usize {
 
 /// Whether `s` is the block of a literal.
 #[inline]
-fn is_static(s: *const String) -> bool {
+pub(crate) fn is_static(s: *const String) -> bool {
     for (k, run) in RUNS.iter().enumerate() {
         let at = run.load(Relaxed);
         if at == 0 {
@@ -795,6 +795,42 @@ pub unsafe extern "C" fn yan_rt_str_split(
     } else {
         str_list(crate::text::split_whitespace(s))
     }
+}
+
+/// # Safety
+/// `s` and `sep` are `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_piece_from(
+    s: *const String,
+    sep: *const String,
+    how: i64,
+    end: i64,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    let (s, sep) = unsafe { (&*s, &*sep) };
+    crate::text::piece_from(s, crate::text::Parts::of(how, sep), end)
+}
+
+/// # Safety
+/// `s` and `sep` are `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_piece_to(
+    s: *const String,
+    sep: *const String,
+    how: i64,
+    start: i64,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    let (s, sep) = unsafe { (&*s, &*sep) };
+    crate::text::piece_to(s, crate::text::Parts::of(how, sep), start)
+}
+
+/// # Safety
+/// `s` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_piece(s: *const String, start: i64, end: i64) -> *mut String {
+    // SAFETY: the caller's contract.
+    str_block(crate::text::piece(unsafe { &*s }, start, end))
 }
 
 /// # Safety

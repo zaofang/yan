@@ -45,7 +45,36 @@ pub extern "C" fn yan_rt_read_all() -> *mut String {
 
 /// The rest of stdin, or the read error (stdin that is not UTF-8, for one).
 pub fn read_all() -> std::io::Result<String> {
-    read_all_from(&mut std::io::stdin().lock())
+    let mut s = String::new();
+    // Room for all of it, where stdin is a file, so that the text doesn't move as it grows. Without the room it grows.
+    let _ = crate::bound::may_fail(|| s.try_reserve(stdin_left()));
+    let mut r = std::io::stdin().lock();
+    std::io::Read::read_to_string(&mut r, &mut s)?;
+    Ok(s)
+}
+
+/// The bytes left in stdin where it is a file, or 0.
+#[cfg(unix)]
+fn stdin_left() -> usize {
+    use std::io::Seek;
+    use std::os::fd::{AsFd, AsRawFd, FromRawFd};
+    let fd = std::io::stdin().as_fd().as_raw_fd();
+    // SAFETY: the descriptor stays open and is not closed here.
+    let mut f = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
+    let (Ok(m), Ok(at)) = (f.metadata(), f.stream_position()) else {
+        return 0;
+    };
+    let left = if m.is_file() {
+        m.len().saturating_sub(at)
+    } else {
+        0
+    };
+    usize::try_from(left).unwrap_or(0)
+}
+
+#[cfg(not(unix))]
+fn stdin_left() -> usize {
+    0
 }
 
 /// [`read_all`] from `r`, which stands for stdin.

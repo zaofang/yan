@@ -12,6 +12,7 @@ mod handlers;
 mod impls;
 mod inherit;
 mod joins;
+mod last_use;
 mod mono;
 mod owned;
 mod refined;
@@ -110,7 +111,9 @@ pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
         return Err(Error::Unsupported(yan_diag::message(u.what, &[])));
     }
     let m = failinst::instantiate(file, &monomorphize(file, &m)?)?;
-    let out = reuse::module(drops::elaborate_in(file, &unshadow::module(&m))?);
+    let mut m = unshadow::module(&m);
+    last_use::module(&mut m);
+    let out = reuse::module(drops::elaborate_in(file, &m)?);
     match yan_check::check_optimized(file, &out).into_iter().next() {
         None => Ok(out),
         Some(d) => Err(Error::Diag(Box::new(d))),

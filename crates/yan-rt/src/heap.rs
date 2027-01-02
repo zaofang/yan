@@ -175,6 +175,18 @@ pub fn count() {
     MODE.fetch_or(COUNTED, Relaxed);
 }
 
+/// Whether `main` frees what it still holds when it returns. The system takes the memory of a program that ends, so
+/// this is only for who looks at the heap afterwards: a report of the live blocks, the next run of `--explore`, and a
+/// program's own handler of `alloc`. A program without an operating system may be entered again.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_frees_at_exit() -> i64 {
+    #[cfg(feature = "hosted")]
+    let ends = !crate::explore::active();
+    #[cfg(not(feature = "hosted"))]
+    let ends = false;
+    i64::from(!ends || MODE.load(Relaxed) & ROUTED != 0 || reports_live_at_exit())
+}
+
 /// Some handler of `alloc` is bound, or was and may have blocks.
 pub(crate) fn routed() {
     MODE.fetch_or(ROUTED, Relaxed);

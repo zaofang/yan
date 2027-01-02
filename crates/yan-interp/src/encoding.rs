@@ -97,6 +97,7 @@ macro_rules! fallible {
 pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_ENCODING_FROM_LIST, |a| { [List(xs)] => bytes(xs.iter().map(byte).collect::<Vec<_>>()) }),
     f!(STD_TEXT_BYTES, |a| { [Str(s)] => bytes(s.as_bytes()) }),
+    f!(STD_TEXT_INTO_BYTES, |a| { [Str(s)] => bytes(s.as_bytes()) }),
     f!(STD_ENCODING_LEN, |a| { [Bytes(b)] => Int(b.len() as i128) }),
     f!(STD_ENCODING_AT, |a| {
         [Bytes(b), Int(i)] => opt(usize::try_from(*i).ok().and_then(|i| b.get(i)).map(|c| Int(*c as i128))),

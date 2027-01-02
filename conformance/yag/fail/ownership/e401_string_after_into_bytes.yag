@@ -1,0 +1,10 @@
+# spec: 17.3, 4.1
+# rows: R1700
+# expect: E401 at 9:11
+# note: `into_bytes` takes its string, so the program does not read it afterwards
+
+def main() uses io:
+    s = "ab".upper()
+    b = s.into_bytes()
+    print(s)
+    print(len(b))

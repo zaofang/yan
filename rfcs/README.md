@@ -286,3 +286,6 @@ conformance case in the same PR set.
 | [0270](0270-what-yan-ffi-import-writes.md) | What `yan ffi import` writes | accepted | R1691 to R1696 |
 | [0271](0271-the-c-header-of-a-library.md) | The C header that `yan bind` writes | accepted | R1697, R1698 |
 | [0272](0272-fewer-steps-to-a-pool-and-a-list.md) | Fewer steps to a pool's values and to a short list | accepted | R1699 |
+| [0273](0273-bytes-that-keep-the-buffer-of-a-string.md) | Bytes that keep the buffer of a string | accepted | R1700 |
+| [0274](0274-what-a-program-frees-before-it-ends.md) | What a program frees before it ends | accepted | none |
+| [0275](0275-the-pieces-of-a-text-one-by-one.md) | The pieces of a text, one by one | accepted | none |

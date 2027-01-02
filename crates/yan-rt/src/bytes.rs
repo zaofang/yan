@@ -131,6 +131,21 @@ pub unsafe extern "C" fn yan_rt_bytes_of_str(s: *const String) -> *mut Vec<u8> {
     leak(unsafe { &*s }.as_bytes().to_vec())
 }
 
+/// The bytes of a string that it takes: they keep its buffer, except those of a literal, which has none to give.
+///
+/// # Safety
+/// `s` is a `Str` block that nothing uses afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_bytes_from_str(s: *mut String) -> *mut Vec<u8> {
+    if crate::abi::is_static(s) {
+        // SAFETY: the caller's contract.
+        return unsafe { yan_rt_bytes_of_str(s) };
+    }
+    crate::heap::block_freed(s as usize);
+    // SAFETY: the caller's contract; the block came from `leak`.
+    leak(unsafe { Box::from_raw(s) }.into_bytes())
+}
+
 /// # Safety
 /// `l` is a `List` block of one-word elements.
 #[unsafe(no_mangle)]
@@ -297,6 +312,16 @@ pub unsafe extern "C-unwind" fn yan_rt_bytes_index(b: *const Vec<u8>, i: i64) ->
         out_of_range(i, b.len())
     };
     b[at].into()
+}
+
+/// The byte at `i`, which a view's own check has found within the view and so within `b`.
+///
+/// # Safety
+/// `b` is a `bytes` block of more than `i` bytes, and `i` is not negative.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_bytes_byte(b: *const Vec<u8>, i: i64) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { i64::from(*(*b).as_ptr().add(i as usize)) }
 }
 
 /// # Safety

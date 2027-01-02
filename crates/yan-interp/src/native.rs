@@ -214,6 +214,19 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         [List(xs), Int(i)] => opt(usize::try_from(*i).ok().and_then(|i| xs.get(i)).cloned())
     }),
     plain!(STD_TEXT_SPLITLINES, |a| { [Str(s)] => str_list(text::splitlines(s)) }),
+    plain!(STD_TEXT_PIECE_FROM, |a| {
+        [Str(s), Str(sep), Int(how), Int(end)] => {
+            Int(text::piece_from(s, text::Parts::of(*how as i64, sep), *end as i64).into())
+        }
+    }),
+    plain!(STD_TEXT_PIECE_TO, |a| {
+        [Str(s), Str(sep), Int(how), Int(start)] => {
+            Int(text::piece_to(s, text::Parts::of(*how as i64, sep), *start as i64).into())
+        }
+    }),
+    plain!(STD_TEXT_PIECE, |a| {
+        [Str(s), Int(start), Int(end)] => Str(text::piece(s, *start as i64, *end as i64).into())
+    }),
     plain!(STD_TEXT_PARTITION, |a| {
         [Str(s), Str(sep)] => {
             let (x, m, y) = text::partition(s, sep);

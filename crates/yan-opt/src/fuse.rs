@@ -8,6 +8,8 @@
 //! can see. And the body writes, moves and drops nothing that the elements are computed from, so
 //! `for k in [k for k in d]: d.remove(k)` still goes over what `d` held at the start. Any other
 //! comprehension is built, as written.
+//!
+//! The list that `split` or `splitlines` gives is such a list too ([`pieces`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,18 +23,20 @@ use yan_std::registry;
 use crate::generated::Names;
 use crate::unshadow::Ren;
 
+mod pieces;
 mod reduce;
 #[cfg(test)]
 mod tests;
 
 /// `m` with its fused comprehensions, or `None` when it has none.
 pub(crate) fn module(m: &Module) -> Option<Module> {
-    let (out, sites) = with_sites(m);
-    (!sites.is_empty()).then_some(out)
+    let (out, sites, split) = with_sites(m);
+    (split || !sites.is_empty()).then_some(out)
 }
 
-/// `m` with its fused comprehensions, and where each of those is written.
-pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>) {
+/// `m` with its fused comprehensions, where each of those is written, and whether anything else
+/// changed.
+pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>, bool) {
     let mut out = m.clone();
     let mut f = Fuse {
         m,
@@ -43,6 +47,7 @@ pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>) {
         names: None,
         generic: HashSet::new(),
         sites: HashSet::new(),
+        split: false,
     };
     for it in &mut out.items {
         match &mut it.kind {
@@ -58,7 +63,7 @@ pub(crate) fn with_sites(m: &Module) -> (Module, HashSet<Span>) {
             _ => {}
         }
     }
-    (out, f.sites)
+    (out, f.sites, f.split)
 }
 
 /// The functions of `m` and the functions its traits declare, by the path a call names.
@@ -125,6 +130,8 @@ struct Fuse<'a> {
     /// The type parameters of the function at hand, of which nothing is known.
     generic: HashSet<Name>,
     sites: HashSet<Span>,
+    /// Whether a loop takes the pieces of a text one by one.
+    split: bool,
 }
 
 /// What takes the elements of a list that is only iterated.
@@ -177,6 +184,8 @@ impl Fuse<'_> {
                 && self.fuse(b, i, &c, &t, scope)
             {
                 self.sites.insert(at);
+            } else if self.pieces(b, i, scope) {
+                self.split = true;
             }
         }
     }
