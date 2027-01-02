@@ -1,0 +1,53 @@
+# spec: 17.3
+# rows: R1705, R490
+# stdout:
+# deque([2, 3, 4], maxlen=3) deque([8, 3, 4], maxlen=3) 3
+# deque([1, 2, 3], maxlen=3) deque(['a', 'b'], maxlen=2)
+# deque([2, 3, 9], maxlen=3) deque(['b', 'c'], maxlen=2)
+# [deque([0, 1, 2], maxlen=3)] [deque([1, 2, 5], maxlen=3)]
+# {'x': deque([1, 2, 6], maxlen=3)}
+# deque([0, 1, 2], maxlen=3)
+# deque([], maxlen=0)
+# deque([2, 7]) -1
+
+class Window:
+    last: deque[int]
+    names: deque[str]
+
+def fill(n: int) -> deque[int]:
+    d: deque[int] = deque(maxlen=3)
+    for i in range(n):
+        d.append(i)
+    return d
+
+pub def main() uses io:
+    d = fill(5)
+    e = d.copy()
+    e.append(7)
+    e.appendleft(8)
+    print(f"{d} {e} {e.maxlen() else -1}")
+    w = Window(last=fill(4), names=deque(["a", "b"], maxlen=2))
+    v = w.copy()
+    v.last.append(9)
+    v.names.append("c")
+    print(f"{w.last} {w.names}")
+    print(f"{v.last} {v.names}")
+    many = [fill(3)]
+    more = many.copy()
+    more[0].append(5)
+    print(f"{many} {more}")
+    by_name = {"x": fill(3)}
+    other = by_name.copy()
+    other["x"].append(6)
+    print(f"{other}")
+    maybe: deque[int] | None = fill(3)
+    again = maybe.copy()
+    if again is not None:
+        print(f"{again}")
+    none: deque[int] = deque(maxlen=0)
+    n = none.copy()
+    n.append(1)
+    print(f"{n}")
+    free = deque([2]).copy()
+    free.append(7)
+    print(f"{free} {free.maxlen() else -1}")

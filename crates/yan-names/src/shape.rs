@@ -7,7 +7,7 @@
 pub fn is_value_name(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_lowercase())
         && !s.ends_with('_')
-        && !s.contains("__")
+        && !s.as_bytes().windows(2).any(|w| w == b"__")
         && s.bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
 }
