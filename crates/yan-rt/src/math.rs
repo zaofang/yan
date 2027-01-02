@@ -72,7 +72,12 @@ pub fn roundeven(x: f64) -> f64 {
 /// `math.round`: IEEE 754 roundToIntegralTiesToAway (clause 5.3.1), exact; a zero keeps the
 /// operand's sign and a NaN result is canonical (RFC 0172 D3).
 pub fn round_away(x: f64) -> f64 {
-    canon(x.round())
+    // The one of MinGW gives 1 for the float below a half.
+    canon(if cfg!(windows) {
+        libm::round(x)
+    } else {
+        x.round()
+    })
 }
 
 /// `math.logb`: IEEE 754 logB with a floating-point result (clause 5.3.3), the exponent of `x`
@@ -95,6 +100,15 @@ pub fn logb(x: f64) -> f64 {
         return f64::from(63 - b.leading_zeros() as i32 - 1074);
     }
     f64::from(e - 1023)
+}
+
+/// `x * y + z` rounded once. The function of MinGW rounds twice, so without the instruction another does it.
+fn fused(x: f64, y: f64, z: f64) -> f64 {
+    if cfg!(all(windows, not(target_feature = "fma"))) {
+        libm::fma(x, y, z)
+    } else {
+        x.mul_add(y, z)
+    }
 }
 
 /// A rounding direction (R500).
@@ -295,7 +309,7 @@ pub fn rounded(op: i64, mode: i64, x: f64, y: f64, z: f64) -> f64 {
         (Mode::Nearest, 1) => canon(x - y),
         (Mode::Nearest, 2) => canon(x * y),
         (Mode::Nearest, 3) => canon(x / y),
-        (Mode::Nearest, 4) => canon(x.mul_add(y, z)),
+        (Mode::Nearest, 4) => canon(fused(x, y, z)),
         (Mode::Nearest, 5) => canon(x.sqrt()),
         (mode, _) => in_mode(op, mode, x, y, z),
     }
@@ -309,7 +323,7 @@ fn in_mode(op: i64, mode: Mode, x: f64, y: f64, z: f64) -> f64 {
         1 => exact(x - y, &[x, y], &[(x, 1.0), (-y, 1.0)], mode),
         2 => exact(x * y, &[x, y], &[(x, y)], mode),
         3 => div(x, y, mode),
-        4 => exact(x.mul_add(y, z), &[x, y, z], &[(x, y), (z, 1.0)], mode),
+        4 => exact(fused(x, y, z), &[x, y, z], &[(x, y), (z, 1.0)], mode),
         6 => floor_div(x, y, mode),
         7 => floor_mod(x, y, mode),
         _ => sqrt(x, mode),
@@ -476,7 +490,7 @@ mod tests {
                     &format!("{a} * {b}"),
                 );
                 check(a / b, |m| div_slow(a, b, m), &format!("{a} / {b}"));
-                let f = a.mul_add(b, c);
+                let f = fused(a, b, c);
                 check(
                     f,
                     |m| dot([(a, b), (c, 1.0)].into_iter(), m),

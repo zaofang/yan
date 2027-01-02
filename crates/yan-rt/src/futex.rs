@@ -104,7 +104,8 @@ pub fn wait_os(p: *const u32, expected: u32, deadline: Option<Instant>) -> u64 {
         }
         match os::wait(p, expected, left) {
             os::Status::Woken => break 0,
-            os::Status::TimedOut => break TIMEOUT,
+            // Windows wakes up to a tick of its clock early, so the deadline is looked at again.
+            os::Status::TimedOut => {}
             os::Status::Interrupted => {}
         }
     };
@@ -183,6 +184,7 @@ mod os {
         /// Woken, or the word already differed.
         Woken,
         TimedOut,
+        #[cfg_attr(windows, allow(dead_code))]
         Interrupted,
     }
 

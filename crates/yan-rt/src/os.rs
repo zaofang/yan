@@ -19,6 +19,19 @@ mod imp {
     /// Ends the program with an exit status.
     pub(crate) fn exit(status: i32) -> ! {
         crate::pool::close();
+        #[cfg(windows)]
+        #[allow(unsafe_code)]
+        {
+            unsafe extern "C" {
+                #[link_name = "exit"]
+                fn c_exit(status: core::ffi::c_int) -> !;
+            }
+            flush();
+            // `std` ends a Windows process without what `atexit` was given, such as a recording.
+            // SAFETY: what runs at the end is ready for it on any thread.
+            unsafe { c_exit(status) }
+        }
+        #[cfg(not(windows))]
         std::process::exit(status)
     }
 

@@ -7,16 +7,22 @@
 //! floats is called through one signature that fills every register. AAPCS64 has eight integer
 //! registers; System V has six and passes the seventh and eighth on the stack in order, where a
 //! callee with seven or eight integer parameters reads them.
+//!
+//! On Windows x64 an argument's place, and not its type, says which register it is in: that signature
+//! calls a function that takes only integers, and [`record`] any other.
 
-#[cfg(all(unix, feature = "hosted"))]
+#[cfg(all(any(unix, windows), feature = "hosted"))]
 use crate::os::HashMap;
-#[cfg(all(unix, feature = "hosted"))]
+#[cfg(all(any(unix, windows), feature = "hosted"))]
 use crate::os::Mutex;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use alloc::ffi::CString;
 #[cfg(all(unix, feature = "hosted"))]
 use core::ffi::c_void;
+
+#[cfg(all(windows, feature = "hosted"))]
+use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 
 #[cfg(feature = "hosted")]
 pub mod host;
@@ -109,7 +115,43 @@ fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
     r
 }
 
-#[cfg(not(all(unix, feature = "hosted")))]
+/// The C library of Windows, which no name of the library itself leads to: `c` and `m` are both in it.
+#[cfg(all(windows, feature = "hosted"))]
+const UCRT: &str = "ucrtbase";
+
+/// As above, with two slots: `errno` of the C library that a program is linked with, and the system's.
+#[cfg(all(windows, feature = "hosted"))]
+#[allow(unsafe_code)]
+fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
+    if check & (SAVE | CLEAR | LAST_ERROR) == 0 {
+        return f();
+    }
+    if check & LAST_ERROR != 0 {
+        if check & CLEAR != 0 {
+            // SAFETY: it writes this thread's slot.
+            unsafe { SetLastError(0) };
+        }
+        let r = f();
+        // SAFETY: it reads this thread's slot.
+        let code = unsafe { GetLastError() };
+        CODE.with(|c| c.set(code as i32));
+        return r;
+    }
+    let at = symbol(UCRT, "_errno").expect("the C library has `errno`");
+    // SAFETY: the function takes nothing and gives the address of this thread's `errno`.
+    let slot = unsafe { core::mem::transmute::<usize, extern "C" fn() -> *mut i32>(at)() };
+    if check & CLEAR != 0 {
+        // SAFETY: as above.
+        unsafe { *slot = 0 };
+    }
+    let r = f();
+    // SAFETY: as above.
+    let code = unsafe { *slot };
+    CODE.with(|c| c.set(code));
+    r
+}
+
+#[cfg(not(all(any(unix, windows), feature = "hosted")))]
 fn checked<T>(_check: i64, f: impl FnOnce() -> T) -> T {
     f()
 }
@@ -156,7 +198,7 @@ type FloatFn = extern "C" fn(
     f64,
 ) -> f64;
 
-#[cfg(all(unix, feature = "hosted"))]
+#[cfg(all(any(unix, windows), feature = "hosted"))]
 static SYMBOLS: Mutex<Option<HashMap<(String, String), usize>>> = Mutex::new(None);
 
 /// A link name is a bare library name: a `/` would make `dlopen` load a path relative to the cwd.
@@ -188,12 +230,51 @@ fn open(link: &str) -> *mut c_void {
     core::ptr::null_mut()
 }
 
-#[cfg(not(all(unix, feature = "hosted")))]
+/// The address of `sym` in the library at `h`, null where it has none.
+#[cfg(all(unix, feature = "hosted"))]
+fn address(h: *mut c_void, sym: &core::ffi::CStr) -> usize {
+    // SAFETY: `h` is a live handle and `sym` is NUL-terminated.
+    unsafe { libc::dlsym(h, sym.as_ptr()) as usize }
+}
+
+#[cfg(all(windows, feature = "hosted"))]
+fn open(link: &str) -> windows_sys::Win32::Foundation::HMODULE {
+    use windows_sys::Win32::System::LibraryLoader::{
+        LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LoadLibraryExW,
+    };
+    let link = if matches!(link, "c" | "m") {
+        UCRT
+    } else {
+        link
+    };
+    for name in [format!("{link}.dll"), format!("lib{link}.dll")] {
+        let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // The program's own directory and the system's, never the one it was started in.
+        // SAFETY: `name` is NUL-terminated.
+        let h = unsafe {
+            let (none, from) = (core::ptr::null_mut(), LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+            LoadLibraryExW(name.as_ptr(), none, from)
+        };
+        if !h.is_null() {
+            return h;
+        }
+    }
+    core::ptr::null_mut()
+}
+
+#[cfg(all(windows, feature = "hosted"))]
+fn address(h: windows_sys::Win32::Foundation::HMODULE, sym: &core::ffi::CStr) -> usize {
+    use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
+    // SAFETY: as above.
+    unsafe { GetProcAddress(h, sym.as_ptr().cast()) }.map_or(0, |f| f as usize)
+}
+
+#[cfg(not(all(any(unix, windows), feature = "hosted")))]
 fn symbol(link: &str, _sym: &str) -> Result<usize, String> {
     Err(format!("cannot load library `{link}` on this target"))
 }
 
-#[cfg(all(unix, feature = "hosted"))]
+#[cfg(all(any(unix, windows), feature = "hosted"))]
 fn symbol(link: &str, sym: &str) -> Result<usize, String> {
     let mut g = SYMBOLS.lock().unwrap_or_else(|e| e.into_inner());
     let cache = g.get_or_insert_with(HashMap::new);
@@ -209,13 +290,12 @@ fn symbol(link: &str, sym: &str) -> Result<usize, String> {
         return Err(format!("cannot load library `{link}`"));
     }
     let c = CString::new(sym).map_err(|_| format!("bad symbol `{sym}`"))?;
-    // SAFETY: `h` is a live handle and `c` is NUL-terminated.
-    let p = unsafe { libc::dlsym(h, c.as_ptr()) };
-    if p.is_null() {
+    let p = address(h, &c);
+    if p == 0 {
         return Err(format!("`{link}` has no symbol `{sym}`"));
     }
-    cache.insert(key, p as usize);
-    Ok(p as usize)
+    cache.insert(key, p);
+    Ok(p)
 }
 
 /// Narrow the raw register `v` to the result type `kind`.
@@ -385,7 +465,7 @@ entry!(yan_rt_ffi_call_f64, f64, |link, sym, kind, ints, floats| {
     call_f64(link, sym, kind.1, ints, floats)
 });
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod link_tests {
     use super::{int_kind, kind_word, symbol, valid_link, yan_rt_ffi_call};
 
@@ -469,30 +549,33 @@ mod link_tests {
         assert_eq!(len, 3);
     }
 
-    /// The error slot is read right after the call: `strtol` past `i64` sets `ERANGE` with every
+    /// The error slot is read right after the call: `strtoll` past `i64` sets `ERANGE` with every
     /// result valid, so the slot is cleared first; `open` of a missing file returns -1 and sets
     /// `ENOENT`.
     #[test]
     fn the_error_slot_is_saved_after_the_call() {
         use super::{CLEAR, SAVE, c_string, call, last_code};
+        // The same on every host that loads a library.
+        const ENOENT: i32 = 2;
+        const ERANGE: i32 = 34;
         let big = c_string("99999999999999999999999").expect("no NUL");
         let mut ints = [0; super::INTS];
         ints[0] = big.as_ptr() as i64;
         ints[2] = 10;
         let r = call(
             "c",
-            "strtol",
+            "strtoll",
             int_kind(64, true),
             SAVE | CLEAR,
             ints,
             [0.0; 8],
         );
-        assert_eq!((r, last_code()), (Ok(i64::MAX), libc::ERANGE));
+        assert_eq!((r, last_code()), (Ok(i64::MAX), ERANGE));
         let ok = c_string("12").expect("no NUL");
         ints[0] = ok.as_ptr() as i64;
         let r = call(
             "c",
-            "strtol",
+            "strtoll",
             int_kind(64, true),
             SAVE | CLEAR,
             ints,
@@ -502,8 +585,9 @@ mod link_tests {
         let missing = c_string("/nonexistent/yan-errno").expect("no NUL");
         let mut ints = [0; super::INTS];
         ints[0] = missing.as_ptr() as i64;
-        let r = call("c", "open", int_kind(32, true), SAVE, ints, [0.0; 8]);
-        assert_eq!((r, last_code()), (Ok(-1), libc::ENOENT));
+        let open = if cfg!(windows) { "_open" } else { "open" };
+        let r = call("c", open, int_kind(32, true), SAVE, ints, [0.0; 8]);
+        assert_eq!((r, last_code()), (Ok(-1), ENOENT));
     }
 
     #[test]

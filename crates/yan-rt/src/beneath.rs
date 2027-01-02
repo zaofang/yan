@@ -626,12 +626,19 @@ pub fn read_tree_confined(
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows;
+
+#[cfg(windows)]
+pub use windows::{list_confined, read_confined};
+
+#[cfg(not(any(unix, windows)))]
 pub fn read_confined(_: &str, _: &[&[u8]], _: usize) -> Result<String, String> {
     Err("no host fs handler".to_owned())
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub fn list_confined(_: &str, _: &[&[u8]], _: usize) -> Result<Vec<Vec<u8>>, String> {
     Err("no host fs handler".to_owned())
 }

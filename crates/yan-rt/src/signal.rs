@@ -13,6 +13,7 @@ pub const DRAIN_GRACE: i128 = 30_000_000_000;
 /// The first SIGINT or SIGTERM received, else 0.
 static PENDING: AtomicI32 = AtomicI32::new(0);
 /// The read and write ends of the pipe a signal wakes sleepers through; -1 until [`install`].
+#[cfg(unix)]
 static WAKE: [AtomicI32; 2] = [AtomicI32::new(-1), AtomicI32::new(-1)];
 /// The monotonic reading the root's drain grace ends at, once a task has seen the signal.
 static AT: Mutex<Option<i128>> = Mutex::new(None);
@@ -34,6 +35,10 @@ pub fn root_cancel_at() -> Option<i128> {
     }
     *AT.lock().expect("not poisoned")
 }
+
+/// What a sleeper waits on where the handler is an ordinary thread, which may take a lock.
+#[cfg(windows)]
+static WOKEN: (Mutex<()>, std::sync::Condvar) = (Mutex::new(()), std::sync::Condvar::new());
 
 /// Sleep `ns` of host time, or until the first signal arrives.
 pub fn sleep(ns: u64) {
@@ -63,12 +68,57 @@ pub fn sleep(ns: u64) {
             }
         }
     }
+    #[cfg(windows)]
+    {
+        let held = WOKEN.0.lock().expect("not poisoned");
+        let waiting = |_: &mut ()| PENDING.load(SeqCst) == 0;
+        drop(WOKEN.1.wait_timeout_while(held, d, waiting));
+    }
+    #[cfg(not(windows))]
     std::thread::sleep(d);
+}
+
+#[cfg(any(unix, windows))]
+const LATE: &[u8] = b"panic(shutdown): a task outlived the cancel grace of a drained scope\n";
+
+/// Windows tells a console program on a thread of its own: Ctrl-C is an interrupt, and the rest, such as
+/// a console that closes, asks it to end.
+#[cfg(windows)]
+unsafe extern "system" fn on_control(event: u32) -> windows_sys::core::BOOL {
+    use windows_sys::Win32::System::Console::CTRL_C_EVENT;
+
+    let signo = if event == CTRL_C_EVENT { 2 } else { 15 };
+    let end = |status| {
+        // No drop and nothing of `atexit` runs, as after a second signal elsewhere.
+        // SAFETY: it ends the calling process.
+        unsafe {
+            use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+            TerminateProcess(GetCurrentProcess(), status)
+        };
+    };
+    if PENDING.compare_exchange(0, signo, SeqCst, SeqCst).is_err() {
+        end(128 + signo as u32);
+    }
+    drop(WOKEN.0.lock());
+    WOKEN.1.notify_all();
+    let late = move || {
+        let grace = DRAIN_GRACE + crate::scope::CANCEL_GRACE;
+        std::thread::sleep(std::time::Duration::from_nanos(grace as u64));
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), LATE);
+        end(134);
+    };
+    if event == CTRL_C_EVENT {
+        // The system gives the next event once this call is back.
+        let _ = std::thread::Builder::new().spawn(late);
+    } else {
+        // And it ends the process once the call for any other is, so the drain goes on meanwhile.
+        late();
+    }
+    1
 }
 
 #[cfg(unix)]
 extern "C" fn on_signal(signo: libc::c_int) {
-    const LATE: &[u8] = b"panic(shutdown): a task outlived the cancel grace of a drained scope\n";
     // SAFETY: write, alarm and _exit are async-signal-safe.
     unsafe {
         if signo == libc::SIGALRM {
@@ -89,6 +139,11 @@ extern "C" fn on_signal(signo: libc::c_int) {
 pub extern "C" fn yan_rt_signals() {
     // An overflow is a `stack` panic from here on (RFC 0210 D2).
     crate::stack_guard::install();
+    #[cfg(windows)]
+    // SAFETY: the handler is a function that any thread may run at any time.
+    unsafe {
+        windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(on_control), 1);
+    }
     #[cfg(unix)]
     {
         static ONCE: std::sync::Once = std::sync::Once::new();
@@ -131,5 +186,42 @@ mod tests {
         let cap = i32::MAX as u64;
         assert_eq!(poll_timeout(Duration::from_millis(cap + 1)), i32::MAX);
         assert_eq!(poll_timeout(Duration::from_millis(cap - 1)), i32::MAX - 1);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::System::Console::CTRL_C_EVENT;
+
+    /// The first Ctrl-C wakes a sleeper and starts the root's drain, and the second ends the process.
+    #[test]
+    fn ctrl_c_drains_and_then_ends() {
+        const ME: &str = "YAN_TEST_CTRL_C";
+        // SAFETY: the system calls it so, on a thread of its own.
+        let press = || unsafe { on_control(CTRL_C_EVENT) };
+        if std::env::var_os(ME).is_some() {
+            observe(|| unreachable!("nothing was pressed"));
+            let other = std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                press()
+            });
+            sleep(DRAIN_GRACE as u64);
+            observe(|| 7);
+            assert_eq!(root_cancel_at(), Some(7 + DRAIN_GRACE));
+            assert_eq!(other.join().unwrap(), 1);
+            press();
+        }
+        let started = std::time::Instant::now();
+        let name = std::thread::current().name().unwrap().to_owned();
+        let mut again = std::process::Command::new(std::env::current_exe().unwrap());
+        let got = again
+            .args([&name, "--exact"])
+            .env(ME, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&got.stderr);
+        assert_eq!(got.status.code(), Some(130), "{said}");
+        assert!(started.elapsed().as_nanos() < DRAIN_GRACE as u128);
     }
 }
