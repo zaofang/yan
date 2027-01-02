@@ -411,7 +411,7 @@ pub fn self_node_name() -> Option<String> {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_cluster_nodes() -> *mut List {
     let ids: Vec<u64> = node_names().iter().map(|n| str_block(n) as u64).collect();
-    crate::abi::leak(List::images(1, ids))
+    crate::abi::leak_list(List::images(1, ids))
 }
 
 /// `cluster.self_node()`: the node the calling task runs on (D1).
@@ -543,7 +543,7 @@ pub fn group_members(g: u64) -> Vec<u64> {
 /// `group.members()`: a `list` of the members in join order.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_group_members(g: u64) -> *mut List {
-    crate::abi::leak(List::images(1, group_members(g)))
+    crate::abi::leak_list(List::images(1, group_members(g)))
 }
 
 /// Delivers the `NodeDown` of each monitor a partition now cuts: it runs wherever a handler

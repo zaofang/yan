@@ -1,0 +1,45 @@
+-- spec: 4.4
+-- rows: R1699
+-- note: `o.value` is the place of what an option holds: it is read, written and lent in place, in a local and in a record of a list, and a place through `None` panics
+-- stdout:
+-- ab
+-- efg
+-- 5
+-- exit: 101
+-- panic: unreachable
+
+module conf.option_value_place
+
+record Slot { n: i64, held: Option[Str] }
+
+fn replace(inout s: Str) -> Unit {
+    let t: Str = "efg"
+    s = t
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let a: Str = "ab"
+    let some: Option[Str] = Some { value: a }
+    let s: Slot = Slot { n: 1, held: some }
+    var xs: List[Slot] = std.list.new[Slot]()
+    std.list.append[Slot](inout xs, sink s)
+    let i: i64 = 0
+    let before: Str = copy xs[i].held.value
+    std.io.print(cap io, let before)
+    let b: Str = "cd"
+    xs[i].held.value = b
+    replace(inout xs[i].held.value)
+    let after: Str = copy xs[i].held.value
+    std.io.print(cap io, let after)
+    var n: Option[i64] = Some { value: 4 }
+    n.value = 5
+    let five: i64 = n.value
+    let text: Str = std.fmt.show[i64](let five)
+    std.io.print(cap io, let text)
+    n = None
+    let none: i64 = n.value
+    let never: Str = std.fmt.show[i64](let none)
+    std.io.print(cap io, let never)
+    ret ()
+}

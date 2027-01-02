@@ -1,0 +1,21 @@
+-- spec: 4.4
+-- rows: R1699
+-- expect: E413 at 11:5
+-- expect: E413 at 19:5
+-- note: what an option holds does not move out of its place, by `move` or by a name bound to it: what is left would be neither `Some` nor `None`
+
+module conf.e413
+
+fn by_move() -> Str {
+    let o: Option[Str] = Some { value: "a" }
+    let s: Str = move o.value
+    ret s
+}
+
+fn eat(sink s: Str) -> Unit { ret () }
+
+fn by_name(sink o: Option[Str]) -> Unit {
+    let s: Str = o.value
+    eat(sink s)
+    ret ()
+}

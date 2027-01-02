@@ -1,0 +1,10 @@
+-- spec: 4.4
+-- rows: R1699
+-- expect: E203 at 9:5
+-- expect: E203 at 10:17
+-- note: `o.value` is Yan Core's place of what an option holds; a Yan program has `match`, `?` and `else` for it
+
+main() uses io =
+  var o: Option[int] = Some(3)
+  o.value = 4
+  io.print("\(o.value)")

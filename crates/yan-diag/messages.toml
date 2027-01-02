@@ -876,6 +876,7 @@
 "E413.inout_part" = "`{part}` cannot be moved out of `{root}`: an `inout` parameter is handed back whole; move `{root}` and assign it a new value, or use `copy`"
 "E413.moved_out_custom" = "`{root}.{path}` cannot be moved out: `{root}` has a custom `Drop` or is an extern handle{hint}"
 "E413.part_not_put_back" = "`{v}` is a part of `{n}` and is not put back into it on every path; take it out with `move`, or use `copy`"
+"E413.payload_moved" = "the value of an `Option` cannot be moved out of its place; match on the option, or use `.copy()`"
 "E413.use_copy" = "; use `.copy()`"
 "E414" = "the option `try_lock` returns is second-class; match it where it is called"
 "E414.mutexguard_passed_returned" = "a `MutexGuard` cannot be passed, returned or stored; use its methods in the scope that locked"

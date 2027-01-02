@@ -42,6 +42,21 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(self.sub_at(at, start, s.clone()))
     }
 
+    /// The value of the `Option` `shape` at `at`, in its place, after checking that there is one.
+    fn payload_at(&mut self, at: At, shape: &Shape) -> R<(At, Shape)> {
+        let Some((some, start, [(_, s)])) =
+            (shape.variant("Some")).map(|(tag, start, fs)| (tag, start, fs.as_slice()))
+        else {
+            return unsupported("the field `value` of a sum that is no `Option`");
+        };
+        let s = s.clone();
+        let (tag_at, tag_shape) = self.sub_at(at.clone(), 0, Shape::Scalar(I64));
+        let tag = self.read(&tag_at, &tag_shape).remove(0);
+        let has = self.scalar_op(ScalarOp::Eq, I64, vec![tag, Operand::Int(some)]);
+        self.check_fields(has, "unreachable.no_value", Vec::new());
+        Ok(self.sub_at(at, start, s))
+    }
+
     /// The `s` that starts `start` slots into the aggregate at `at`. A boxed one is the value in
     /// its box, changed there in place.
     pub(super) fn sub_at(&mut self, at: At, start: usize, s: Shape) -> (At, Shape) {
@@ -78,6 +93,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let p = self.read(&at, &shape).remove(0);
                     at = At::Words(p, super::mutex::VALUE);
                     shape = *inner;
+                }
+                y::Proj::Field(f, _) if f == "value" && matches!(shape, Shape::Sum(..)) => {
+                    (at, shape) = self.payload_at(at, &shape)?;
                 }
                 y::Proj::Field(f, _) => (at, shape) = self.field_at(at, &shape, f)?,
                 y::Proj::Index(i) => {

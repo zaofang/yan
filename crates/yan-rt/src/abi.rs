@@ -284,14 +284,21 @@ pub unsafe extern "C" fn yan_rt_assert_text(
 
 pub use crate::listblock::{LIST_LEN, LIST_PTR, List};
 
+/// A block for `x`. A [`List`] has one of its own kind: [`leak_list`].
 pub(crate) fn leak<T>(x: T) -> *mut T {
+    debug_assert!(!core::any::type_name::<T>().ends_with("listblock::List"));
     let p = Box::into_raw(Box::new(x));
     crate::heap::block_taken(p as usize, crate::heap::release_box::<T>);
     p
 }
 
 pub(crate) fn leak_list(list: List) -> *mut List {
-    let p = leak(list);
+    list_block(list.in_block())
+}
+
+fn list_block(p: *mut List) -> *mut List {
+    // SAFETY: what frees it is the block's own.
+    crate::heap::block_taken(p as usize, |p| unsafe { List::free_block(p as *mut List) });
     // SAFETY: a freshly allocated runtime list, untracked by block_freed before being freed.
     unsafe { crate::pool::track_container(p as usize, crate::pool::Container::List) };
     p
@@ -398,7 +405,7 @@ pub unsafe extern "C" fn yan_rt_str_free(s: *mut String) {
 pub unsafe extern "C" fn yan_rt_list_free(l: *mut List) {
     crate::heap::block_freed(l as usize);
     // SAFETY: the caller's contract; the block came from `leak`.
-    drop(unsafe { Box::from_raw(l) });
+    unsafe { List::free_block(l) };
 }
 
 /// # Safety
@@ -1105,7 +1112,10 @@ pub unsafe extern "C" fn yan_rt_list_new(size: u64, layout: *const String) -> *m
 #[inline(never)]
 pub unsafe extern "C" fn yan_rt_list_filled(size: u64, layout: *const String, n: u64) -> *mut List {
     // SAFETY: the caller's contract.
-    leak_list(List::filled(unsafe { stored(size, layout) }, n as usize))
+    list_block(List::filled_block(
+        unsafe { stored(size, layout) },
+        n as usize,
+    ))
 }
 
 /// # Safety

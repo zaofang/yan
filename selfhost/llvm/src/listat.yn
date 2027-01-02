@@ -80,8 +80,11 @@ keeps(var g: code.G) uses llvm =
 
 --- Says that an element of `list` has `size` bytes, so that the code of the runtime for any size becomes code for one.
 pkg has_size(var g: code.G, list: ffi.llvm.Value, size: i128) uses llvm =
-  let v = field(&g, list, 3)
-  let known = code.number(&g, size)
+  let half = ffi.llvm.int_ty(&g.m, 32)
+  let from = ffi.llvm.moved(&g.m, base: list, by: code.number(&g, wrap_as[i128](g.m.address // 8 * 3)))
+  let v = ffi.llvm.load(&g.m, half, from, 4, None)
+  keeps(&g)
+  let known = ffi.llvm.int_const(&g.m, half, size)
   let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: v, b: known)
   code.assume(&g, same)
 
