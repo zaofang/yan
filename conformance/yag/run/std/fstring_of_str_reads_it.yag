@@ -1,0 +1,45 @@
+# spec: 17.2, 17.3
+# rows: R1711, R478, R688
+# note: `f"{s}"` and a log field read `s`: kept in a list, a tuple, a record, a dict, a call that takes it or a name, it is its own value, and `s` stays usable
+# stdout:
+# level=info msg=c k=zz
+# level=info msg=d span=s k=zz k=zz
+# x=zz
+# ['zz', 'zz', 'a', 'b'] ('n', 'zz') {'k': 'zz'} zz zz zz!
+# R(a='zz') ab
+# ['a', 'b'] zz
+
+@derive(Show)
+class R:
+    a: str
+
+def keep(take s: str) -> str:
+    return s
+
+def grow(take s: str) -> str:
+    return s + "!"
+
+def tail(s: str) -> str:
+    return f"{s}"
+
+def main() uses io:
+    t = "".join(["z", "z"])
+    with log = log_stdout():
+        log.info("c", k=t)
+        with log = log.span("s", k=t):
+            log.info("d", k=t)
+    io.print(f"x={t}")
+    xs = [f"{t}"]
+    xs.append(f"{t}")
+    es = ["a", "b"]
+    for e in es:
+        xs.append(f"{e}")
+    pair = ("n", f"{t}")
+    named = {"k": f"{t}"}
+    bound = f"{t}"
+    picked = f"{t}" if len(xs) > 0 else "none"
+    grown = grow(f"{t}")
+    io.print(f"{xs} {pair} {named} {bound} {picked} {grown}")
+    r = R(a=f"{t}")
+    io.print(f"{r} {keep(f'{es[0]}')}{tail(es[1])}")
+    io.print(f"{es} {t}")

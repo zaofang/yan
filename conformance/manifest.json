@@ -20944,6 +20944,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/fstring_of_str_reads_it.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R1711",
+    "R478",
+    "R688"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "level=info msg=c k=zz\nlevel=info msg=d span=s k=zz k=zz\nx=zz\n['zz', 'zz', 'a', 'b'] ('n', 'zz') {'k': 'zz'} zz zz zz!\nR(a='zz') ab\n['a', 'b'] zz\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/fstring_radix_types.yag",
    "kind": "run",
    "milestone": "M1",

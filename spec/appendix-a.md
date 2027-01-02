@@ -1010,6 +1010,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1686 | under `ffi/` a file may be for one system by its name, `libc.linux.yn`; the module is the file for the target's system, else the one without, and its files declare the same names with the same types, E024 otherwise (RFC 0132 D5, #2203) | 12.1 |
 | R1687 | `yan check --all-targets` checks for each supported target and names the targets of a diagnostic that only some have (RFC 0132 D6, #2203) | 18.1 |
 | R1688 | `yan check --stage0-profile` writes to stderr the steps of the evaluations at each place of stage 0, in source order, and their sum (RFC 0268 D1, #3544) | 10.4, 18.1 |
+| R1711 | an f-string of one `str`, `f"{s}"`, and a `log` field read `s`: kept, each is `s` at its last use and `copy s` when `s` is read again or is a list element; lent to a call it is `s` itself (#4848) | 17.2, 17.3 |
 | R1689 | `yan view --steps <fn>` prints the Yan Core of a function or method one operation on each line, with `$` for a value that the line above made and nothing else reads (RFC 0268 D2, #3544) | 18.1 |
 | R1690 | `yan fix --edition` succeeds and changes nothing while `next` is the only edition, and refuses to run outside a package (RFC 0268 D3, #3544) | 20.4 |
 | R1691 | `yan ffi import` writes the functions, variables, enums, records and object-like macros of the named headers and the types that these need; each type of C has one form, what has none is left out and named with the reason (RFC 0270 D1, D2, D5) | 12.6, 18.1 |

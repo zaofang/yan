@@ -516,10 +516,14 @@ impl Lower<'_, '_, '_> {
                         prefix: String::new(),
                         value: n.clone(),
                     })),
-                    ex(j::ExprKind::FStr {
-                        template: false,
-                        pieces: vec![j::FPiece::Expr(e.clone(), None)],
-                    }),
+                    // At the value's place, which is where the field reads it.
+                    j::Expr {
+                        span: e.span,
+                        ..ex(j::ExprKind::FStr {
+                            template: false,
+                            pieces: vec![j::FPiece::Expr(e.clone(), None)],
+                        })
+                    },
                 ]))),
             }
         }
