@@ -5093,3 +5093,8 @@ sections = "9.3, 6.7"
 rows = "R1709"
 topic = "a closure given to a `comptime` function parameter is the one its name has at the call and has its captures as any closure does, so no later write or binding changes what a `let` capture holds (#1218)"
 sections = "10.4, 4.6"
+
+[[entry]]
+rows = "R1710"
+topic = "in Yan Core the argument for a `comptime` parameter that is no function is a literal, a constant or a `comptime` parameter of the enclosing function; any other local is E347 (#1218)"
+sections = "10.4, 25"

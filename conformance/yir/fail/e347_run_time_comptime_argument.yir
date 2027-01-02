@@ -1,0 +1,41 @@
+-- spec: 10.4
+-- rows: R1710
+-- note: what a pattern binds, a local of the name of a constant among it, is a run-time value, and so is a plain parameter or a `let`: none is an argument for a `comptime` parameter (#1218)
+-- expect: E347 at 21:36
+-- expect: E347 at 28:36
+-- expect: E347 at 34:28
+-- expect: E347 at 39:28
+
+module conf.e347
+
+const limit: i64 = 50
+
+fn scale(comptime let k: i64, let x: i64) -> i64 {
+    let r: i64 = mul_checked_i64(let x, let k)
+    ret r
+}
+
+fn arms(let o: Option[i64]) -> Unit {
+    match o {
+        Some { value: n } => {
+            let a: i64 = scale(let n, let 10)
+        }
+        None => {
+        }
+    }
+    match o {
+        Some { value: limit } => {
+            let b: i64 = scale(let limit, let 10)
+        }
+        None => {
+        }
+    }
+    let n: i64 = 4
+    let c: i64 = scale(let n, let 10)
+    ret ()
+}
+
+fn plain(let k: i64) -> i64 {
+    let d: i64 = scale(let k, let 10)
+    ret d
+}

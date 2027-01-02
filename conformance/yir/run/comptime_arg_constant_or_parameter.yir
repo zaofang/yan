@@ -1,0 +1,43 @@
+-- spec: 10.4
+-- rows: R1710
+-- note: a `comptime` parameter takes a literal, a constant and the `comptime` parameter of the function around the call; `pair` is instantiated at 50 and at 2, and each gives its own value on
+-- stdout:
+-- 70
+-- 500
+-- 551
+-- 33
+
+module conf.comptime_arg_constant_or_parameter
+
+const limit: i64 = 50
+
+fn scale(comptime let k: i64, let x: i64) -> i64 {
+    let r: i64 = mul_checked_i64(let x, let k)
+    ret r
+}
+
+fn pair(comptime let k: i64, let x: i64) -> i64 {
+    let a: i64 = scale(let k, let x)
+    let b: i64 = scale(let 1, let x)
+    let r: i64 = add_checked_i64(let a, let b)
+    ret r
+}
+
+fn show(cap io: Io, let n: i64) -> Unit {
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: i64 = scale(let 7, let 10)
+    show(cap io, let a)
+    let b: i64 = scale(let limit, let 10)
+    show(cap io, let b)
+    let c: i64 = pair(let limit, let 11)
+    let d: i64 = sub_checked_i64(let c, let 10)
+    show(cap io, let d)
+    let e: i64 = pair(let 2, let 11)
+    show(cap io, let e)
+    ret ()
+}

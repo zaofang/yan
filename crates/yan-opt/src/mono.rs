@@ -441,7 +441,7 @@ struct Callees {
 }
 
 /// What the names in scope have, where an inner scope may give a name something else.
-pub(crate) struct Scoped<V> {
+struct Scoped<V> {
     map: HashMap<Name, V>,
     /// What each name had before, latest last.
     undo: Vec<(Name, Option<V>)>,
@@ -465,8 +465,12 @@ impl<V> std::ops::Deref for Scoped<V> {
 }
 
 impl<V> Scoped<V> {
-    pub(crate) fn insert(&mut self, n: Name, v: V) {
-        let old = self.map.insert(n.clone(), v);
+    /// Gives `n` the value `v`, or none.
+    fn set(&mut self, n: Name, v: Option<V>) {
+        let old = match v {
+            Some(v) => self.map.insert(n.clone(), v),
+            None => self.map.remove(&n),
+        };
         self.undo.push((n, old));
     }
 
@@ -480,11 +484,22 @@ impl<V> Scoped<V> {
     }
 }
 
+/// What a local is, where its binding says it.
 enum Known {
     /// A closure that a `let` names, or a `comptime` function parameter, which was given one.
     Closure,
     Lit(Literal),
     No,
+}
+
+impl Known {
+    fn of(rhs: &Rhs, mutable: bool) -> Self {
+        match rhs {
+            Rhs::Closure(_) => Known::Closure,
+            Rhs::Atom(Atom::Lit(l, _)) if !mutable => Known::Lit(l.clone()),
+            _ => Known::No,
+        }
+    }
 }
 
 /// Replaces type parameters by `env` and collects the calls that name generic fns.
@@ -495,9 +510,9 @@ struct Walk<'a> {
     callees: &'a Callees,
     found: Vec<Found>,
     err: Option<Error>,
-    /// Declared types of the locals in scope.
+    /// Declared types of the locals in scope, where they are known; `local` alone writes this and `known`.
     locals: Scoped<Type>,
-    /// What each name in scope is, where it is known.
+    /// What each local in scope is. A name that is not here is no local.
     known: Scoped<Known>,
     impls: &'a impls::Table<'a>,
     /// The types whose generic `drop`s are in `found`.
@@ -582,10 +597,68 @@ impl<'a> Walk<'a> {
         match p {
             Param::Value { name, ty, .. } => {
                 self.ty(ty);
-                self.known.insert(name.clone(), known);
-                self.locals.insert(name.clone(), ty.clone());
+                self.local(name.clone(), Some(ty.clone()), known);
             }
-            Param::Cap { ty, .. } => self.targs(&mut ty.args),
+            Param::Cap { name, ty, .. } => {
+                self.targs(&mut ty.args);
+                self.local(name.clone(), None, Known::No);
+            }
+        }
+    }
+
+    /// Binds the local `n`, which hides what had the name.
+    fn local(&mut self, n: Name, ty: Option<Type>, known: Known) {
+        self.locals.set(n.clone(), ty);
+        self.known.set(n, Some(known));
+    }
+
+    /// Binds what the pattern `p` at `site` binds, of those that `of` keeps, where the value has the type `ty`, if
+    /// that is known, and is `known`.
+    fn pattern(
+        &mut self,
+        (p, site): (&Pat, bindings::Site),
+        ty: Option<&Type>,
+        known: Known,
+        of: impl Fn(&Name) -> bool,
+    ) {
+        let whole = site == bindings::Site::Let;
+        let mut names = Vec::new();
+        crate::unshadow::binders(p, whole, self.ctors.variants(), &mut names);
+        let mut types = HashMap::new();
+        if let Some(t) = ty {
+            bindings::bind(self.m, p, t, site, &mut |n, t| {
+                types.insert(n.clone(), t.clone());
+            });
+        }
+        for n in names.into_iter().filter(|n| of(n)) {
+            let ty = types.remove(&n);
+            self.local(n, ty, Known::No);
+        }
+        if let Pat::Bind(n) = p
+            && whole
+            && of(n)
+        {
+            self.known.set(n.clone(), Some(known));
+        }
+    }
+
+    /// Binds what the join points of the branches of a `par` bind for what comes after it (`bindings::jp_exports`).
+    fn exported(&mut self, blocks: &[Block], jps: &HashMap<*const Stmt, Vec<Name>>) {
+        for s in blocks.iter().flat_map(|b| &b.stmts) {
+            match &s.kind {
+                StmtKind::Let {
+                    pat,
+                    ty,
+                    rhs,
+                    mutable,
+                    ..
+                } if let Some(names) = jps.get(&std::ptr::from_ref(s)) => {
+                    let p = (pat, bindings::Site::Let);
+                    self.pattern(p, Some(ty), Known::of(rhs, *mutable), |n| names.contains(n));
+                }
+                StmtKind::Jp { body, .. } => self.exported(std::slice::from_ref(body), jps),
+                _ => {}
+            }
         }
     }
 
@@ -706,16 +779,8 @@ impl<'a> Walk<'a> {
                 self.ty(ty);
                 self.rhs(rhs);
                 self.view_copy(ty, rhs);
-                self.impls
-                    .bind(pat, ty, bindings::Site::Let, &mut self.locals);
-                if let Pat::Bind(n) = pat {
-                    let known = match rhs {
-                        Rhs::Closure(_) => Known::Closure,
-                        Rhs::Atom(Atom::Lit(l, _)) if !*mutable => Known::Lit(l.clone()),
-                        _ => Known::No,
-                    };
-                    self.known.insert(n.clone(), known);
-                }
+                let known = Known::of(rhs, *mutable);
+                self.pattern((pat, bindings::Site::Let), Some(ty), known, |_| true);
             }
             StmtKind::Assign { place, rhs, .. } => {
                 self.rhs(rhs);
@@ -739,9 +804,7 @@ impl<'a> Walk<'a> {
                 };
                 for (p, b) in arms {
                     self.scope(|w| {
-                        if let Some(t) = &ty {
-                            w.impls.bind(p, t, bindings::Site::Test, &mut w.locals);
-                        }
+                        w.pattern((p, bindings::Site::Test), ty.as_ref(), Known::No, |_| true);
                         w.block(b);
                     });
                 }
@@ -763,13 +826,26 @@ impl<'a> Walk<'a> {
                 });
             }
             StmtKind::Become(c) => self.call(c),
-            StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => self.block(body),
+            StmtKind::With { name, body, .. } => self.scope(|w| {
+                w.local(name.clone(), None, Known::No);
+                w.block(body);
+            }),
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => self.block(body),
+            // What the branches bind stays in scope after a `par` that each of them falls through (R427).
+            StmtKind::Par { blocks, .. } if bindings::par_exports(blocks) => {
+                for s in blocks.iter_mut().flat_map(|b| &mut b.stmts) {
+                    self.stmt(&mut s.kind);
+                }
+                let jps = bindings::jp_exports(self.m, blocks);
+                self.exported(blocks, &jps);
+            }
             StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| self.block(b)),
-            StmtKind::ComptimeFor { ty, body, .. } => {
+            StmtKind::ComptimeFor { name, ty, body, .. } => {
                 self.ty(ty);
-                self.block(body);
+                self.scope(|w| {
+                    w.local(name.clone(), None, Known::No);
+                    w.block(body);
+                });
             }
             StmtKind::Assert(e) => self.expr(e),
             StmtKind::Reuse { ctor, .. } => self.ctor(ctor),
@@ -1110,6 +1186,21 @@ fn main() -> i64 {
         assert!(text.contains("let b: i64 = scale[3](let 1)"), "{text}");
         let e = call("var n: i64 = 4");
         assert!(matches!(e, Err(Error::Unsupported(m)) if m.contains("comptime")));
+    }
+
+    #[test]
+    fn a_name_that_a_pattern_binds_is_no_known_literal() {
+        for bound in ["n", "K"] {
+            let src = format!(
+                "module t\nconst K: i64 = 3\n\
+                 fn scale(comptime let k: i64, let x: i64) -> i64 {{\n ret x\n}}\n\
+                 fn main() -> Unit {{\n let n: i64 = 4\n let o: Option[i64] = Some {{ value: 7 }}\n\
+                 match o {{\n Some {{ value: {bound} }} => {{\n\
+                 let a: i64 = scale(let {bound}, let 1)\n}}\n None => {{\n}}\n}}\n ret ()\n}}\n"
+            );
+            let e = opt(&src);
+            assert!(matches!(e, Err(Error::Unsupported(m)) if m.contains("comptime")));
+        }
     }
 
     const APPLY: &str = "module t\n\

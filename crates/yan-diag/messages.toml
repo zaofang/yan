@@ -729,6 +729,7 @@
 "E346.hidden" = "`uses {n}` names the built-in capability `{n}`, but this module's own trait `{t}` has the name of its interface, so the two cannot be told apart; rename the trait"
 "E346.twice" = "`@capability` traits `{t}` and `{other}` both have the name `{n}`, and a capability is told apart by its name alone (7.1): rename one"
 "E346.trait" = "`@capability` trait `{t}` is named like the built-in capability `{b}` (7.1): `uses {b}` names std's `{b}` in every module, so rename the trait"
+"E347" = "`{n}` has its value only at run time, and the `comptime` parameter `{p}` of `{callee}` takes one that is known at stage 0: a literal, a constant or a `comptime` parameter (10.4)"
 "E301" = "`{m}` is a call through `Remote`; declare `uses cluster` (R400)"
 "E301.capability_scope" = "capability `{n}` is not in scope"
 "E301.closure_captures_capability" = "the closure captures capability `{cap}`, which `{path}` does not declare in `uses`"

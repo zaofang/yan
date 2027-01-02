@@ -1149,6 +1149,8 @@ struct Binding {
     /// A parameter of the function or of a closure, which its caller passes; not a join
     /// point's.
     param: bool,
+    /// A `comptime` parameter, whose value is known at stage 0 (10.4).
+    comptime: bool,
     try_at: Option<Span>,
     /// How many uses of this name were recorded when its value became the `try` result of
     /// `try_at`: a later one inspects it (E311).
@@ -1469,7 +1471,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             Param::Value { conv, name, ty, .. } => (name, ty.clone(), Kind::Param(*conv)),
             Param::Cap { name, ty } => (name, Type::Named(ty.clone()), Kind::Cap),
         };
-        self.bind(name, Some(ty), kind, span, false).param = true;
+        let b = self.bind(name, Some(ty), kind, span, false);
+        b.param = true;
+        b.comptime = matches!(p, Param::Value { comptime: true, .. });
     }
 
     /// A join point's parameters own what the jumps pass them.
@@ -1514,6 +1518,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             tag: self.flow.par.last().copied(),
             local,
             param: false,
+            comptime: false,
             try_at: None,
             try_uses: self.uses.get(name).map_or(0, Vec::len),
             uses_from: self.uses.get(name).map_or(0, Vec::len),
@@ -4271,8 +4276,15 @@ impl<'g, 'm> Cx<'g, 'm> {
         let mut misplaced = false;
         if c.args.len() == f.params.len() {
             for (arg, param) in c.args.iter().zip(&f.params) {
-                if let Param::Cap { ty, .. } = param {
-                    self.cap_arg(Some(arg), ty, c.span);
+                match param {
+                    Param::Cap { ty, .. } => self.cap_arg(Some(arg), ty, c.span),
+                    Param::Value {
+                        comptime, ty, name, ..
+                    } => {
+                        if *comptime && !matches!(ty, Type::Fn(_)) {
+                            self.stage0_arg(arg, name, path);
+                        }
+                    }
                 }
             }
             let params = (f.params.iter())
@@ -4323,6 +4335,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         self.arity(c, f.params.len());
         misplaced
+    }
+
+    /// E347 where the argument for the `comptime` parameter `p` of `callee` is a value that only a run has (R1710): a
+    /// local that is no `comptime` parameter itself. A function has its own rule (E263).
+    fn stage0_arg(&mut self, arg: &Arg, p: &Name, callee: &str) {
+        let Arg::Value(_, Atom::Name(n, sp), _) = arg else {
+            return;
+        };
+        if self.env.get(n).is_some_and(|b| !b.comptime) {
+            let given = [("n", n.as_str()), ("p", p), ("callee", callee)];
+            self.err("E347", *sp, yan_diag::message("E347", &given));
+        }
     }
 
     /// Whether `c` is an operation of a user capability: a function that its trait declares, called

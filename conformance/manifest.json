@@ -40213,6 +40213,40 @@
    ]
   },
   {
+   "path": "yir/fail/e347_run_time_comptime_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1710"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E347",
+     "line": 21,
+     "col": 36
+    },
+    {
+     "code": "E347",
+     "line": 28,
+     "col": 36
+    },
+    {
+     "code": "E347",
+     "line": 34,
+     "col": 28
+    },
+    {
+     "code": "E347",
+     "line": 39,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_declared_ref_record.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -43710,6 +43744,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/comptime_arg_constant_or_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1710"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "70\n500\n551\n33\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/comptime_closure_unit_variant_arms.yir",
    "kind": "run",
    "milestone": "M0",
@@ -43726,6 +43775,22 @@
    ],
    "expect": [],
    "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/comptime_fn_bound_in_par.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "10.4",
+    "9.2"
+   ],
+   "rows": [
+    "R1709"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n7\n2\n3\n",
    "exit": 0
   },
   {

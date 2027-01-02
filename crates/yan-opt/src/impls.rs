@@ -11,7 +11,7 @@ use yan_core::ast::*;
 use yan_core::{facts, subst};
 
 use crate::Error;
-use crate::mono::{Found, Scoped};
+use crate::mono::Found;
 
 pub(crate) struct Table<'a> {
     m: &'a Module,
@@ -251,20 +251,6 @@ impl<'a> Table<'a> {
             path.splice(at..at, im.trait_.path.iter().cloned());
         }
         path
-    }
-
-    /// Gives each name `p` binds its type when the matched value has type `t` and `p` stands at
-    /// `site`.
-    pub(crate) fn bind(
-        &self,
-        p: &Pat,
-        t: &Type,
-        site: yan_core::bindings::Site,
-        locals: &mut Scoped<Type>,
-    ) {
-        yan_core::bindings::bind(self.m, p, t, site, &mut |n, t| {
-            locals.insert(n.clone(), t.clone());
-        });
     }
 }
 
