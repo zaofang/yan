@@ -1,0 +1,6 @@
+spec = "17.1"
+rows = ["R1712", "R320"]
+note = "the kernel profile follows a call into another module of the package, whose function makes a list"
+command = ["check"]
+code = "E320"
+at = "src/main.yn:3:1"

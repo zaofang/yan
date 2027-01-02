@@ -17,6 +17,9 @@ use crate::trait_call::{STD_MARK, std_trait};
 /// The attribute of a function that C calls by the name in it (12.7).
 pub const EXPORT: &str = "export";
 
+/// The attribute of a function that the `kernel` profile applies to (17.1).
+pub const KERNEL: &str = "kernel";
+
 /// The keywords of C that start with a small letter: C17's, and three that compilers take besides.
 const C_WORDS: [&str; 37] = [
     "auto",
@@ -192,7 +195,7 @@ fn layout(args: Option<&[AttrArg]>) -> bool {
 
 /// Each item attribute of Yan Core: its name, the items it applies to and the arguments it
 /// takes.
-const ATTRS: [(&str, &[On], Takes); 14] = [
+const ATTRS: [(&str, &[On], Takes); 15] = [
     // 5.4: values of the type are consumed exactly once (E412).
     ("linear", &[On::Record, On::Sum], none),
     // A record that stands for a newtype of the surfaces: one `value` field.
@@ -217,6 +220,8 @@ const ATTRS: [(&str, &[On], Takes); 14] = [
     (STD_MARK, &[On::Trait], none),
     // 12.7: the C name of a function that C calls.
     (EXPORT, &[On::Fn], c_name),
+    // 17.1: the function and what it calls keep the `kernel` profile (E320).
+    (KERNEL, &[On::Fn], none),
     // 10.6: optimization hints.
     ("inline", &[On::Fn, On::Gen, On::Inst], none),
     ("cold", &[On::Fn, On::Gen, On::Inst], none),

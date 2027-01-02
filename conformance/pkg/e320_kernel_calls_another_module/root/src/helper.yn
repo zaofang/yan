@@ -1,0 +1,3 @@
+pub first(x: float) -> float =
+  xs = [x]
+  xs[0]

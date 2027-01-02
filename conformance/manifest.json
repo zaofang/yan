@@ -28446,6 +28446,26 @@
    ]
   },
   {
+   "path": "yn/fail/kernel/e320_kernel_calls_method_that_allocates.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1712",
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 32,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/kernel/e320_kernel_calls_non_gpu_type.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -40154,6 +40174,28 @@
    ]
   },
   {
+   "path": "yir/fail/e320_kernel_std_call_allocates.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.1"
+   ],
+   "rows": [
+    "R1712",
+    "R1354",
+    "R320"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E320",
+     "line": 9,
+     "col": 4
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e327_closure_consumes_capture.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -49367,6 +49409,33 @@
     ],
     "code": "E320",
     "at": "src/main.yag:5:16"
+   }
+  },
+  {
+   "path": "pkg/e320_kernel_calls_another_module",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1712",
+    "R320"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": [
+     "R1712",
+     "R320"
+    ],
+    "note": "the kernel profile follows a call into another module of the package, whose function makes a list",
+    "command": [
+     "check"
+    ],
+    "code": "E320",
+    "at": "src/main.yn:3:1"
    }
   },
   {

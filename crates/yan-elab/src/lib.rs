@@ -1669,12 +1669,13 @@ fn elaborate_linked_in(
                 let on = match name {
                     "thread_affine" => matches!(it.kind, j::ItemKind::Extern(_)),
                     "shared" => matches!(it.kind, j::ItemKind::Trait(_)),
+                    "kernel" => matches!(it.kind, j::ItemKind::Func(_)),
                     _ => matches!(it.kind, j::ItemKind::Record(_)),
                 };
                 on && it.decorators.iter().any(|d| d.path == [name])
             };
             items.push(y::Item {
-                attrs: ["linear", "newtype", "thread_affine", "shared"]
+                attrs: ["linear", "newtype", "thread_affine", "shared", "kernel"]
                     .into_iter()
                     .filter(|n| carried(n))
                     .map(|n| y::Attr {

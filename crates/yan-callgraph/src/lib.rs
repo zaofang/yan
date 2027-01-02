@@ -41,6 +41,16 @@ impl Graph {
         self.uses.entry(f.to_owned()).or_default().extend(uses);
     }
 
+    /// The graph without its edges of kind `kind`.
+    pub fn without(&self, kind: Edge) -> Graph {
+        let mut out = Graph::default();
+        for (f, to) in &self.edges {
+            let kept = to.iter().filter(|(_, e)| *e != kind).cloned().collect();
+            out.add_fn(f, kept, Vec::new());
+        }
+        out
+    }
+
     /// `f` is called in a task started by `par`, or by a closure passed to a `par` parameter.
     pub fn add_task_root(&mut self, f: &str) {
         self.task_roots.insert(f.to_owned());

@@ -83,6 +83,7 @@ mod intrinsic_args_tests;
 mod keeps;
 #[cfg(test)]
 mod keeps_tests;
+mod kernel;
 pub mod known;
 mod linear_targs;
 mod linear_ty;
@@ -152,7 +153,7 @@ pub use post::check_optimized;
 pub use views::par_exports;
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem;
 
 use yan_callgraph::{Cap, Edge, Graph};
@@ -316,7 +317,7 @@ fn run(
     let original = m;
     let m: &Module = &lent;
     let mut g = Globals::new(m);
-    g.bare = build.freestanding.then(|| heap_use::Bare::new(m));
+    g.bare = (build.freestanding || kernel::any(m)).then(|| heap_use::Bare::new(m));
     let g = g;
     let mut diags = Vec::new();
     let module = m.path.join(".");
@@ -434,7 +435,7 @@ fn run(
                 span,
             });
         }
-        if build.freestanding {
+        if g.bare.is_some() {
             (unserved.borrow_mut()).add(&key, &cx.item, &cx.unserved, &cx.callees);
         }
         cx.callees.extend(mem::take(&mut cx.unserved.served));
@@ -572,8 +573,14 @@ fn run(
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
     let mut analysis = inst::Analysis::new();
-    let (generic_calls, dispatches, deep) =
-        inst::resolved(&g, dispatches.take(), generic_calls.take(), &mut analysis);
+    let mut bound_bodies = BTreeSet::new();
+    let (generic_calls, dispatches, deep) = inst::resolved(
+        &g,
+        dispatches.take(),
+        generic_calls.take(),
+        &mut bound_bodies,
+        &mut analysis,
+    );
     let asked = inst::forwarded(
         &g,
         asked.take(),
@@ -629,12 +636,21 @@ fn run(
     {
         diags.extend(freestanding::unbound(&g, (file, src), &module));
     }
+    let unserved = unserved.into_inner();
+    diags.extend(kernel::check(
+        &g,
+        (file, src),
+        (&generic_calls, &bound_bodies),
+        &graph,
+        &unserved,
+        &module,
+    ));
     if build.freestanding {
         diags.extend(freestanding::check(
             &g,
             (file, src),
             &graph,
-            &unserved.into_inner(),
+            &unserved,
             &module,
             build.no_abort,
         ));

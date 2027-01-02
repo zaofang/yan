@@ -1,0 +1,8 @@
+@kernel(tile: 2, 2)
+@access(a: elementwise, out: elementwise)
+scale(at: TileOrigin, a: Array[4, 4, float]) -> Array[4, 4, float] =
+  for i in range(0, 2)
+    for j in range(0, 2)
+      out[at.i0 + i, at.i1 + j] = helper.first(a[at.i0 + i, at.i1 + j])
+
+main() = 0

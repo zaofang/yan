@@ -1,0 +1,37 @@
+-- spec: 17.1
+-- rows: R1712, R320
+-- note: the kernel profile follows a method to the impl for its receiver's type, `Q` here, which makes a list; the impl for `P`, which makes none, breaks nothing
+-- expect: E320 at 32:1
+
+trait Area
+  area(self) -> float
+
+type P = { x: float }
+
+type Q = { x: float }
+
+impl Area for P
+  area(self) -> float = self.x
+
+impl Area for Q
+  area(self) -> float =
+    xs = [self.x]
+    xs[0]
+
+of[T: Area](t: T) -> float = t.area()
+
+@kernel(tile: 8, 8)
+@access(a: elementwise, out: elementwise)
+plain(at: TileOrigin, a: Array[64, 64, float]) -> Array[64, 64, float] =
+  for i in range(0, 8)
+    for j in range(0, 8)
+      out[at.i0 + i, at.i1 + j] = of(P(x: a[at.i0 + i, at.i1 + j]))
+
+@kernel(tile: 8, 8)
+@access(a: elementwise, out: elementwise)
+listed(at: TileOrigin, a: Array[64, 64, float]) -> Array[64, 64, float] =
+  for i in range(0, 8)
+    for j in range(0, 8)
+      out[at.i0 + i, at.i1 + j] = of(Q(x: a[at.i0 + i, at.i1 + j]))
+
+main() = 0
