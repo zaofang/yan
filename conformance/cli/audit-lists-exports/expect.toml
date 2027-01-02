@@ -1,0 +1,5 @@
+spec = "12.6"
+rows = ["R1719"]
+note = "what C code can link to: each exported symbol, under its given name or its function's, with the types it takes and gives; `twice` is not exported"
+commands = [["audit"]]
+milestone = "M2b"

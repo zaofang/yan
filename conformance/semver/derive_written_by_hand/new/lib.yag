@@ -1,0 +1,6 @@
+pub class Point:
+    pub x: int
+
+impl Eq for Point:
+    def eq(self: Point, other: Point) -> bool:
+        return self.x == other.x

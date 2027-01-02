@@ -1,0 +1,1 @@
+pub unsafe get(n: int) -> int = n

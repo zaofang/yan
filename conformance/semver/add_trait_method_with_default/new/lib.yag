@@ -1,0 +1,4 @@
+pub trait Area:
+    def area(self: Self) -> float: ...
+    def twice(self: Self) -> float:
+        return self.area() * 2.0

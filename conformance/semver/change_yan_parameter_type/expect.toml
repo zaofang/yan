@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a Yan module is compared as a Yan Agent one is"
+milestone = "M2b"

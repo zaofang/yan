@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "minor"
+note = "the type may now be used where the trait is asked for"
+milestone = "M2b"

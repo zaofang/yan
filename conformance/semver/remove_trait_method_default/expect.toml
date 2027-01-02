@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "an impl that took the default no longer checks"
+milestone = "M2b"

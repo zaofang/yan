@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "data that the old version wrote has no such field, whatever dependents may write"
+milestone = "M2b"

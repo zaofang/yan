@@ -1,0 +1,1 @@
+pub twice(n: float) -> float = n * 2.0

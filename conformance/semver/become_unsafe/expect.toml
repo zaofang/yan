@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "every caller must now write an unsafe block"
+milestone = "M2b"

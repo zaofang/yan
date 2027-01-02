@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "patch"
+note = "no dependent sees a type of the other package"
+milestone = "M2b"

@@ -1,20 +1,21 @@
 //! `yan audit` (18.1): the claims a reviewer takes on trust: `unsafe fn` preconditions (6),
 //! `unsafe` blocks with the calls they make (R1017), `unsafe impl`, extern blocks and their
 //! `safe`, `uses none` and `@access`/`@stack` claims (11.2, 12, R627) and shields with their budget
-//! and call path (9.4, R812). Diffing lockfiles, `--stats` and `--policy` are not yet implemented.
+//! and call path (9.4, R812); and what C code links to, each `@export` with its types (R1719). Diffing lockfiles, `--stats` and `--policy` are not yet implemented.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 
 use yan_core::ast::{
-    Atom, Attr, Block, Call, Contract, Expr, FnDef, Item, ItemKind, Module, Pat, Rhs, Stmt,
-    StmtKind, XItem,
+    Atom, Attr, Block, Call, Contract, Expr, FnDef, Item, ItemKind, Module, Param, Pat, Rhs, Stmt,
+    StmtKind, Type, XItem,
 };
+use yan_core::type_text;
 use yan_db::closure::Node;
 use yan_db::{Database, Loaded};
 use yan_diag::Severity;
 
-use crate::{closure, test};
+use crate::{closure, semver, test};
 
 pub struct Finding {
     pub kind: &'static str,
@@ -74,11 +75,26 @@ fn unsafe_fn(f: &FnDef, scope: &str, out: &mut Vec<Finding>) {
     }
 }
 
+/// The types that a function takes and gives.
+fn signature(f: &FnDef) -> String {
+    let params = f.params.iter().map(|p| match p {
+        Param::Value { ty, .. } => type_text(ty),
+        Param::Cap { ty, .. } => type_text(&Type::Named(ty.clone())),
+    });
+    let params: Vec<String> = params.collect();
+    format!("({}) -> {}", params.join(", "), type_text(&f.ret))
+}
+
 fn item_findings(module: &str, it: &Item, key: &str, out: &mut Vec<Finding>) {
     let at = format!("{module}.{key}");
     let mut push = |kind, item: String, detail: String| out.push(Finding { kind, item, detail });
     match &it.kind {
-        ItemKind::Fn(f) | ItemKind::Gen(f) => unsafe_fn(f, &format!("{module}."), out),
+        ItemKind::Fn(f) | ItemKind::Gen(f) => {
+            if let Some(symbol) = semver::symbol(it) {
+                push("export", at.clone(), format!("{symbol} {}", signature(f)));
+            }
+            unsafe_fn(f, &format!("{module}."), out);
+        }
         ItemKind::Trait(t) => t
             .sigs
             .iter()

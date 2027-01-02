@@ -1,12 +1,15 @@
 //! `yan semver` and the version check of `yan publish` (20.6): classify the change between two
 //! versions of a package's `pub` API by the evolution table, and compare it with the declared bump.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+mod api;
+
+use std::collections::BTreeSet;
+use std::path::Path;
 
 use yan_diag::{Diagnostic, Severity, Span};
-use yan_hir::{Contract, Decorator, FuncDef, Item, ItemKind, Param, TypeRhs, Uses};
-use yan_yag::{print_expr, print_type};
+
+pub use self::api::symbol;
+use self::api::{Auto, Field, Kind, Param, Pub, Sig, TParam, Trait};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Bump {
@@ -35,72 +38,6 @@ pub struct Report {
     pub possible: Vec<(String, String)>,
 }
 
-type Api = BTreeMap<String, Item>;
-
-fn sources(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let dir = if root.join("package.yag").is_file() {
-        root.join("src")
-    } else {
-        root.to_path_buf()
-    };
-    let mut out = Vec::new();
-    let mut stack = vec![dir];
-    while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x == "yag") && !p.ends_with("package.yag") {
-                out.push(p);
-            }
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
-/// The `pub` items of a package by `module::name`.
-fn api(root: &Path) -> Result<Api, String> {
-    let base = if root.join("package.yag").is_file() {
-        root.join("src")
-    } else {
-        root.to_path_buf()
-    };
-    let mut out = Api::new();
-    for path in sources(root)? {
-        let src = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let (m, diags) = yan_yag::parse(&path.display().to_string(), &src, false);
-        let m = m.ok_or_else(|| {
-            let first = diags.first().map(|d| d.message.clone()).unwrap_or_default();
-            format!("{}: does not parse: {first}", path.display())
-        })?;
-        let module = path
-            .strip_prefix(&base)
-            .unwrap_or(&path)
-            .with_extension("")
-            .display()
-            .to_string();
-        for item in m.items {
-            if item.vis.is_pub() && !matches!(item.kind, ItemKind::Impl(_) | ItemKind::Verbatim(_))
-            {
-                out.insert(format!("{module}::{}", item.kind.name()), item);
-            }
-        }
-    }
-    Ok(out)
-}
-
-fn has(decorators: &[Decorator], name: &str) -> bool {
-    decorators.iter().any(|d| d.path == [name])
-}
-
-fn subset<T: Ord>(a: &[T], b: &[T]) -> bool {
-    a.iter().all(|x| b.contains(x))
-}
-
 /// `name OP int`, the one contract shape whose strength is decidable without a solver.
 fn bound(e: &str) -> Option<(String, bool, i128)> {
     let (name, op, n) = {
@@ -120,8 +57,11 @@ fn bound(e: &str) -> Option<(String, bool, i128)> {
 /// Whether `new` demands more than `old`: `Some(true)` stronger, `Some(false)` weaker or equal,
 /// `None` when the two cannot be ordered.
 fn stronger(old: &[String], new: &[String]) -> Option<bool> {
-    if old == new {
+    if new.iter().all(|e| old.contains(e)) {
         return Some(false);
+    }
+    if old.iter().all(|e| new.contains(e)) {
+        return Some(true);
     }
     let (o, n): (Vec<_>, Vec<_>) = (
         old.iter().map(|e| bound(e)).collect(),
@@ -137,263 +77,336 @@ fn stronger(old: &[String], new: &[String]) -> Option<bool> {
     Some(if olow { nv > ov } else { nv < ov })
 }
 
-struct Contracts {
-    pre: Vec<String>,
-    post: Vec<String>,
-    ex: Vec<String>,
+/// The largest bump found so far, with the first reason for it.
+struct Found {
+    bump: Bump,
+    why: String,
 }
 
-fn contracts(f: &FuncDef) -> Contracts {
-    let mut c = Contracts {
-        pre: Vec::new(),
-        post: Vec::new(),
-        ex: Vec::new(),
-    };
-    for k in f.body.iter().flat_map(|b| &b.contracts) {
-        match k {
-            Contract::Pre(e) => c.pre.push(print_expr(e, 0)),
-            Contract::Post(e) => c.post.push(print_expr(e, 0)),
-            Contract::Ex { expr, .. } => c.ex.push(print_expr(expr, 0)),
-            _ => {}
+impl Found {
+    fn none() -> Self {
+        Found {
+            bump: Bump::None,
+            why: String::new(),
         }
     }
-    c
-}
 
-fn params(f: &FuncDef) -> Vec<(String, bool)> {
-    f.params
-        .iter()
-        .map(|p| match p {
-            Param::Value {
-                conv,
-                name,
-                ty,
-                default,
-                ..
-            } => (
-                format!("{conv:?} {name}: {}", print_type(ty)),
-                default.is_some(),
-            ),
-            Param::Slash => ("/".into(), false),
-            Param::Pack { name, ty } => (format!("*{name}: {}", print_type(ty)), false),
-        })
-        .collect()
-}
-
-fn ret(f: &FuncDef) -> (String, Vec<String>, Vec<String>) {
-    let Some(r) = &f.ret else {
-        return (String::new(), Vec::new(), Vec::new());
-    };
-    (
-        r.ty.as_ref().map(print_type).unwrap_or_default(),
-        r.fail.iter().map(print_type).collect(),
-        r.from.clone(),
-    )
-}
-
-fn caps(f: &FuncDef) -> Vec<String> {
-    match &f.uses {
-        Some(Uses::Caps(cs)) => cs.iter().map(|c| c.path.join(".")).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn func(old: &FuncDef, new: &FuncDef, possible: &mut Vec<String>) -> (Bump, String) {
-    let (op, np) = (params(old), params(new));
-    let extended = np.len() > op.len()
-        && np[..op.len()] == op[..]
-        && np[op.len()..].iter().all(|(_, default)| *default);
-    if op != np && !extended {
-        return (
-            Bump::Major,
-            yan_diag::message("semver.parameters_changed", &[]),
-        );
-    }
-    let (or, nr) = (ret(old), ret(new));
-    if or.0 != nr.0 || or.2 != nr.2 {
-        return (Bump::Major, yan_diag::message("semver.return_changed", &[]));
-    }
-    let mut bump = if op != np { Bump::Minor } else { Bump::None };
-    let mut why = if op != np {
-        yan_diag::message("semver.parameter_default_added", &[])
-    } else {
-        String::new()
-    };
-    let mut raise = |b: Bump, w: &str| {
-        if b > bump {
-            bump = b;
-            why = w.to_owned();
+    fn raise(&mut self, bump: Bump, why: String) {
+        if bump > self.bump {
+            *self = Found { bump, why };
         }
-    };
-    if !subset(&nr.1, &or.1) {
-        raise(Bump::Major, &yan_diag::message("semver.fail_grew", &[]));
-    } else if nr.1.len() < or.1.len() {
-        raise(Bump::Minor, &yan_diag::message("semver.fail_shrank", &[]));
     }
-    let (oc, nc) = (caps(old), caps(new));
-    if !subset(&nc, &oc) {
-        raise(
-            Bump::Major,
-            &yan_diag::message("semver.capability_added", &[]),
-        );
-    } else if nc.len() < oc.len() {
-        raise(
-            Bump::Minor,
-            &yan_diag::message("semver.capability_removed", &[]),
+
+    /// `more` when `new` has what `old` has not, and `less` the other way round.
+    fn sets(
+        &mut self,
+        old: &BTreeSet<String>,
+        new: &BTreeSet<String>,
+        more: (Bump, String),
+        less: (Bump, String),
+    ) {
+        if !new.is_subset(old) {
+            self.raise(more.0, more.1);
+        }
+        if !old.is_subset(new) {
+            self.raise(less.0, less.1);
+        }
+    }
+
+    fn tparams(&mut self, old: &[TParam], new: &[TParam]) {
+        let kinds = |ps: &[TParam]| ps.iter().map(|p| p.kind.clone()).collect::<Vec<_>>();
+        if kinds(old) != kinds(new) {
+            let why = yan_diag::message("semver.type_parameters_changed", &[]);
+            return self.raise(Bump::Major, why);
+        }
+        for (o, n) in old.iter().zip(new) {
+            self.sets(
+                &o.bounds,
+                &n.bounds,
+                (Bump::Major, yan_diag::message("semver.bound_added", &[])),
+                (Bump::Minor, yan_diag::message("semver.bound_removed", &[])),
+            );
+        }
+    }
+
+    fn auto(&mut self, old: Auto, new: Auto) {
+        let each = [
+            ("Send", old.send, new.send),
+            ("Sync", old.sync, new.sync),
+            ("Freeze", old.freeze, new.freeze),
+        ];
+        for (name, old, new) in each {
+            if old && !new {
+                let why = yan_diag::message("semver.auto_trait_lost", &[("name", name)]);
+                self.raise(Bump::Major, why);
+            } else if new && !old {
+                let why = yan_diag::message("semver.auto_trait_gained", &[("name", name)]);
+                self.raise(Bump::Minor, why);
+            }
+        }
+    }
+}
+
+/// The change from `old` to `new` of a function that dependents call.
+fn func(old: &Sig, new: &Sig, possible: &mut Vec<String>) -> Found {
+    let mut out = Found::none();
+    if old.what != new.what {
+        out.raise(Bump::Major, yan_diag::message("semver.kind_changed", &[]));
+        return out;
+    }
+    out.tparams(&old.tparams, &new.tparams);
+    let same = |(o, n): (&Param, &Param)| o.text == n.text && (n.default || !o.default);
+    let (op, np) = (&old.params, &new.params);
+    if np.len() < op.len()
+        || !op.iter().zip(np).all(same)
+        || !np[op.len()..].iter().all(|p| p.default)
+    {
+        let why = yan_diag::message("semver.parameters_changed", &[]);
+        out.raise(Bump::Major, why);
+    } else if np.len() > op.len() || op.iter().zip(np).any(|(o, n)| o.default != n.default) {
+        let why = yan_diag::message("semver.parameter_default_added", &[]);
+        out.raise(Bump::Minor, why);
+    }
+    if old.ret != new.ret || old.from != new.from {
+        out.raise(Bump::Major, yan_diag::message("semver.return_changed", &[]));
+    }
+    if new.is_unsafe != old.is_unsafe {
+        out.raise(
+            if new.is_unsafe {
+                Bump::Major
+            } else {
+                Bump::Minor
+            },
+            yan_diag::message("semver.unsafe_changed", &[]),
         );
     }
-    let (ok, nk) = (contracts(old), contracts(new));
-    match stronger(&ok.pre, &nk.pre) {
-        Some(true) => raise(
+    if new.unordered != old.unordered {
+        out.raise(
+            if new.unordered {
+                Bump::Major
+            } else {
+                Bump::Minor
+            },
+            yan_diag::message("semver.unordered_changed", &[]),
+        );
+    }
+    out.sets(
+        &old.fail,
+        &new.fail,
+        (Bump::Major, yan_diag::message("semver.fail_grew", &[])),
+        (Bump::Minor, yan_diag::message("semver.fail_shrank", &[])),
+    );
+    out.sets(
+        &old.caps,
+        &new.caps,
+        (
             Bump::Major,
-            &yan_diag::message("semver.pre_strengthened", &[]),
+            yan_diag::message("semver.capability_added", &[]),
         ),
-        Some(false) if ok.pre != nk.pre => {
-            raise(Bump::Minor, &yan_diag::message("semver.pre_weakened", &[]))
+        (
+            Bump::Minor,
+            yan_diag::message("semver.capability_removed", &[]),
+        ),
+    );
+    match stronger(&old.pre, &new.pre) {
+        Some(true) => out.raise(
+            Bump::Major,
+            yan_diag::message("semver.pre_strengthened", &[]),
+        ),
+        Some(false) if old.pre != new.pre => {
+            out.raise(Bump::Minor, yan_diag::message("semver.pre_weakened", &[]));
         }
         None => possible.push(yan_diag::message("W014.pre_changed", &[])),
         Some(false) => {}
     }
     // `post` is the dual: a stronger post only helps callers.
-    match stronger(&ok.post, &nk.post) {
-        Some(true) => raise(
+    match stronger(&old.post, &new.post) {
+        Some(true) => out.raise(
             Bump::Minor,
-            &yan_diag::message("semver.post_strengthened", &[]),
+            yan_diag::message("semver.post_strengthened", &[]),
         ),
-        Some(false) if ok.post != nk.post => {
-            raise(Bump::Major, &yan_diag::message("semver.post_weakened", &[]))
+        Some(false) if old.post != new.post => {
+            out.raise(Bump::Major, yan_diag::message("semver.post_weakened", &[]));
         }
         None => possible.push(yan_diag::message("W014.post_changed", &[])),
         Some(false) => {}
     }
-    if !subset(&ok.ex, &nk.ex) {
-        raise(Bump::Major, &yan_diag::message("semver.ex_changed", &[]));
-    } else if nk.ex.len() > ok.ex.len() {
-        raise(Bump::Minor, &yan_diag::message("semver.ex_added", &[]));
+    if !old.ex.iter().all(|e| new.ex.contains(e)) {
+        out.raise(Bump::Major, yan_diag::message("semver.ex_changed", &[]));
+    } else if new.ex.len() > old.ex.len() {
+        out.raise(Bump::Minor, yan_diag::message("semver.ex_added", &[]));
     }
-    (bump, why)
+    out
 }
 
-/// Fields or variants as `name: type`, with whether a field has a default.
-fn fields(fs: &[yan_hir::Field]) -> Vec<(String, bool)> {
-    fs.iter()
-        .map(|f| {
-            (
-                format!("{}: {}", f.name, print_type(&f.ty)),
-                f.default.is_some(),
-            )
-        })
-        .collect()
+/// The change of a trait, which dependents both call and implement: what eases one side of a
+/// method's contract with them tightens the other.
+fn trait_(old: &Trait, new: &Trait, possible: &mut Vec<String>) -> Found {
+    let mut out = Found::none();
+    out.tparams(&old.tparams, &new.tparams);
+    if (old.is_unsafe, &old.supers, &old.assoc) != (new.is_unsafe, &new.supers, &new.assoc) {
+        let why = yan_diag::message("semver.trait_header_changed", &[]);
+        out.raise(Bump::Major, why);
+    }
+    let said = |key: &str, name: &str| format!("{}: `{name}`", yan_diag::message(key, &[]));
+    for (name, (n, default)) in &new.methods {
+        let Some((o, had)) = old.methods.get(name) else {
+            let (bump, why) = match default {
+                true => (Bump::Minor, said("semver.trait_default_added", name)),
+                false => (Bump::Major, said("semver.trait_method_added", name)),
+            };
+            out.raise(bump, why);
+            continue;
+        };
+        let found = func(o, n, possible);
+        let only_ex = o.ex != n.ex && found.bump == Bump::Minor;
+        if found.bump > Bump::None && !only_ex {
+            out.raise(Bump::Major, said("semver.trait_signature_changed", name));
+        } else {
+            out.raise(found.bump, found.why);
+        }
+        match (had, default) {
+            (true, false) => out.raise(Bump::Major, said("semver.trait_default_removed", name)),
+            (false, true) => out.raise(Bump::Minor, said("semver.trait_default_added", name)),
+            _ => {}
+        }
+    }
+    if old.methods.keys().any(|k| !new.methods.contains_key(k)) {
+        let why = yan_diag::message("semver.trait_method_removed", &[]);
+        out.raise(Bump::Major, why);
+    }
+    out
 }
 
-/// A growth of `old` into `new` that keeps every old entry: the added entries.
-fn grown<'a>(old: &[(String, bool)], new: &'a [(String, bool)]) -> Option<&'a [(String, bool)]> {
-    (new.len() >= old.len() && new[..old.len()] == old[..]).then(|| &new[old.len()..])
-}
-
-fn item(old: &Item, new: &Item, possible: &mut Vec<String>) -> (Bump, String) {
-    let exhaustive = !has(&new.decorators, "non_exhaustive");
-    let grow = if exhaustive { Bump::Major } else { Bump::Minor };
-    let (bump, why) = match (&old.kind, &new.kind) {
-        (ItemKind::Func(a), ItemKind::Func(b)) => func(a, b, possible),
-        (ItemKind::Record(a), ItemKind::Record(b)) => {
+fn item(old: &Pub, new: &Pub, possible: &mut Vec<String>) -> Found {
+    let grow = if new.non_exhaustive {
+        Bump::Minor
+    } else {
+        Bump::Major
+    };
+    let mut out = Found::none();
+    match (&old.kind, &new.kind) {
+        (Kind::Fn(a), Kind::Fn(b)) => out = func(a, b, possible),
+        (
+            Kind::Record {
+                tparams: ps,
+                fields: a,
+                auto: x,
+            },
+            Kind::Record {
+                tparams: qs,
+                fields: b,
+                auto: y,
+            },
+        ) => {
+            out.tparams(ps, qs);
+            out.auto(*x, *y);
             // A field that is not `pub` is outside the exported API (RFC 0103 D1.5).
-            let public = |fs: &[yan_hir::Field]| -> Vec<yan_hir::Field> {
-                fs.iter().filter(|f| f.vis.is_pub()).cloned().collect()
+            let public = |fs: &[Field]| -> Vec<String> {
+                fs.iter()
+                    .filter(|f| f.public)
+                    .map(|f| f.text.clone())
+                    .collect()
             };
             // A literal names every field (R1160), so the first hidden field takes the literal
             // away from dependents.
-            let hidden = |fs: &[yan_hir::Field]| fs.iter().any(|f| !f.vis.is_pub());
-            match grown(&fields(&public(&a.fields)), &fields(&public(&b.fields))) {
-                _ if !hidden(&a.fields) && hidden(&b.fields) => (
-                    Bump::Major,
-                    yan_diag::message("semver.record_hidden_field", &[]),
-                ),
-                Some([]) => (Bump::None, String::new()),
-                Some(_) => (grow, yan_diag::message("semver.record_field_added", &[])),
-                None => (
-                    Bump::Major,
-                    yan_diag::message("semver.record_fields_changed", &[]),
-                ),
+            let hidden = |fs: &[Field]| fs.iter().any(|f| !f.public);
+            if !hidden(a) && hidden(b) {
+                let why = yan_diag::message("semver.record_hidden_field", &[]);
+                out.raise(Bump::Major, why);
+            }
+            if !public(b).starts_with(&public(a)) {
+                let why = yan_diag::message("semver.record_fields_changed", &[]);
+                out.raise(Bump::Major, why);
+            } else if public(b).len() > public(a).len() {
+                out.raise(grow, yan_diag::message("semver.record_field_added", &[]));
+            }
+            // Data that the old version wrote has no such field.
+            let added = |f: &&Field| !a.iter().any(|o| o.text == f.text);
+            if old.wire && new.wire && b.iter().filter(added).any(|f| !f.absent) {
+                let why = yan_diag::message("semver.wire_field_added", &[]);
+                out.raise(Bump::Major, why);
             }
         }
-        (ItemKind::Type(a), ItemKind::Type(b)) => match (&a.rhs, &b.rhs) {
-            (TypeRhs::Sum(x), TypeRhs::Sum(y)) => {
-                let flat = |vs: &[yan_hir::Variant]| -> Vec<(String, bool)> {
-                    vs.iter()
-                        .map(|v| {
-                            let fs: Vec<_> = fields(&v.fields).into_iter().map(|f| f.0).collect();
-                            (format!("{}({})", v.name, fs.join(", ")), false)
-                        })
-                        .collect()
+        (
+            Kind::Sum {
+                tparams: ps,
+                variants: a,
+                auto: x,
+            },
+            Kind::Sum {
+                tparams: qs,
+                variants: b,
+                auto: y,
+            },
+        ) => {
+            out.tparams(ps, qs);
+            out.auto(*x, *y);
+            if !b.starts_with(a) {
+                let why = yan_diag::message("semver.variants_changed", &[]);
+                out.raise(Bump::Major, why);
+            } else if b.len() > a.len() {
+                out.raise(grow, yan_diag::message("semver.variant_added", &[]));
+            }
+        }
+        (Kind::Trait(a), Kind::Trait(b)) => out = trait_(a, b, possible),
+        (
+            Kind::Other {
+                what: a,
+                text: s,
+                auto: x,
+            },
+            Kind::Other {
+                what: b,
+                text: t,
+                auto: y,
+            },
+        ) if a == b => {
+            out.auto(*x, *y);
+            if s != t {
+                let what = if *a == "constant" {
+                    "semver.const_changed"
+                } else {
+                    "semver.type_changed"
                 };
-                match grown(&flat(x), &flat(y)) {
-                    Some([]) => (Bump::None, String::new()),
-                    Some(_) => (grow, yan_diag::message("semver.variant_added", &[])),
-                    None => (
-                        Bump::Major,
-                        yan_diag::message("semver.variants_changed", &[]),
-                    ),
-                }
-            }
-            (x, y) if format!("{x:?}") == format!("{y:?}") => (Bump::None, String::new()),
-            _ => (Bump::Major, yan_diag::message("semver.type_changed", &[])),
-        },
-        (ItemKind::Trait(a), ItemKind::Trait(b)) => {
-            let sig = |t: &yan_hir::Trait| -> BTreeMap<String, (String, bool)> {
-                t.sigs
-                    .iter()
-                    .map(|(_, f)| {
-                        let p: Vec<_> = params(f).into_iter().map(|p| p.0).collect();
-                        let (r, ..) = ret(f);
-                        (f.name.clone(), (format!("{p:?} -> {r}"), f.body.is_some()))
-                    })
-                    .collect()
-            };
-            let (os, ns) = (sig(a), sig(b));
-            let mut bump = Bump::None;
-            let mut why = String::new();
-            for (name, (s, default)) in &ns {
-                let (b, w) = match os.get(name) {
-                    None if *default => (Bump::Minor, "semver.trait_default_added"),
-                    None => (Bump::Major, "semver.trait_method_added"),
-                    Some((o, _)) if o != s => (Bump::Major, "semver.trait_signature_changed"),
-                    Some(_) => continue,
-                };
-                if b > bump {
-                    (bump, why) = (b, format!("{}: `{name}`", yan_diag::message(w, &[])));
-                }
-            }
-            if os.keys().any(|k| !ns.contains_key(k)) {
-                (bump, why) = (
-                    Bump::Major,
-                    yan_diag::message("semver.trait_method_removed", &[]),
-                );
-            }
-            (bump, why)
-        }
-        (ItemKind::Const { ty: a, .. }, ItemKind::Const { ty: b, .. }) => {
-            if print_type(a) == print_type(b) {
-                (Bump::None, String::new())
-            } else {
-                (Bump::Major, yan_diag::message("semver.const_changed", &[]))
+                out.raise(Bump::Major, yan_diag::message(what, &[]));
             }
         }
-        _ => (Bump::Major, yan_diag::message("semver.kind_changed", &[])),
-    };
-    if bump == Bump::None
-        && !has(&old.decorators, "deprecated")
-        && has(&new.decorators, "deprecated")
-    {
-        return (Bump::Minor, yan_diag::message("semver.deprecated", &[]));
+        _ => out.raise(Bump::Major, yan_diag::message("semver.kind_changed", &[])),
     }
-    (bump, why)
+    if new.non_exhaustive != old.non_exhaustive {
+        out.raise(
+            if new.non_exhaustive {
+                Bump::Major
+            } else {
+                Bump::Minor
+            },
+            yan_diag::message("semver.non_exhaustive_changed", &[]),
+        );
+    }
+    if new.layout != old.layout {
+        // A type that gains C's layout or its fields' order keeps all that dependents could do.
+        let free = old.layout.is_none() && matches!(new.layout.as_deref(), Some("c" | "ordered"));
+        out.raise(
+            if free { Bump::Minor } else { Bump::Major },
+            yan_diag::message("semver.layout_changed", &[]),
+        );
+    }
+    if new.deprecated && !old.deprecated {
+        out.raise(Bump::Minor, yan_diag::message("semver.deprecated", &[]));
+    }
+    if old.preview {
+        // Outside the compatibility promise (20.6).
+        out.bump = out.bump.min(Bump::Minor);
+    }
+    out
 }
 
 /// Compares the packages at `base` and `new`; each is a package directory or a bare directory of
 /// modules.
 pub fn compare(base: &Path, new: &Path) -> Result<Report, String> {
-    let (old, cur) = (api(base)?, api(new)?);
+    let read = |root: &Path| api::read(root).map_err(|e| format!("{}: {e}", root.display()));
+    let (old, cur) = (read(base)?, read(new)?);
     let mut report = Report {
         bump: Bump::None,
         breaks: Vec::new(),
@@ -405,37 +418,94 @@ pub fn compare(base: &Path, new: &Path) -> Result<Report, String> {
         }
         report.bump = report.bump.max(bump);
     };
-    for (name, o) in &old {
-        match cur.get(name) {
-            None => note(name, Bump::Major, yan_diag::message("semver.removed", &[])),
-            Some(n) => {
-                let mut possible = Vec::new();
-                let (bump, why) = item(o, n, &mut possible);
-                report
-                    .possible
-                    .extend(possible.into_iter().map(|p| (name.clone(), p)));
-                note(name, bump, why);
+    let mut possible = Vec::new();
+    for (name, o) in &old.items {
+        // An item that moved is still there under its old name when that is an alias of it.
+        let Some(n) = cur.find(name) else {
+            let bump = if o.preview { Bump::Minor } else { Bump::Major };
+            note(name, bump, yan_diag::message("semver.removed", &[]));
+            continue;
+        };
+        let mut unsure = Vec::new();
+        let found = item(o, n, &mut unsure);
+        possible.extend(unsure.into_iter().map(|p| (name.clone(), p)));
+        note(name, found.bump, found.why);
+    }
+    for name in old.aliases.keys().filter(|a| !cur.has(a)) {
+        note(name, Bump::Major, yan_diag::message("semver.removed", &[]));
+    }
+    for (name, to) in &old.aliases {
+        if cur.aliases.get(name).is_some_and(|t| t != to) {
+            note(
+                name,
+                Bump::Major,
+                yan_diag::message("semver.alias_changed", &[]),
+            );
+        }
+    }
+    for (name, bounds) in &old.impls {
+        match cur.impls.get(name) {
+            None => note(
+                name,
+                Bump::Major,
+                yan_diag::message("semver.impl_removed", &[]),
+            ),
+            Some(now) => {
+                if let (Some(o), Some(n)) = (bounds, now)
+                    && !n.is_subset(o)
+                {
+                    note(
+                        name,
+                        Bump::Major,
+                        yan_diag::message("semver.bound_added", &[]),
+                    );
+                }
             }
         }
     }
-    for name in cur.keys().filter(|k| !old.contains_key(*k)) {
+    for (symbol, sig) in &old.exports {
+        match cur.exports.get(symbol) {
+            None => note(
+                symbol,
+                Bump::Major,
+                yan_diag::message("semver.export_removed", &[]),
+            ),
+            Some(s) if s != sig => {
+                note(
+                    symbol,
+                    Bump::Major,
+                    yan_diag::message("semver.export_changed", &[]),
+                );
+            }
+            _ => {}
+        }
+    }
+    for (name, major) in &old.dependencies {
+        if cur.dependencies.get(name).is_some_and(|m| m != major) {
+            note(
+                name,
+                Bump::Major,
+                yan_diag::message("semver.dependency_major", &[]),
+            );
+        }
+    }
+    let more = [
+        cur.items
+            .keys()
+            .chain(cur.aliases.keys())
+            .find(|k| !old.has(k)),
+        cur.impls.keys().find(|k| !old.impls.contains_key(*k)),
+        cur.exports.keys().find(|k| !old.exports.contains_key(*k)),
+    ];
+    for name in more.into_iter().flatten() {
         note(name, Bump::Minor, yan_diag::message("semver.added", &[]));
     }
     // Public items are the only ones compared; a private-only change is still a patch.
-    if report.bump == Bump::None && sources_differ(base, new)? {
+    if report.bump == Bump::None && old.sources != cur.sources {
         report.bump = Bump::Patch;
     }
+    report.possible = possible;
     Ok(report)
-}
-
-fn sources_differ(a: &Path, b: &Path) -> Result<bool, String> {
-    let read = |root: &Path| -> Result<Vec<String>, String> {
-        sources(root)?
-            .iter()
-            .map(|p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())))
-            .collect()
-    };
-    Ok(read(a)? != read(b)?)
 }
 
 fn version(root: &Path) -> Result<String, String> {
@@ -523,5 +593,7 @@ mod tests {
         assert_eq!(stronger(&one("x >= 0"), &one("x >= 1")), Some(true));
         assert_eq!(stronger(&one("x >= 1"), &one("x >= 0")), Some(false));
         assert_eq!(stronger(&one("x >= 1"), &one("y != 0")), None);
+        assert_eq!(stronger(&[], &one("y != 0")), Some(true));
+        assert_eq!(stronger(&one("y != 0"), &[]), Some(false));
     }
 }

@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "C code links by the symbol, whatever the function is called"
+milestone = "M2b"

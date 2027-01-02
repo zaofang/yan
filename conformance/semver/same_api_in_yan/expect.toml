@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "patch"
+note = "the surface a module is written in is no part of its API"
+milestone = "M2b"

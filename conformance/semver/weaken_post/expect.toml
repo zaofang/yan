@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "callers may rely on the old bound"
+milestone = "M2b"

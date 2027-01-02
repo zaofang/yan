@@ -1,0 +1,2 @@
+pub def pick(n: int) -> int uses nondet:
+    return n

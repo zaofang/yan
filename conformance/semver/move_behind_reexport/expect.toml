@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "minor"
+note = "an item that moved and keeps its old name as an alias breaks no dependent"
+milestone = "M2b"

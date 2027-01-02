@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a type that no other task may hold: a hidden field decides it"
+milestone = "M2b"

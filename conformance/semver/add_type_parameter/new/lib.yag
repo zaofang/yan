@@ -1,0 +1,2 @@
+pub def first[T, U](a: T, b: U | None = None) -> T:
+    return a

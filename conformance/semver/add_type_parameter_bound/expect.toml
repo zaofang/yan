@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "a caller with a type that has no order no longer checks"
+milestone = "M2b"

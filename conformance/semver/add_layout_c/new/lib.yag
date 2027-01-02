@@ -1,0 +1,3 @@
+@layout(c)
+pub class Point:
+    pub x: int

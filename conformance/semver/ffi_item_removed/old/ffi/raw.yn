@@ -1,0 +1,1 @@
+pub get(n: int) -> int = n

@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "minor"
+note = "old data without the field reads as None"
+milestone = "M2b"

@@ -2502,6 +2502,11 @@ topic = "adding a field that is not `pub` to a `pub` record all of whose fields 
 sections = "20.6"
 
 [[entry]]
+rows = "R1719"
+topic = "`yan semver` compares what each version's checked program exports, the same for both surfaces; the evolution table also covers parameter names and defaults, type parameters and their bounds, impls and derived traits, declared layouts, `unsafe`, trait methods and headers, and exported symbols; `yan audit` lists each `@export` with its types (RFC 0083 D8, #4863)"
+sections = "12.6, 20.6"
+
+[[entry]]
 rows = "R1166"
 topic = "an application names its attribute function by path: `@f` of the module, `@m.f` of a sibling or dependency module, through `pub use` too, under the visibility rules (E287 at the application); Yan's `attr` takes a path as Yan Agent's `decorator` does (RFC 0104 D6)"
 sections = "10.4, 15.2"

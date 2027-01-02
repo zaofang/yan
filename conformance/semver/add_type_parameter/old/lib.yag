@@ -1,0 +1,2 @@
+pub def first[T](a: T) -> T:
+    return a

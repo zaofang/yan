@@ -1,0 +1,3 @@
+@layout(ordered)
+pub class Point:
+    pub x: int

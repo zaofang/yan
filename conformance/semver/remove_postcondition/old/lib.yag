@@ -1,0 +1,3 @@
+pub def area(w: int, h: int) -> int:
+    post out >= 0
+    return w * h

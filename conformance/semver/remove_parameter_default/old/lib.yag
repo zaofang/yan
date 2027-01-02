@@ -1,0 +1,2 @@
+pub def scale(n: int, by: int = 2) -> int:
+    return n * by

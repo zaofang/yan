@@ -1,0 +1,5 @@
+spec = "20.6"
+rows = ["R1719"]
+bump = "major"
+note = "the API names a type of the other package, and each major has its own"
+milestone = "M2b"

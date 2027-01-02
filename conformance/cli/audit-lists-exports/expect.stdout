@@ -1,0 +1,2 @@
+export lib.add: "demo_add" (i64, i64) -> i64
+export lib.hello: "hello" (Io) -> Unit
