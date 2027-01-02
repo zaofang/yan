@@ -55429,6 +55429,74 @@
    }
   },
   {
+   "path": "cli/evented-sched-one-carrier-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "9.7",
+    "9.1"
+   ],
+   "rows": [
+    "R1707",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.7, 9.1",
+    "rows": [
+     "R1707",
+     "R1003"
+    ],
+    "note": "under `std.evented.sched()` both branches of a `par concurrent` make progress, each waiting for what the other sends, and a plain `par` runs; on native code",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "src/main.yag"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/evented-sched-one-carrier-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "9.7",
+    "9.1"
+   ],
+   "rows": [
+    "R1707",
+    "R1003"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.7, 9.1",
+    "rows": [
+     "R1707",
+     "R1003"
+    ],
+    "note": "under `std.evented.sched()` both branches of a `par concurrent` make progress, each waiting for what the other sends, and a plain `par` runs; on the interpreter",
+    "commands": [
+     [
+      "run",
+      "src/main.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/export-takes-a-world",
    "kind": "cli",
    "milestone": "M2",
