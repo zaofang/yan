@@ -1024,6 +1024,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1700 | `str.into_bytes()` takes the string and gives its bytes without a copy, as an optimized `s.bytes()` does where nothing reads `s` later (RFC 0273 D1, #375) | 17.3 |
 | R1702 | `@derive(Ord)` on a `@layout(bits(uN))` record compares its fields in declaration order, a signed field by its sign, and not the `uN` they are packed in (#1189) | 5.2, 10.4 |
 | R1707 | `std.evented.sched()` runs its tasks on one carrier, the thread that binds it, until its I/O backends land with `std.net`: they switch at blocking operations, and which runnable task goes next is unspecified (RFC 0279 D1, #3084) | 9.7 |
+| R1705 | a copy of a `deque` has its `maxlen`, also where what holds it is copied | 17.3 |
 
 <!-- /rows -->
 
