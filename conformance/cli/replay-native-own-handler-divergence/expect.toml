@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1713", "R1484"]
+note = "an operation under a handler that the program makes itself runs again, and one that is not the trace's next entry is a divergence (#5222)"
+commands = [["run", "--record", "t.trace", "m.yag"], ["replay", "--backend", "cranelift", "t.trace", "m2.yag"]]
+exit = 1
+milestone = "M2a"

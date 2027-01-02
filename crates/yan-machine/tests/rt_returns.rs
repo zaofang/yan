@@ -49,6 +49,11 @@ const ALLOWED: &[(&str, &str)] = &[
         "explore::entered",
         "it speaks to the explorer of a native test's process, and the machine runs in none",
     ),
+    (
+        "replay::diverged",
+        "only a replay of a trace file raises it, and only native code runs under one in this \
+         runtime (`yan_rt::replay::replay_run`): `yan replay` refuses the machine",
+    ),
 ];
 
 /// The source with its `#[cfg(test)]` modules, comments, string and char literals cut, so only

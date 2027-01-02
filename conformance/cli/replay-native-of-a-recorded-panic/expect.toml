@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R1713", "R1484", "R305"]
+note = "the trace of a run that failed on one machine, where the fourth number drawn was 0, replays the same failure in native code on another (#1584, #5222)"
+commands = [["replay", "--backend", "cranelift", "f.trace", "m.yag"]]
+milestone = "M2a"

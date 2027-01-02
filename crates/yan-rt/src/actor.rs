@@ -581,6 +581,7 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     // Under `fixed_time` or `virtual` handlers the wait takes no host time: their clocks jump.
     // A drain's grace end cuts the wait only when it comes before the deadline or the default.
     let cut = crate::deadline::current();
+    let replayed = crate::waits::replaying().then(|| crate::waits::must_end(Op::Wait));
     let default = DEFAULT_DEADLINE;
     let end = match since.and_then(|s| s.1).or_else(crate::civil::clocks_last) {
         Some(now) => now + default,
@@ -591,7 +592,12 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     };
     let end = crate::deadline::in_force().unwrap_or(end);
     crate::civil::wait_until(cut.map_or(end, |c| c.min(end)));
-    failed(Op::Wait, crate::deadline::cut_status(TIMEOUT, CANCELLED))
+    let timeout = crate::chan::TIMEOUT;
+    let cut = || failed(Op::Wait, crate::deadline::cut_status(timeout, CANCELLED));
+    match replayed.unwrap_or_else(cut) {
+        s if s == timeout => TIMEOUT,
+        s => s,
+    }
 }
 
 /// The youngest caller of a wait cycle that `me` closes by waiting on actor `id`, if it closes

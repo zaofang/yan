@@ -329,6 +329,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             let status = self.civil_raw(op, words)?;
             if dst.shape.variant("Ok").is_some() {
                 // Status 5: the sleep reached the enclosing deadline.
+                self.slept = Some(status.clone());
                 self.chan_result(&dst, status, |_| vec![Operand::Unit])?;
             } else {
                 let tys = dst.shape.tys();

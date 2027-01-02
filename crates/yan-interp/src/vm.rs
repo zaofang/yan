@@ -1923,9 +1923,16 @@ impl<'o> Vm<'o> {
     ) -> R<Option<Result<Value, Value>>> {
         let v = match (r, &s.mode) {
             (Ok(v), Mode::Try) => data("Ok", "value", v),
+            // An operation that differs from the trace fails its function, past an `else` (R1201).
+            (Err(Value::Data { name, fields }), Mode::Try)
+                if crate::replay::is_diverged(&name)
+                    && s.id.is_some_and(crate::record::is_capability_op) =>
+            {
+                return Ok(Some(Err(Value::Data { name, fields })));
+            }
             (Err(e), Mode::Try) => data("Err", "error", e),
             (Ok(v), _) => v,
-            (Err(e), Mode::Plain) => return replay_panic_or(e),
+            (Err(e), Mode::Plain) => return Ok(Some(Err(e))),
             (Err(e), Mode::Propagate(via, own)) => {
                 let e = self.via(via, e)?;
                 let e = if s.shield { self.leave_shield(e) } else { e };
@@ -2083,10 +2090,8 @@ impl<'o> Vm<'o> {
                 let before = self
                     .counting_allocs()
                     .then(|| self.inout_sizes(s, new_base));
-                let digest = self
-                    .it
-                    .recs
-                    .on()
+                let from_file = self.it.replays.first().is_some_and(|r| !r.made);
+                let digest = (from_file || self.it.recs.on())
                     .then(|| crate::record::digest(id, &self.stack[new_base..]));
                 let handler = digest
                     .is_some()
@@ -2139,13 +2144,10 @@ impl<'o> Vm<'o> {
                 crate::order::check()?;
                 if let (Some(args), Some(h), false) = (digest.flatten(), &handler, served) {
                     let logged = crate::crypto_rand::filled(id, &self.stack[new_base..], &r);
-                    // The debugger's replay of a trace file stands in for the handler the run
-                    // recorded, and a header names that one (R306, #2496).
+                    // The replay of a trace file stands in for the live handler, and a header
+                    // names that one (R306, #2496).
                     let bound = match replayed {
-                        Some((rp, _)) => (
-                            self.it.replays[rp].stands_for(crate::record::split(id).0),
-                            None,
-                        ),
+                        Some(_) => (crate::record::LIVE, None),
                         None => crate::record::bound(h),
                     };
                     let heap = self.it.remaining_heap();
@@ -2162,6 +2164,20 @@ impl<'o> Vm<'o> {
                         limit,
                     )?;
                     self.it.waits.entry();
+                    // The operation ran on a handler of the program's own, so a trace file that
+                    // the run replays has it next.
+                    if from_file && replayed.is_none() {
+                        let took = self.it.replays[0].take(id, &self.task_path, args);
+                        if let Err(d) = took.map(drop) {
+                            r = Err(d);
+                        }
+                    }
+                }
+                if let Err(Value::Data { name, fields }) = &r
+                    && crate::replay::is_diverged(name)
+                    && !code.diverges
+                {
+                    return replay_panic(fields);
                 }
                 crate::rand::settle(id, &mut r);
                 if let Some(before) = before {
@@ -2821,15 +2837,9 @@ mod cancel_like_tests {
     }
 }
 
-/// A `ReplayDiverged` reaching a plain call comes from a function that does not declare it, where
-/// 7.6 makes it a panic (R305); any other failure keeps propagating.
-fn replay_panic_or(e: Value) -> R<Option<Result<Value, Value>>> {
-    let Value::Data { name, fields } = &e else {
-        return Ok(Some(Err(e)));
-    };
-    if !crate::std_origin::is(name, "test", "ReplayDiverged") {
-        return Ok(Some(Err(e)));
-    }
+/// The panic of an operation that differs from the trace, whose failure `ReplayDiverged` has the
+/// fields `fields`, in a function that does not declare it (R1201, R1202).
+fn replay_panic<T>(fields: &[(crate::Sym, Value)]) -> R<T> {
     let text = |f: &str| match fields.iter().find(|(n, _)| &**n == f) {
         Some((_, Value::Str(s))) => s.to_string(),
         _ => String::new(),

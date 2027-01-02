@@ -55,6 +55,8 @@ pub enum Slot<'a> {
     Command(&'a str, Vec<&'a str>),
     /// A finished `proc.run`: the `Output` with its exit code, signal, stdout and stderr.
     ProcOut(Option<i64>, Option<i64>, &'a [u8], &'a [u8]),
+    /// A `time.sleep` that a deadline or a drain cut short: the record it fails with.
+    Cut(&'a str),
     /// A failing `proc.run`: the `ProcError` with its program, reason tag and message.
     ProcErr(&'a str, usize, &'a str),
     /// A `Node`: its id.
@@ -166,6 +168,7 @@ impl Slot<'_> {
                     ("message", Slot::Str(message).to_dyn()),
                 ],
             ),
+            Slot::Cut(name) => data(name, vec![]),
             Slot::FsErr(path, reason) => data(
                 "FsError",
                 vec![
@@ -263,8 +266,18 @@ impl Recs {
     }
 }
 
+/// The trace file that `yan replay` runs native code under (R1484): it stands in for every live
+/// handler. A handler that the program makes itself (`seeded`, `virtual`) runs again, and uses up
+/// the entries of its operations.
+struct FromFile {
+    table: Table,
+    /// The polls of each task since its last entry ([`crate::waits`]).
+    polls: HashMap<String, crate::waits::Polls>,
+}
+
 struct State {
     recs: Recs,
+    from: Option<FromFile>,
     tables: Vec<Table>,
     diverged: Option<Divergence>,
 }
@@ -274,6 +287,7 @@ static STATE: Mutex<State> = Mutex::new(State {
         run: None,
         made: Vec::new(),
     },
+    from: None,
     tables: Vec::new(),
     diverged: None,
 });
@@ -309,8 +323,9 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
 
 fn begin_checked(h: i64, capability: &str, op: &str, args: &[Slot]) -> Result<Run, &'static str> {
     let mut st = state();
-    if h < REPLAY_BASE {
-        return Ok(if st.recs.on() {
+    let filed = st.from.is_some() && h < REPLAY_BASE && binding(h, capability) == LIVE;
+    if h < REPLAY_BASE && !filed {
+        return Ok(if st.recs.on() || st.from.is_some() {
             Run::Live(Some(digest(
                 capability,
                 args.iter().map(Slot::to_dyn).collect(),
@@ -321,32 +336,156 @@ fn begin_checked(h: i64, capability: &str, op: &str, args: &[Slot]) -> Result<Ru
     }
     st.diverged = None;
     let args = digest(capability, args.iter().map(Slot::to_dyn).collect());
-    let got = describe(capability, op, args);
-    let Some(t) = st.tables.get_mut((h - REPLAY_BASE) as usize) else {
-        return Err("replay of a handler that is not a trace");
-    };
     let task = task_path();
-    let index = *t.cursor.entry(task.clone()).or_default();
-    let divergence = match t.streams.get(&task).and_then(|s| s.get(index)) {
-        None => Some(("end of trace".to_owned(), got)),
-        Some(e) if (e.capability.as_str(), e.op.as_str(), e.args) != (capability, op, args) => {
-            Some((describe(&e.capability, &e.op, e.args), got))
-        }
-        Some(_) => None,
+    let t = if filed {
+        let f = st.from.as_mut().expect("a replay of a trace file");
+        f.polls.remove(&task);
+        &mut f.table
+    } else {
+        (st.tables.get_mut((h - REPLAY_BASE) as usize))
+            .ok_or("replay of a handler that is not a trace")?
     };
-    if let Some((expected, got)) = divergence {
-        st.diverged = Some(Divergence {
+    let result = match t.step(&task, capability, op, args) {
+        Ok(r) => r,
+        Err(d) => {
+            st.diverged = Some(d);
+            return Ok(Run::Diverged);
+        }
+    };
+    let outcome = from_outcome(&result).map(|(ok, v)| Run::Replayed(ok, v));
+    // A recorder in the program logs what the file serves, as it logged what the host did.
+    if filed && st.recs.on() {
+        drop(st);
+        let op = Op {
             task,
-            index,
-            expected,
-            got,
-        });
-        return Ok(Run::Diverged);
+            capability,
+            lineage: lineage(capability, h),
+            op,
+            args,
+            binding: format!("{capability}={LIVE}"),
+            seed: None,
+            result,
+        };
+        state().recs.log(&op);
     }
-    *t.cursor.entry(task.clone()).or_default() += 1;
-    from_outcome(&t.streams[&task][index].result)
-        .map(|(ok, v)| Run::Replayed(ok, v))
-        .ok_or("replay of a result that is not canonical Wire bytes")
+    outcome.ok_or("replay of a result that is not canonical Wire bytes")
+}
+
+impl Table {
+    /// The recorded result of the next operation of `task`, which must be `capability.op` with
+    /// arguments of digest `args`.
+    fn step(
+        &mut self,
+        task: &str,
+        capability: &str,
+        op: &str,
+        args: i128,
+    ) -> Result<Vec<u8>, Divergence> {
+        match self.next(task) {
+            Some(e) if (e.capability.as_str(), e.op.as_str(), e.args) == (capability, op, args) => {
+                let result = e.result.clone();
+                self.skip(task);
+                Ok(result)
+            }
+            _ => Err(self.differs(task, describe(capability, op, args))),
+        }
+    }
+
+    fn at(&self, task: &str) -> usize {
+        self.cursor.get(task).copied().unwrap_or(0)
+    }
+
+    fn next(&self, task: &str) -> Option<&Entry> {
+        self.streams.get(task)?.get(self.at(task))
+    }
+
+    fn skip(&mut self, task: &str) {
+        *self.cursor.entry(task.to_owned()).or_default() += 1;
+    }
+
+    /// The next entry of `task` against `got`, what the program did.
+    fn differs(&self, task: &str, got: String) -> Divergence {
+        let named = |e: &Entry| describe(&e.capability, &e.op, e.args);
+        Divergence {
+            task: task.to_owned(),
+            index: self.at(task),
+            expected: (self.next(task)).map_or_else(|| "end of trace".to_owned(), named),
+            got,
+        }
+    }
+}
+
+/// The running task polls `op` in the replay of a trace file: how often it has since the last
+/// entry of its stream.
+pub(crate) fn polled(op: crate::waits::Op) -> i64 {
+    let mut st = state();
+    let f = st.from.as_mut().expect("a replay of a trace file");
+    f.polls.entry(task_path()).or_default().poll(op)
+}
+
+/// The count of polls that led to the next entry of task `task`, and how it ended, when that is
+/// how a wait on `op` ended.
+pub(crate) fn recorded(task: &[usize], op: crate::waits::Op) -> Option<(i64, crate::waits::End)> {
+    let st = state();
+    let e = st.from.as_ref()?.table.next(&dotted(task))?;
+    (e.capability == crate::waits::CAPABILITY && e.op == op.name())
+        .then(|| crate::waits::decode(&e.result))?
+}
+
+/// The entry that [`recorded`] gave is used up.
+pub(crate) fn took(task: &[usize]) {
+    let task = dotted(task);
+    if let Some(f) = state().from.as_mut() {
+        f.polls.remove(&task);
+        f.table.skip(&task);
+    }
+}
+
+/// The panic of a wait on `op` of task `task` whose end the trace does not hold next (R1202).
+pub(crate) fn wait_diverged(task: &[usize], op: crate::waits::Op) -> ! {
+    let d = {
+        let st = state();
+        let f = st.from.as_ref().expect("a replay of a trace file");
+        let got = format!("{}.{}", crate::waits::CAPABILITY, op.name());
+        f.table.differs(&dotted(task), got)
+    };
+    diverged(&d)
+}
+
+/// The panic of a replay of a trace file that differs from it (R1202).
+fn diverged(d: &Divergence) -> ! {
+    let index = crate::abi::PanicOperand::Int(d.index as i128);
+    crate::abi::set_panic_fields(vec![("index", index)]);
+    let message = crate::panic_text::diverged(d.index, &d.task, &d.expected, &d.got);
+    crate::abi::panic_with("diverged", &message)
+}
+
+/// `yan replay` on native code: the run that follows takes the results of its capabilities from
+/// the trace file `bytes`, and how each wait on the clock ended.
+#[cfg(feature = "hosted")]
+pub fn replay_run(bytes: &[u8]) -> Result<(), String> {
+    let f = crate::tracewire::read(bytes, &toolchain())?;
+    let mut streams: HashMap<String, Vec<Entry>> = HashMap::new();
+    for e in f.entries {
+        let stream = streams.entry(e.task.clone()).or_default();
+        stream.push(Entry {
+            task: e.task,
+            index: stream.len() as i128,
+            capability: e.capability,
+            op: e.op,
+            args: e.args,
+            result: e.result,
+        });
+    }
+    state().from = Some(FromFile {
+        table: Table {
+            streams,
+            cursor: HashMap::new(),
+        },
+        polls: HashMap::new(),
+    });
+    crate::waits::replay();
+    Ok(())
 }
 
 /// A live operation's end: logs it, in every recorder that is on, when `begin` said one is.
@@ -360,7 +499,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     };
     let result = outcome(
         capability,
-        !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..)),
+        !matches!(r, Slot::FsErr(..) | Slot::ProcErr(..) | Slot::Cut(_)),
         r.to_dyn(),
     );
     let op = Op {
@@ -373,7 +512,16 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
         seed,
         result,
     };
-    state().recs.log(&op);
+    let mut st = state();
+    st.recs.log(&op);
+    // The operation ran on a handler of the program's own, so the trace file has it next.
+    if let Some(f) = st.from.as_mut() {
+        f.polls.remove(&op.task);
+        if let Err(d) = f.table.step(&op.task, capability, op.op, args) {
+            drop(st);
+            diverged(&d);
+        }
+    }
 }
 
 /// One live operation as the recorders log it.
@@ -431,9 +579,9 @@ pub(crate) fn poll(op: crate::waits::Op) {
 }
 
 /// `op` of task `task` ended so in a run that records a trace file.
-pub(crate) fn ended(task: Vec<usize>, op: crate::waits::Op, end: crate::waits::End) {
+pub(crate) fn ended(task: &[usize], op: crate::waits::Op, end: crate::waits::End) {
     if let Some(rec) = state().recs.run.as_mut() {
-        let task = dotted(&task);
+        let task = dotted(task);
         let polls = rec.polls.get(&task).map_or(0, |p| p.of(op));
         rec.push(
             &task,
@@ -457,7 +605,7 @@ fn toolchain() -> String {
 /// `fs.sub`, `env.only`, `rand.split` and `log.span` derive one (RFC 0176 D3).
 fn lineage(capability: &str, h: i64) -> Vec<i64> {
     let parent = |h: i64| -> Option<i64> {
-        let u = u64::try_from(h).ok()?;
+        let u = h.cast_unsigned();
         let p = match capability {
             #[cfg(feature = "hosted")]
             "fs" => crate::fshandler::parent(u)?,
@@ -469,6 +617,9 @@ fn lineage(capability: &str, h: i64) -> Vec<i64> {
         i64::try_from(p).ok()
     };
     let mut out = vec![h];
+    if h >= REPLAY_BASE {
+        return out;
+    }
     while let Some(p) = parent(*out.last().expect("one")) {
         out.push(p);
     }
@@ -734,7 +885,7 @@ impl Hook {
 /// entries of one task keep their order and arms need no path of their own.
 pub fn active() -> bool {
     let st = state();
-    st.recs.on() || !st.tables.is_empty()
+    st.recs.on() || st.from.is_some() || !st.tables.is_empty()
 }
 
 /// Whether the program can record or replay. One without an operating system has no `std.replay`,
@@ -742,7 +893,11 @@ pub fn active() -> bool {
 const RECORDS: bool = cfg!(feature = "hosted");
 
 fn recording(h: i64) -> bool {
-    RECORDS && (h >= REPLAY_BASE || state().recs.on())
+    RECORDS
+        && (h >= REPLAY_BASE || {
+            let st = state();
+            st.recs.on() || st.from.is_some()
+        })
 }
 
 /// What only a replay calls.
@@ -842,7 +997,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             HOOK.with(|k| k.borrow_mut().digest = d);
             0
         }
-        Run::Replayed(ok, v) if ok || matches!(capability, "fs" | "proc") => {
+        Run::Replayed(ok, v) if ok || matches!(capability, "fs" | "proc" | "time") => {
             HOOK.with(|k| {
                 let mut k = k.borrow_mut();
                 k.out = Some(v);
@@ -855,18 +1010,25 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
     }
 }
 
-/// The handler a trace header names for `capability` bound to `h`: `Seeded` for a seeded `rand`,
-/// `Sim` for `cluster`, `FaultHandler` for a `never()` or `sim(seed)` fault handler, `live` for
-/// a host handler, as the interpreter names them.
+/// How a trace header names a handler of the host.
+pub const LIVE: &str = "live";
+
+/// The handler a trace header names for `capability` bound to `h`, as the interpreter names it:
+/// the one that `h` derives from, `live` for the host's.
 pub(crate) fn binding(h: i64, capability: &str) -> &'static str {
-    if capability == "rand" && crate::rand::is_seeded(h) {
-        "Seeded"
-    } else if capability == "fault" && crate::fault::is_made(h) {
-        "FaultHandler"
-    } else if capability == "cluster" {
-        "Sim"
-    } else {
-        "live"
+    let h = *lineage(capability, h).last().expect("a handler is its own");
+    match capability {
+        "rand" if crate::rand::is_seeded(h) => "Seeded",
+        "fault" if crate::fault::is_made(h) => "FaultHandler",
+        "cluster" => "Sim",
+        "metrics" if h & crate::metricshandler::MADE != 0 => "MetricsHandler",
+        "log" if h != 0 => "LogHandler",
+        "env" if h != 0 => "FakeEnv",
+        "fs" if h != 0 => "handler",
+        "proc" if h != 0 => "FakeProc",
+        "crypto_rand" if h != 0 => "FakeCryptoRand",
+        "time" if h != 0 => crate::civil::clock_name(h),
+        _ => LIVE,
     }
 }
 
@@ -887,7 +1049,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// 16 a `list[Node]` (`a` the block of id blocks), 17 a value of any shape a
 /// trace records (`a` a block of its slots, `b` the `Str` block of its [`Forms`] JSON), 18 a
 /// `rand.shuffle` of the list block `a`, recorded as its permutation from the swap indices
-/// staged as kind 30 ([`crate::rand::permutation`]).
+/// staged as kind 30 ([`crate::rand::permutation`]), 19 a `time.sleep` of status `a`, as
+/// [`crate::chan`] numbers them.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_end(
     h: i64,
@@ -918,6 +1081,11 @@ pub extern "C" fn yan_rt_hook_end(
             }
         }
         9 => Slot::FsErr(name(a as *const String), name(b as *const String)),
+        19 => match a as u64 {
+            0 => Slot::Unit,
+            crate::chan::TIMEOUT => Slot::Cut("Timeout"),
+            _ => Slot::Cut("Cancelled"),
+        },
         14 => {
             let w = HOOK.with(|k| core::mem::take(&mut k.borrow_mut().args));
             let word = |kind: i64| w.iter().find(|x| x.0 == kind).map_or(0, |x| x.1);
@@ -1055,6 +1223,16 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
     let v = out();
     match (kind, &v) {
         (0, _) => 0,
+        (19, Val::Variant(DATA, f)) => match &f[..] {
+            [Val::Str(n), _] if n == "Cancelled" => crate::chan::CANCELLED as i64,
+            [Val::Str(n), _] if n == "Timeout" => {
+                // Reading the deadline notes whether it is a shield's own (R812).
+                crate::deadline::current();
+                crate::chan::TIMEOUT as i64
+            }
+            _ => bad(),
+        },
+        (19, _) => 0,
         (1, _) => uint_of(&v).unwrap_or_else(bad),
         (2, Val::Variant(BOOL, f)) => match f[..] {
             [Val::Bool(b)] => i64::from(b),

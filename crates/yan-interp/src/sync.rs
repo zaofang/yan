@@ -589,7 +589,7 @@ fn wait(it: &mut Interp, id: usize, me: &[usize], what: &str) -> R<Option<Value>
     if it.replaying() {
         let end = it.taken(Op::Wait, None)?;
         let end = it.must_take(Op::Wait, end)?;
-        return it.cut_failure(end).map(Some);
+        return it.failure_at(end, Some(d)).map(Some);
     }
     let failure = wait_until(it, d)?;
     it.ended(Op::Wait, end_of(&failure))?;

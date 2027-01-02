@@ -1820,7 +1820,6 @@ rows = "R1025"
 topic = "a closure argument's captured capabilities must be declared in the callee's `uses`, else E301 at the closure (RFC 0078 D1)"
 sections = "4, 7.2"
 
-
 [[entry]]
 rows = "R1026"
 topic = "`list.clear()`, `list.remove_at(i)` (negative counts from the end, `pre` in range) and `list.remove(x)` (`pre` contains) panic with `contract` where Python raises"
@@ -3101,6 +3100,7 @@ sections = "8.5"
 rows = "R1303"
 topic = "at the prove level `assert P` is a goal under the facts at the statement and a fact after it; unproven keeps its runtime check and is W420, or E603 in a module marked @@prove or a function marked `@prove` (RFC 0159, #2351 item 5)"
 sections = "8.5"
+
 [[entry]]
 rows = "R1275"
 topic = "a byte string literal `b\"...\"` holds printable ASCII and the escapes `\\xNN`, `\\n`, `\\t`, `\\r`, `\\\\`, `\\\"` and `\\'`, one byte each; any other character or escape is E100; `show(b)` reads back as the same bytes (#2198)"
@@ -3140,8 +3140,6 @@ sections = "18.9"
 rows = "R1317"
 topic = "a `#:` or ` --- ` run that attaches to no declaration is W866, always on, fixed to a plain comment (RFC 0120 D5)"
 sections = "13.1, 15, 18.9"
-
-
 
 [[entry]]
 rows = "R1318"
@@ -4443,7 +4441,6 @@ rows = "R1559"
 topic = "an index into a Yan Core `List`, `View`, `MutView`, `Deque` or `Array`, read or assigned, is an `i64`, the surfaces' `int`, a binding of `i64` or a refinement of it or an integer literal; any other, such as a `Str`, a `bool`, a float or another integer type, is E201 at the index; Yan Core has no range index, and a `Map` is read by `std.dict.index`, whose key is checked as its argument (RFC 0230 D3, #4416)"
 sections = "3.5"
 
-
 [[entry]]
 rows = "R1560"
 topic = "a Yan Core `let` or `var` pattern is of its declared type as a `match` pattern is of its scrutinee's (R1558), part by part: a tuple pattern has the tuple's arity, a constructor pattern names a constructor of it and a literal part fits its part's type as a bound literal does; any other is E201 at the pattern, and a declared type whose values the module cannot name takes any pattern (RFC 0231 D1, amends R1558, #4420)"
@@ -4987,6 +4984,11 @@ sections = "7.3, 12.7"
 [[entry]]
 rows = "R1682"
 topic = "a value stands in a trace by what it is, never by its type or layout: an integer of any width as that integer, a path and a zone as text, a `heap` as its array, a `deque` with its `maxlen`, a sorted collection as its lists, a date as ISO 8601 text, a record and a variant by name and fields, a secret as a hash; the same entry on both backends; a function and a capability have no recorded form, and an operation that needs one stops the run (RFC 0267 D1, D3, #2489)"
+sections = "7.6"
+
+[[entry]]
+rows = "R1713"
+topic = "`yan replay --backend cranelift` runs the program in native code under the trace: every operation that ends at a handler of the host and the end of every wait on the clock come from the trace, on either engine and whichever recorded it, a handler that the program makes itself runs again and uses up its entries, and the command prints what it prints on the interpreter (#5222)"
 sections = "7.6"
 
 [[entry]]

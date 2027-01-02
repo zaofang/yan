@@ -6,7 +6,7 @@
 
 #[allow(unused_imports)]
 use crate::os::prelude::*;
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 use crate::tracewire::{INT, STR, TUPLE, from_outcome, outcome};
 use crate::wire::Val;
@@ -116,35 +116,96 @@ pub fn decode(bytes: &[u8]) -> Option<(i64, End)> {
     Some((*polls, end))
 }
 
-/// Whether native code records a trace file, so a poll costs a run without one a single load.
-static ON: AtomicBool = AtomicBool::new(false);
+/// What native code does with a wait, so one costs a run without a trace file a single load.
+static MODE: AtomicU8 = AtomicU8::new(OFF);
+const OFF: u8 = 0;
+/// The run writes a trace file.
+const RECORD: u8 = 1;
+/// The run replays one.
+const REPLAY: u8 = 2;
 
 #[cfg(feature = "hosted")]
 pub(crate) fn record() {
-    ON.store(true, Relaxed);
+    MODE.store(RECORD, Relaxed);
 }
 
-/// The running task polls `op`.
-pub(crate) fn poll(op: Op) {
-    if ON.load(Relaxed) {
-        crate::replay::poll(op);
+#[cfg(feature = "hosted")]
+pub(crate) fn replay() {
+    MODE.store(REPLAY, Relaxed);
+}
+
+/// The run replays a trace file, so no wait of it reads the clock.
+pub(crate) fn replaying() -> bool {
+    MODE.load(Relaxed) == REPLAY
+}
+
+/// The running task polls `op`; in a replay, how often it has since the last entry of its stream.
+pub(crate) fn poll(op: Op) -> i64 {
+    match MODE.load(Relaxed) {
+        RECORD => crate::replay::poll(op),
+        REPLAY => return crate::replay::polled(op),
+        _ => {}
     }
+    0
 }
 
 /// `op` of the running task ended so.
 pub(crate) fn ended(op: Op, end: End) {
-    if ON.load(Relaxed) {
-        crate::replay::ended(crate::sched::path(), op, end);
+    if MODE.load(Relaxed) == RECORD {
+        crate::replay::ended(&crate::sched::path(), op, end);
     }
 }
 
-/// The task that runs the block of the running task woke that one.
-pub(crate) fn woke(task: usize) {
-    if ON.load(Relaxed) {
-        let mut around = crate::sched::path();
-        around.pop();
-        crate::replay::ended(around, Op::Wake, End::At(task as i64));
+/// The task to run of a block in the task `around` whose every task is parked, more than one of
+/// them on a timer, as `timed` says: that of the earliest timer, `task`, or in a replay the one
+/// that the trace names; none when it names none next.
+pub(crate) fn woke(around: &[usize], task: usize, timed: impl Fn(usize) -> bool) -> Option<usize> {
+    match MODE.load(Relaxed) {
+        RECORD => crate::replay::ended(around, Op::Wake, End::At(task as i64)),
+        REPLAY => {
+            let Some((_, End::At(i))) = crate::replay::recorded(around, Op::Wake) else {
+                return None;
+            };
+            let i = usize::try_from(i).ok().filter(|i| timed(*i))?;
+            crate::replay::took(around);
+            return Some(i);
+        }
+        _ => {}
     }
+    Some(task)
+}
+
+/// In a replay, how `op` of the running task ended if it did at this poll: the next entry of its
+/// stream, which is used up.
+pub(crate) fn taken(op: Op, poll: Option<i64>) -> Option<End> {
+    let task = crate::sched::path();
+    let (polls, end) = crate::replay::recorded(&task, op)?;
+    if poll.is_some_and(|p| p != polls) {
+        return None;
+    }
+    crate::replay::took(&task);
+    Some(end)
+}
+
+/// In a replay, the poll at which `op` of the running task ends, if that is next in its stream.
+pub(crate) fn ends_at(op: Op) -> Option<i64> {
+    crate::replay::recorded(&crate::sched::path(), op).map(|(poll, _)| poll)
+}
+
+/// In a replay, the status of `op`, which has to end here.
+pub(crate) fn must_end(op: Op) -> u64 {
+    let end = taken(op, None).and_then(status);
+    end.unwrap_or_else(|| crate::replay::wait_diverged(&crate::sched::path(), op))
+}
+
+/// The status of [`crate::chan`] of a wait that ended unfulfilled.
+pub(crate) fn status(end: End) -> Option<u64> {
+    Some(match end {
+        End::Timeout => crate::chan::TIMEOUT,
+        End::Cancelled => crate::chan::CANCELLED,
+        End::Shutdown => crate::chan::SHUTDOWN,
+        End::At(_) | End::Draining => return None,
+    })
 }
 
 /// `status` of [`crate::chan`], which ended `op` of the running task.

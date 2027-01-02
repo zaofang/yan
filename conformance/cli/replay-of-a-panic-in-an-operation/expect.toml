@@ -1,0 +1,5 @@
+spec = "7.6, 17.3"
+rows = ["R1713", "R1484", "R897"]
+note = "a run that ended with the panic of an operation's own argument check, which a trace holds no entry of, replays with that panic on both engines (#5222)"
+commands = [["replay", "f.trace", "m.yag"], ["replay", "--backend", "cranelift", "f.trace", "m.yag"]]
+milestone = "M2a"

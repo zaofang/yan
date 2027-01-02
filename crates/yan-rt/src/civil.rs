@@ -716,6 +716,15 @@ struct Clock {
 
 static CLOCKS: crate::os::Mutex<Vec<Clock>> = crate::os::Mutex::new(Vec::new());
 
+/// How a trace header names clock `h`, which the program made.
+pub(crate) fn clock_name(h: i64) -> &'static str {
+    let c = CLOCKS.lock().expect("clock table");
+    match c.get(h as usize - 1) {
+        Some(c) if c.fixed => "FixedTime",
+        _ => "VirtualTime",
+    }
+}
+
 fn host_monotonic() -> i128 {
     crate::os::monotonic()
 }
@@ -775,7 +784,9 @@ pub fn clocks_advance_to(d: i128) {
 pub fn wait_until(t: i128) {
     if clocks_last().is_some() {
         clocks_advance_to(t);
-    } else if let Ok(ns) = u64::try_from(t - host_monotonic()) {
+    } else if !crate::waits::replaying()
+        && let Ok(ns) = u64::try_from(t - host_monotonic())
+    {
         crate::signal::sleep(ns);
     }
 }

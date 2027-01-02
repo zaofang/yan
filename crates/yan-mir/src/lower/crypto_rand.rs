@@ -26,11 +26,6 @@ impl Fn<'_, '_> {
             }
             (id::STD_CRYPTO_RAND_RANDOM_BYTES, [(_, n)]) => {
                 let n = self.scalar1(n)?;
-                let ok = self.scalar_op(ScalarOp::Ge, I64, vec![n.clone(), Operand::Int(0)]);
-                let (go, bad) = self.branch(ok);
-                self.cur = bad;
-                self.finish(Term::Panic("value"));
-                self.cur = go;
                 let b = self.rt(RtFn::CryptoBytes, Ty::Ptr, vec![n]);
                 if let Some(d) = &dst {
                     self.copy_to(&d.locals.clone(), vec![b]);
@@ -38,6 +33,18 @@ impl Fn<'_, '_> {
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),
         }
+        Ok(())
+    }
+
+    /// The panic of `random_bytes(n)` for a negative `n`. It comes before the hook, as a trace
+    /// holds no entry of an operation that panicked.
+    pub(super) fn random_bytes_length(&mut self, n: &y::Atom) -> R<()> {
+        let n = self.scalar1(n)?;
+        let ok = self.scalar_op(ScalarOp::Ge, I64, vec![n, Operand::Int(0)]);
+        let (go, bad) = self.branch(ok);
+        self.cur = bad;
+        self.finish(Term::Panic("value"));
+        self.cur = go;
         Ok(())
     }
 }

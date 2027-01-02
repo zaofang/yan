@@ -58962,6 +58962,476 @@
    }
   },
   {
+   "path": "cli/replay-interp-of-a-recorded-panic",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R305"
+    ],
+    "note": "the trace of a native run that failed on one machine replays the same failure on the interpreter of another (#1584, #5222)",
+    "commands": [
+     [
+      "replay",
+      "f.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-divergence",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484"
+    ],
+    "note": "a divergence in native code is reported as on the interpreter: the operation's line, the expected and the actual operation, and exit status 1 (#5222)",
+    "commands": [
+     [
+      "run",
+      "--record",
+      "t.trace",
+      "m.yag",
+      "--",
+      "a",
+      "b"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m2.yag"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-drain-cancels",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R1629"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R1629"
+    ],
+    "note": "`yan replay --backend cranelift` takes from the trace the cancellation point at which each task found its scope's grace over, and replays the run in native code without a divergence (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-expired-deadline",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R1629"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R1629"
+    ],
+    "note": "`yan replay --backend cranelift` takes from the trace each wait that a deadline or a shield ended, and replays the run in native code without a divergence (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-of-a-recorded-panic",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R305"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R305"
+    ],
+    "note": "the trace of a run that failed on one machine, where the fourth number drawn was 0, replays the same failure in native code on another (#1584, #5222)",
+    "commands": [
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "f.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-own-handler-divergence",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484"
+    ],
+    "note": "an operation under a handler that the program makes itself runs again, and one that is not the trace's next entry is a divergence (#5222)",
+    "commands": [
+     [
+      "run",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m2.yag"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-timer-order",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R1629"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R1629"
+    ],
+    "note": "`yan replay --backend cranelift` takes from the trace which of two timers fired when every task was parked, and replays the run in native code without a divergence (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-native-timer-race",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R1629"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R1629"
+    ],
+    "note": "`yan replay --backend cranelift` takes from the trace which arm of each `select` with a timer won, and replays the run in native code without a divergence (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "t.trace",
+      "m.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-of-a-panic-in-an-operation",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "17.3"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R897"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 17.3",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R897"
+    ],
+    "note": "a run that ended with the panic of an operation's own argument check, which a trace holds no entry of, replays with that panic on both engines (#5222)",
+    "commands": [
+     [
+      "replay",
+      "f.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "f.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-of-a-sleep-cut-short",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1713",
+    "R1484",
+    "R812"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1713",
+     "R1484",
+     "R812"
+    ],
+    "note": "a `time.sleep` that a deadline, or a shield's own, cut short fails as it did in the run when either engine replays the trace of either (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "n.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "n.trace",
+      "m.yag"
+     ],
+     [
+      "run",
+      "--record",
+      "i.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "i.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "i.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-of-own-and-host-handlers",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1713",
+    "R1484"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6",
+    "rows": [
+     "R1713",
+     "R1484"
+    ],
+    "note": "a program that uses the host's clock, files and arguments and handlers of its own over the same capabilities replays on both engines: an operation that ends at the host comes from the trace, and the program's own handlers run again (#5222)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "n.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "n.trace",
+      "m.yag"
+     ],
+     [
+      "run",
+      "--record",
+      "i.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "i.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "--backend",
+      "cranelift",
+      "i.trace",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/replay-par-split-counter-cranelift",
    "kind": "cli",
    "milestone": "M1",
