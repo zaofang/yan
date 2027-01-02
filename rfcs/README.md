@@ -280,6 +280,7 @@ conformance case in the same PR set.
 | [0263](0263-pools-and-handles.md) | Pools and handles | accepted | R1671, R1672 |
 | [0264](0264-vectors.md) | `Vec[N, S]` and `std.simd` | accepted | R1673, R1674, R1675 |
 | [0265](0265-values-between-c-and-an-export.md) | Values between C and an export | accepted | R1676 to R1678 |
+| [0279](0279-the-first-carrier-of-std-evented.md) | The first carrier of `std.evented` | accepted | R1707 |
 | [0266](0266-what-a-c-host-grants.md) | What a C host grants | accepted | R1679 to R1681 |
 | [0267](0267-the-recorded-form-of-a-value.md) | The recorded form of a value | accepted | R1682, R1683 |
 | [0268](0268-what-the-check-view-and-fix-flags-print.md) | What three flags of `check`, `view` and `fix` print | accepted | R1688 to R1690 |
@@ -290,5 +291,4 @@ conformance case in the same PR set.
 | [0273](0273-bytes-that-keep-the-buffer-of-a-string.md) | Bytes that keep the buffer of a string | accepted | R1700 |
 | [0274](0274-what-a-program-frees-before-it-ends.md) | What a program frees before it ends | accepted | none |
 | [0275](0275-the-pieces-of-a-text-one-by-one.md) | The pieces of a text, one by one | accepted | none |
-| [0279](0279-the-first-carrier-of-std-evented.md) | The first carrier of `std.evented` | accepted | R1707 |
 | [0276](0276-a-list-header-of-32-bytes.md) | A list header of 32 bytes | accepted | none |
