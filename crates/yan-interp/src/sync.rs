@@ -1321,9 +1321,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_LATTICE_PUT,
         Bind::Plain(|_| unsupported("`std.lattice.put` in the interpreter")),
     ),
+    // One carrier, which runs its tasks as `sequential` does (RFC 0279 D1).
     (
         STD_EVENTED_SCHED,
-        Bind::Plain(|_| unsupported("`std.evented.sched` in the interpreter")),
+        Bind::Plain(|_| {
+            Ok(Value::Data {
+                name: "Evented".into(),
+                fields: Vec::new(),
+            })
+        }),
     ),
     (
         STD_SCHED_POOL,

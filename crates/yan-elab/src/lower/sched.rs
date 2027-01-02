@@ -24,15 +24,21 @@ impl Lower<'_, '_, '_> {
     /// handler constructor marked `@concurrent`, or a type with `impl Concurrent`. The opaque
     /// `Sched` type of any other expression does not.
     pub(super) fn sched_of(&self, h: &j::Expr, ht: &Ty) -> Ctx {
-        let concurrent = if let j::ExprKind::Call(f, _) = &h.kind
-            && let j::ExprKind::Name(n) = &f.kind
-            && let Some(d) = ["sched", "sim", "evented"]
-                .iter()
-                .find_map(|m| crate::stdlib::decl(&format!("std.{m}.{n}")))
-        {
-            d.concurrent
-        } else {
-            self.implements(ht, "Concurrent")
+        let named = |m: &str, n: &str| crate::stdlib::decl(&format!("std.{m}.{n}"));
+        let of_std = match &h.kind {
+            j::ExprKind::Call(f, _) => match &f.kind {
+                j::ExprKind::Name(n) => ["sched", "sim"].iter().find_map(|m| named(m, n)),
+                j::ExprKind::Attr(m, n, _) => match &m.kind {
+                    j::ExprKind::Name(m) => named(m, n),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let concurrent = match of_std {
+            Some(d) => d.concurrent,
+            None => self.implements(ht, "Concurrent"),
         };
         Ctx {
             not_concurrent: !concurrent,
@@ -41,7 +47,13 @@ impl Lower<'_, '_, '_> {
     }
 }
 
+/// Whether `e` calls the `name` of `std.sched` or `std.time`.
 pub(super) fn is_call(e: &j::Expr, name: &str) -> bool {
-    matches!(&e.kind, j::ExprKind::Call(f, _)
-        if matches!(&f.kind, j::ExprKind::Name(n) if n == name))
+    let of_std =
+        |m: &j::Expr| matches!(&m.kind, j::ExprKind::Name(m) if m == "sched" || m == "time");
+    matches!(&e.kind, j::ExprKind::Call(f, _) if match &f.kind {
+        j::ExprKind::Name(n) => n == name,
+        j::ExprKind::Attr(m, n, _) => n == name && of_std(m),
+        _ => false,
+    })
 }

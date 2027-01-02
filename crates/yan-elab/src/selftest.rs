@@ -1552,6 +1552,10 @@ fn par_concurrent_under_bound_pool_is_e708() {
     };
     assert_eq!(codes("pool()"), ["E708"]);
     assert!(codes("pct()").is_empty());
+    assert_eq!(codes("sched.pool()"), ["E708"]);
+    assert!(codes("sched.sequential()").is_empty());
+    // A preview, which the module has not asked for.
+    assert_eq!(codes("evented.sched()"), ["E001"]);
 }
 
 #[test]
