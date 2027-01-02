@@ -1,8 +1,8 @@
 //! Optimized Yan Core (`yan run --opt`) checks a function's `decreases` across the instances
 //! monomorphization makes (RFC 0195 D1, R1456): a call to another instance of the same function
 //! is checked against that instance's own measure, in the instance's own types, and a measure
-//! over a `comptime` value is checked with the value in place. A contract that calls a
-//! `comptime` function parameter, which specialization binds in the body, is refused (#3607).
+//! over a `comptime` value is checked with the value in place. So is one that calls a `comptime`
+//! function parameter (#3607), which the instance still takes as a parameter (R1709).
 
 mod common;
 
@@ -110,16 +110,15 @@ fn instance_measures_take_their_own_types_and_values() {
 }
 
 #[test]
-fn a_contract_calling_a_comptime_function_is_refused() {
+fn a_contract_may_call_a_comptime_function() {
     for name in [
         "fn_decreases_comptime_fn_head.yir",
         "fn_decreases_comptime_generic_head.yir",
     ] {
         let out = run_opt(&case(name));
-        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
+        assert_eq!(out.status.code(), Some(101), "{name}: {out:?}");
         assert!(
-            String::from_utf8_lossy(&out.stderr)
-                .contains("calls its `comptime` function parameter"),
+            String::from_utf8_lossy(&out.stderr).starts_with("panic(contract)"),
             "{name}: {out:?}"
         );
     }
