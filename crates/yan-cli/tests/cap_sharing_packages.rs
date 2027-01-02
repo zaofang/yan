@@ -16,7 +16,7 @@ fn check(files: &[(&str, &str)]) -> (bool, String) {
 }
 
 /// The diagnostics of `yan check file` in a package of `files`, and whether it passed.
-fn check_file(files: &[(&str, &str)], file: &str) -> (bool, String) {
+fn check_file<T: AsRef<[u8]> + ?Sized>(files: &[(&str, &T)], file: &str) -> (bool, String) {
     let dir = tempfile::tempdir().unwrap();
     for (rel, text) in files {
         let file = dir.path().join(rel);
@@ -296,4 +296,28 @@ fn a_library_and_a_user_capability_of_one_name_keep_their_classes() {
     assert!(ok, "{text}");
     let (_, text) = check_file(&files, "src/user.yag");
     assert_eq!(codes(&text), ["E402"], "{text}");
+}
+
+/// A file that cannot be read may declare the capability that is used, so the check stops with its
+/// error (#4679), also where a foreign library has the name: the capability would pass as the
+/// library's, which is shared.
+#[test]
+fn a_module_that_cannot_be_read_hides_no_capability() {
+    let root = manifest("@t/p", ", capabilities=[\"c\"], allow_ffi=[\"@t/p\"]");
+    let counting = "pub def one() -> bool uses c:\n    \"\"\"One.\"\"\"\n    return True\n";
+    let main = branches_of("counting", "one");
+    let library = "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int\n";
+    let files: [(&str, &[u8]); 5] = [
+        ("package.yag", root.as_bytes()),
+        ("src/counting.yag", counting.as_bytes()),
+        ("src/main.yag", main.as_bytes()),
+        ("src/caps.yag", b"@capability\npub trait \xff"),
+        ("ffi/ext.yn", library.as_bytes()),
+    ];
+    for files in [&files[..], &files[..4]] {
+        let (ok, text) = check_file(files, "src/main.yag");
+        assert!(!ok, "{text}");
+        assert!(text.contains("src/caps.yag: stream did not"), "{text}");
+        assert!(codes(&text).is_empty(), "{text}");
+    }
 }

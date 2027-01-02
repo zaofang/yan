@@ -557,6 +557,17 @@ fn a_module_the_impl_search_cannot_load_is_read_but_not_needed() {
     assert_eq!(linked, ["shapes", "traits"]);
 }
 
+#[test]
+fn a_module_that_may_declare_a_used_capability_and_does_not_load_is_unread() {
+    let main = "pub f() -> int uses counter = 1\n";
+    let caps = "@capability\npub trait Counter\n  bump(self: Self) -> int\n";
+    let (unread, _) = reads(main, &[("caps", None)]);
+    assert_eq!(unread, ["caps"]);
+    // Where another module declares it, that is the one.
+    let (unread, _) = reads(main, &[("other", None), ("caps", Some(caps))]);
+    assert!(unread.is_empty(), "{unread:?}");
+}
+
 /// The diagnostics of `this`, elaborated in a package of `modules` (name and source each).
 fn elab_in(this: &str, modules: &[(&str, &str)]) -> Vec<Diagnostic> {
     let load = |n: &str| {

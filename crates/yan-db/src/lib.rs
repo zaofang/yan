@@ -513,10 +513,8 @@ impl Database {
         use salsa::Setter;
         PackageGraph::get(self).set_packages(self).to(packages);
         for f in fresh {
-            if let Err(e) = self.read(&f).map(|text| self.load(&f, &text))
-                && Settings::get(self).served_root(self).is_some()
-            {
-                // Keep the refusal with the input so checking an importing module
+            if let Err(e) = self.read(&f).map(|text| self.load(&f, &text)) {
+                // Keep the error with the input so checking an importing module
                 // can report why its sibling could not be loaded.
                 self.set_read_error(f, e);
             }
